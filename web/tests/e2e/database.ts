@@ -256,7 +256,9 @@ export async function createEvents(marker: string, items: NewEvent[]): Promise<s
       const { rows: [revision] } = await client.query<{ id: string }>(
         `INSERT INTO event_revisions (event_id, revision_no, title, description, starts_at, ends_at, format, venue, external_url)
         VALUES ($1, 1, $2, 'e2eのイベント本文', now() + CASE WHEN $3 THEN interval '-2 days' ELSE interval '2 days' END,
-          now() + CASE WHEN $3 THEN interval '-1 day' ELSE interval '3 days' END, 'in_person', 'e2eの会場', $4) RETURNING id`,
+          -- 終了日時はミリ秒で表せない500マイクロ秒の端数を必ず持たせ、画面の datetime の丸めを毎回同じ条件で確認する。
+          date_trunc('second', now()) + CASE WHEN $3 THEN interval '-1 day' ELSE interval '3 days' END
+            + interval '500 microseconds', 'in_person', 'e2eの会場', $4) RETURNING id`,
         [event.id, `${marker} ${item.title}`, item.ended ?? false, item.externalUrl ?? null],
       );
       await client.query("UPDATE events SET public_revision_id = $2, first_published_at = now() WHERE id = $1", [event.id, revision.id]);

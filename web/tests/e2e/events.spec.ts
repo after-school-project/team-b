@@ -106,7 +106,7 @@ test("AC-01 終了・中止イベントの詳細に状態と外部リンクの�
     const endedLink = page.getByRole("link", { name: "https://example.com/ended" });
     await expect(endedLink).toHaveAttribute("rel", "noopener noreferrer");
     await expect(endedLink).toHaveAccessibleDescription(/開催終了のイベントです。/);
-    // datetime は HTML の日時の形式（小数秒は3桁まで）にする。
+    // datetime は HTML の日時の形式（小数秒は3桁まで）にする。終了日時は500マイクロ秒の端数を持つ（createEvents）。
     const datetimes = await page.getByRole("main").locator("time").evaluateAll(
       (items) => items.map((item) => item.getAttribute("datetime")),
     );
