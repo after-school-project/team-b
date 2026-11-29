@@ -240,7 +240,49 @@ export async function removeProfileReportCase(userId: string) {
   });
 }
 
-type NewNotification = { message: string; read?: boolean; minutesAgo?: number };
+type NewEvent = { title: string; ended?: boolean; cancellationReason?: string; externalUrl?: string };
+
+/** 公開済みのイベントを、題名の先頭に目印を付けて作り、IDを渡した順に返す。終わったら `removeEvents` で消す。 */
+export async function createEvents(marker: string, items: NewEvent[]): Promise<string[]> {
+  const authorId = await userIdOf("poc_s001");
+  return withDatabase(async (client) => {
+    const ids: string[] = [];
+    for (const item of items) {
+      const { rows: [event] } = await client.query<{ id: string }>(
+        `INSERT INTO events (author_id, origin_kind, cancelled_at, cancellation_reason)
+        VALUES ($1, 'student', CASE WHEN $2::text IS NOT NULL THEN now() END, $2) RETURNING id`,
+        [authorId, item.cancellationReason ?? null],
+      );
+      const { rows: [revision] } = await client.query<{ id: string }>(
+        `INSERT INTO event_revisions (event_id, revision_no, title, description, starts_at, ends_at, format, venue, external_url)
+        VALUES ($1, 1, $2, 'e2eのイベント本文', now() + CASE WHEN $3 THEN interval '-2 days' ELSE interval '2 days' END,
+          now() + CASE WHEN $3 THEN interval '-1 day' ELSE interval '3 days' END, 'in_person', 'e2eの会場', $4) RETURNING id`,
+        [event.id, `${marker} ${item.title}`, item.ended ?? false, item.externalUrl ?? null],
+      );
+      await client.query("UPDATE events SET public_revision_id = $2, first_published_at = now() WHERE id = $1", [event.id, revision.id]);
+      ids.push(event.id);
+    }
+    return ids;
+  });
+}
+
+/** 目印の付いたイベントを消す。 */
+export async function removeEvents(marker: string) {
+  await withDatabase(async (client) => {
+    await client.query("BEGIN");
+    const { rows } = await client.query<{ id: string }>(
+      "SELECT DISTINCT event_id AS id FROM event_revisions WHERE starts_with(title, $1 || ' ')", [marker],
+    );
+    const ids = rows.map(({ id }) => id);
+    await client.query("DELETE FROM event_requests WHERE event_id = ANY($1::uuid[])", [ids]);
+    await client.query("UPDATE events SET public_revision_id = NULL WHERE id = ANY($1::uuid[])", [ids]);
+    await client.query("DELETE FROM event_revisions WHERE event_id = ANY($1::uuid[])", [ids]);
+    await client.query("DELETE FROM events WHERE id = ANY($1::uuid[])", [ids]);
+    await client.query("COMMIT");
+  });
+}
+
+type NewNotification ={ message: string; read?: boolean; minutesAgo?: number };
 
 /**
  * 利用者宛ての通知を、event_key に目印を付けて作る。対象は受信者本人のプロフィール（profile_hidden）にして、

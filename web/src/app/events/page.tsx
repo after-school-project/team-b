@@ -7,7 +7,7 @@ import { requireAppScreen } from "@/components/app-shell/screen";
 import { EmptyState } from "@/components/feedback/StateMessage";
 import { readForScreen } from "@/db/screen-read";
 import { listEvents, parseEventQuery } from "@/events/event-list";
-import { formatEventDateTime, formatLabels, holdingLabels } from "./labels";
+import { formatEventDateTime, formatLabels, holdingLabels, listQueryKeys } from "./labels";
 import styles from "./page.module.css";
 
 export const metadata: Metadata = { title: "イベント" };
@@ -16,7 +16,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
   const raw = await searchParams;
   const { viewer, shell } = await requireAppScreen("/events", raw);
   const query = new URLSearchParams();
-  for (const name of ["q", "state", "sort", "limit", "cursor"]) {
+  for (const name of listQueryKeys) {
     const value = raw[name];
     if (Array.isArray(value)) value.forEach((part) => query.append(name, part));
     else if (typeof value === "string" && (name !== "q" || value.trim())) query.set(name, value);
@@ -41,6 +41,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
   const navigationQuery = new URLSearchParams(query);
   navigationQuery.delete("cursor");
   const firstPage = navigationQuery.size ? `/events?${navigationQuery}` : "/events";
+  const detailSuffix = query.size ? `?${query}` : "";
   if (result?.page.nextCursor) navigationQuery.set("cursor", result.page.nextCursor);
 
   return (
@@ -93,7 +94,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                 {result.data.items.map((event) => (
                   <li key={event.id} className={styles.panel}>
                     <p className={styles.meta}><span className={styles.badge}>{holdingLabels[event.holdingState]}</span> {formatLabels[event.format]}</p>
-                    <h3>{event.title}</h3>
+                    <h3><Link href={`/events/${event.id}${detailSuffix}`}>{event.title}</Link></h3>
                     <p className={styles.meta}><time dateTime={event.startsAt}>{formatEventDateTime(event.startsAt)}</time>（日本時間）</p>
                   </li>
                 ))}

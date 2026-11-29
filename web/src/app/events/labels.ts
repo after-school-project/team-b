@@ -9,7 +9,14 @@ export const formatLabels = {
   in_person: "対面", online: "オンライン", hybrid: "ハイブリッド",
 } satisfies Record<EventListItem["format"], string>;
 
-const dateTime = new Intl.DateTimeFormat("ja-JP", {
+export const originLabels = {
+  staff: "学校職員", student: "在校生", alumni: "卒業生",
+} satisfies Record<EventListItem["originKind"], string>;
+
+/** 一覧と詳細の間で引き継ぐ一覧の条件。 */
+export const listQueryKeys = ["q", "state", "sort", "limit", "cursor"] as const;
+
+const dateTime =new Intl.DateTimeFormat("ja-JP", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Tokyo",
 });
 
