@@ -222,6 +222,16 @@ export async function createTemporaryUser(userId: string, displayName: string) {
   });
 }
 
+/** 対象と操作が一致する最新の監査ログのIDを返す。 */
+export async function latestAuditLogIdOf(targetId: string, actionType: string): Promise<string> {
+  const id = await withDatabase(async (client) => (await client.query<{ id: string }>(
+    "SELECT id FROM audit_logs WHERE target_id = $1 AND action_type = $2 ORDER BY created_at DESC, id DESC LIMIT 1",
+    [targetId, actionType],
+  )).rows[0]?.id);
+  if (!id) throw new Error(`${actionType} の監査ログがE2E用DBにありません。`);
+  return id;
+}
+
 /** `createTemporaryUser` で作った利用者と、停止・解除の記録を消す。監査ログはアプリ用ロールでは消去できないため残る。 */
 export async function removeTemporaryUser(userId: string) {
   await withDatabase(async (client) => {
