@@ -20,6 +20,14 @@ const dateTime =new Intl.DateTimeFormat("ja-JP", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Tokyo",
 });
 
+/**
+ * `<time datetime>` 用の値。HTML の日時は小数秒が3桁までのため、API のマイクロ秒精度の値をミリ秒に丸める。
+ * 表示・判定には使わない。
+ */
+export function htmlDateTime(value: string) {
+  return new Date(value).toISOString();
+}
+
 export function formatEventDateTime(value: string) {
   return dateTime.format(new Date(value));
 }

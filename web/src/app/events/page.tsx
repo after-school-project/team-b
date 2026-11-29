@@ -7,7 +7,7 @@ import { requireAppScreen } from "@/components/app-shell/screen";
 import { EmptyState } from "@/components/feedback/StateMessage";
 import { readForScreen } from "@/db/screen-read";
 import { listEvents, parseEventQuery } from "@/events/event-list";
-import { formatEventDateTime, formatLabels, holdingLabels, listQueryKeys } from "./labels";
+import { formatEventDateTime, formatLabels, holdingLabels, htmlDateTime, listQueryKeys } from "./labels";
 import styles from "./page.module.css";
 
 export const metadata: Metadata = { title: "イベント" };
@@ -95,7 +95,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                   <li key={event.id} className={styles.panel}>
                     <p className={styles.meta}><span className={styles.badge}>{holdingLabels[event.holdingState]}</span> {formatLabels[event.format]}</p>
                     <h3><Link href={`/events/${event.id}${detailSuffix}`}>{event.title}</Link></h3>
-                    <p className={styles.meta}><time dateTime={event.startsAt}>{formatEventDateTime(event.startsAt)}</time>（日本時間）</p>
+                    <p className={styles.meta}><time dateTime={htmlDateTime(event.startsAt)}>{formatEventDateTime(event.startsAt)}</time>（日本時間）</p>
                   </li>
                 ))}
               </ul>

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { createEvents, removeEvents } from "./database";
-import { signIn } from "./session";
+import { routeFormSignIn, signIn } from "./session";
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
 
@@ -106,6 +106,12 @@ test("AC-01 終了・中止イベントの詳細に状態と外部リンクの�
     const endedLink = page.getByRole("link", { name: "https://example.com/ended" });
     await expect(endedLink).toHaveAttribute("rel", "noopener noreferrer");
     await expect(endedLink).toHaveAccessibleDescription(/開催終了のイベントです。/);
+    // datetime は HTML の日時の形式（小数秒は3桁まで）にする。
+    const datetimes = await page.getByRole("main").locator("time").evaluateAll(
+      (items) => items.map((item) => item.getAttribute("datetime")),
+    );
+    expect(datetimes).toHaveLength(2);
+    for (const value of datetimes) expect(value).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
     await page.goto(`/events/${cancelled}`);
     await expect(page.getByRole("heading", { name: "このイベントは開催中止になりました" })).toBeVisible();
     await expect(page.getByText("中止理由：会場の都合")).toBeVisible();
@@ -119,8 +125,25 @@ test("AC-01 終了・中止イベントの詳細に状態と外部リンクの�
   }
 });
 
-test("未ログインの詳細アクセスはログインへ戻す", async ({ page }) => {
-  const path = "/events/00000000-0000-4000-8000-000000000000?state=ended";
+test("未ログインで詳細を開くと戻り先付きでログインへ移り、ログイン後にその詳細へ戻る", async ({ page, baseURL }) => {
+  await signIn(page, baseURL!, "poc_s002");
+  await page.goto("/events?q=" + encodeURIComponent("交流会"));
+  await page.getByRole("link", { name: "学校と卒業生の交流会" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "学校と卒業生の交流会" })).toBeVisible();
+  const detail = new URL(page.url());
+  const path = `${detail.pathname}?state=ended&sort=starts_asc`;
+
+  await page.context().clearCookies();
   await page.goto(path);
   await expect(page).toHaveURL((url) => url.pathname === "/login" && url.searchParams.get("returnTo") === path);
+
+  // フォームを送信し、ログイン成功後の遷移で戻り先へ戻ることを確認する。
+  await routeFormSignIn(page, baseURL!, "poc_s002");
+  await page.getByLabel("ログインID").fill("poc_s002");
+  await page.getByLabel("パスワード").fill("dummy-password-for-e2e");
+  await page.getByRole("button", { name: "ログイン" }).click();
+  await expect(page).toHaveURL(path);
+  await expect(page.getByRole("heading", { level: 1, name: "学校と卒業生の交流会" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "パンくず" }).getByRole("link", { name: "イベント" }))
+    .toHaveAttribute("href", "/events?state=ended&sort=starts_asc");
 });

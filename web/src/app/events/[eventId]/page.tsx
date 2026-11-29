@@ -8,7 +8,7 @@ import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAppScreen } from "@/components/app-shell/screen";
 import { readForScreen } from "@/db/screen-read";
 import { loadPublicEventForScreen } from "@/events/event-detail";
-import { formatEventDateTime, formatLabels, holdingLabels, listQueryKeys, originLabels } from "../labels";
+import { formatEventDateTime, formatLabels, holdingLabels, htmlDateTime, listQueryKeys, originLabels } from "../labels";
 import styles from "../page.module.css";
 
 export const metadata: Metadata = { title: "イベント" };
@@ -90,12 +90,12 @@ export default async function EventPage({ params, searchParams }: {
           <dl className={styles.details}>
             <div>
               <dt>開始日時</dt>
-              <dd><time dateTime={content.startsAt}>{formatEventDateTime(content.startsAt)}</time>（日本時間）</dd>
+              <dd><time dateTime={htmlDateTime(content.startsAt)}>{formatEventDateTime(content.startsAt)}</time>（日本時間）</dd>
             </div>
             <div>
               <dt>終了日時</dt>
               <dd>{content.endsAt
-                ? <><time dateTime={content.endsAt}>{formatEventDateTime(content.endsAt)}</time>（日本時間）</>
+                ? <><time dateTime={htmlDateTime(content.endsAt)}>{formatEventDateTime(content.endsAt)}</time>（日本時間）</>
                 : "指定なし（開始日の終わりまで）"}</dd>
             </div>
             <div>
