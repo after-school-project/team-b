@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { userIdOf } from "./database";
+import { createTemporaryUser, removeTemporaryUser, userIdOf } from "./database";
 import { canonicalOrigin, signIn } from "./session";
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
@@ -8,8 +8,9 @@ test.use({ trace: "off", screenshot: "off", video: "off" });
 test("Issue #16 モバイルで利用者検索から停止・解除・監査ログまでキーボードで操作できる", async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await signIn(page, baseURL!, "poc_school");
-  const userId = await userIdOf("poc_s002");
-  const userApi = `/api/v1/admin/users/${encodeURIComponent(userId)}`;
+  // 停止中はログインできなくなるため、ほかのテストがログインに使う seed の利用者ではなく、一時的な利用者を停止する。
+  const userId = `e2e-user-admin-${randomUUID()}`;
+  await createTemporaryUser(userId, "停止確認用の利用者");
   const origin = canonicalOrigin ?? new URL(baseURL!).origin;
   await page.route("**/api/v1/admin/users/*/suspension", async (route) => {
     const response = await route.fetch({ headers: { ...await route.request().allHeaders(), origin } });
@@ -28,9 +29,15 @@ test("Issue #16 モバイルで利用者検索から停止・解除・監査ロ�
     await user.focus();
     await page.keyboard.press("Enter");
 
-    const showIdentity = page.getByRole("button", { name: "本人確認情報を照会する" });
-    await showIdentity.focus();
-    await page.keyboard.press("Enter");
+    // 並列実行で画面が操作を受け付ける（ハイドレーションが終わる）前に Enter を押すと何も起きないため、開くまで押し直す。
+    const showIdentity = page.getByRole("region", { name: "本人確認情報" }).getByRole("button");
+    await expect(async () => {
+      if (await showIdentity.getAttribute("aria-expanded") === "false" && await showIdentity.isEnabled()) {
+        await showIdentity.focus();
+        await page.keyboard.press("Enter");
+      }
+      await expect(showIdentity).toHaveAttribute("aria-expanded", "true", { timeout: 1000 });
+    }).toPass({ timeout: 10000 });
     await expect(page.getByText("認証用メール", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "本人確認情報を閉じる" }).click();
     await expect(page.getByText("認証用メール", { exact: true })).toHaveCount(0);
@@ -70,17 +77,7 @@ test("Issue #16 モバイルで利用者検索から停止・解除・監査ロ�
     await expect(page.getByText("モバイルで停止を確認します。")).toBeVisible();
     await expect(page.getByText("モバイル検証用の内部理由です。")).toHaveCount(0);
   } finally {
-    const response = await page.request.get(userApi);
-    if (response.ok()) {
-      const { data } = await response.json();
-      if (data.accountStatus === "suspended") {
-        const restored = await page.request.post(`${userApi}/suspension`, {
-          headers: { Origin: origin, "Idempotency-Key": randomUUID() },
-          data: { expectedVersion: data.version, suspended: false, publicReason: "検証を終了しました。", internalReason: "E2E後の状態復元" },
-        });
-        expect(restored.ok()).toBe(true);
-      }
-    }
+    await removeTemporaryUser(userId);
   }
 });
 

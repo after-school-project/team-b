@@ -203,6 +203,38 @@ export async function removeQuestionReports(questionId: string) {
   });
 }
 
+/**
+ * ログインしない一時的な利用者を、本人確認情報とプロフィール付きで作る。終わったら `removeTemporaryUser` で消す。
+ * アカウントの停止など、ほかのテストがログインに使う seed の利用者へ影響する操作の確認に使う。
+ */
+export async function createTemporaryUser(userId: string, displayName: string) {
+  await withDatabase(async (client) => {
+    await client.query("BEGIN");
+    await client.query('INSERT INTO "user" (id, name, email) VALUES ($1, $2, $3)', [userId, displayName, `${userId}@example.invalid`]);
+    await client.query(`INSERT INTO community_users (user_id, base_role, eligibility_status, provisioning_status)
+      VALUES ($1, 'student', 'verified', 'ready')`, [userId]);
+    await client.query(`INSERT INTO identity_records (user_id, private_real_name, school_reference, verification_note)
+      VALUES ($1, '架空ユーザー（E2E）', $1, 'E2E用の架空データ')`, [userId]);
+    await client.query(`WITH revision AS (
+      INSERT INTO profile_revisions (user_id, revision_no, display_name) VALUES ($1, 1, $2) RETURNING id
+    ) INSERT INTO profiles (user_id, current_revision_id) SELECT $1, id FROM revision`, [userId, displayName]);
+    await client.query("COMMIT");
+  });
+}
+
+/** `createTemporaryUser` で作った利用者と、停止・解除の記録を消す。監査ログはアプリ用ロールでは消去できないため残る。 */
+export async function removeTemporaryUser(userId: string) {
+  await withDatabase(async (client) => {
+    await client.query("BEGIN");
+    await client.query("DELETE FROM notifications WHERE recipient_id = $1", [userId]);
+    for (const table of ["account_restrictions", "identity_records", "profiles", "profile_revisions", "community_users"]) {
+      await client.query(`DELETE FROM ${table} WHERE user_id = $1`, [userId]);
+    }
+    await client.query('DELETE FROM "user" WHERE id = $1', [userId]);
+    await client.query("COMMIT");
+  });
+}
+
 /** 非表示操作を確認するために独立したプロフィールと通報案件を作る。 */
 export async function createProfileReportCase(userId: string) {
   return withDatabase(async (client) => {

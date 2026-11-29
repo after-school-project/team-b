@@ -69,7 +69,8 @@ test("卒業生の新規投稿から申請詳細を開き、対象の内容を�
 });
 
 test("学校職員の即時公開編集から公開詳細を開く", async ({ page, baseURL }) => {
-  await signInForNotices(page, baseURL!, "poc_staff");
+  // admin-profiles.spec.ts が並行して poc_staff のプロフィールを非表示にするため、状態を変えない学校職員（学校管理者）で投稿する。
+  await signInForNotices(page, baseURL!, "poc_school");
   const title = "職員のお知らせ " + randomUUID();
 
   await page.goto("/notices/new");
