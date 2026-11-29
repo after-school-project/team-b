@@ -7,7 +7,9 @@ import { Pool } from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { seedDevelopmentData } from "../../scripts/development-seed";
 import { migrateDatabase } from "../../scripts/lib/database-management";
+import type { PublicEvent } from "../../src/events/event-detail";
 import type { EventListItem } from "../../src/events/event-list";
+import { HIDDEN_AUTHOR_NAME } from "../../src/notices/category";
 import { endPool, isolatedDatabase } from "./isolated-database";
 
 const origin = "https://school.example";
@@ -23,6 +25,7 @@ let viewerId: string;
 let cookie: string;
 let authorCookie: string;
 let route: typeof import("../../src/app/api/v1/events/route");
+let detailRoute: typeof import("../../src/app/api/v1/events/[eventId]/route");
 
 vi.mock("server-only", () => ({}));
 vi.mock("../../src/db/client", () => ({ db: drizzle(pool) }));
@@ -56,6 +59,7 @@ beforeAll(async () => {
   cookie = await signIn("poc_s002", "203.0.113.1");
   authorCookie = await signIn("poc_s001", "203.0.113.2");
   route = await import("../../src/app/api/v1/events/route");
+  detailRoute = await import("../../src/app/api/v1/events/[eventId]/route");
 });
 
 beforeEach(async () => {
@@ -89,14 +93,15 @@ async function get(query: Record<string, string> | string = {}, session = cookie
 
 type Fixture = {
   title?: string; description?: string; startsAt?: string; endsAt?: string; createdAt?: string;
-  hidden?: boolean; cancelled?: boolean; unpublished?: boolean; pendingEdit?: boolean;
+  hidden?: boolean; cancelled?: boolean; cancellationReason?: string; unpublished?: boolean; pendingEdit?: boolean;
 };
 
 async function addEvent(fixture: Fixture = {}) {
   const { rows: [event] } = await target.client.query<{ id: string }>(`
-    INSERT INTO events (author_id, origin_kind, created_at, forced_hidden_at, cancelled_at)
-    VALUES ($1, 'student', coalesce($2::timestamptz, now()), CASE WHEN $3 THEN now() END, CASE WHEN $4 THEN now() END)
-    RETURNING id`, [authorId, fixture.createdAt ?? null, fixture.hidden ?? false, fixture.cancelled ?? false]);
+    INSERT INTO events (author_id, origin_kind, created_at, forced_hidden_at, cancelled_at, cancellation_reason)
+    VALUES ($1, 'student', coalesce($2::timestamptz, now()), CASE WHEN $3 THEN now() END, CASE WHEN $4 THEN now() END, $5)
+    RETURNING id`, [authorId, fixture.createdAt ?? null, fixture.hidden ?? false, fixture.cancelled ?? false,
+    fixture.cancellationReason ?? null]);
   const { rows: [revision] } = await target.client.query<{ id: string }>(`
     INSERT INTO event_revisions (event_id, revision_no, title, description, starts_at, ends_at, format, venue, external_url)
     VALUES ($1, 1, $2, $3, $4, $5, 'in_person', $6, $7) RETURNING id`,
@@ -253,4 +258,120 @@ it("SEC-01 利用資格が未承認のセッションを拒否し、イベント
     await target.client.query("UPDATE community_users SET eligibility_status = 'verified' WHERE user_id = $1", [viewerId]);
   }
   expect((await get()).status).toBe(200);
+});
+
+type DetailBody = { data?: PublicEvent; error?: { code: string }; meta: Record<string, unknown> };
+
+async function getDetail(eventId: string, session = cookie, query = "") {
+  const response = await detailRoute.GET(new Request(`${origin}/api/v1/events/${eventId}${query}`, {
+    headers: { Cookie: session },
+  }), { params: Promise.resolve({ eventId }) });
+  const text = await response.text();
+  return { status: response.status, body: JSON.parse(text) as DetailBody, text };
+}
+
+it("AC-01 詳細は編集審査中も旧公開版を返し、申請版を混ぜない", async () => {
+  const id = await addEvent({ startsAt: "2099-01-01T01:00:00Z", pendingEdit: true, createdAt: "2026-11-01T00:00:00Z" });
+  const { rows: [{ created_at: revisionCreatedAt }] } = await target.client.query<{ created_at: Date }>(
+    "SELECT created_at FROM event_revisions WHERE event_id = $1 AND revision_no = 1", [id],
+  );
+  for (const session of [cookie, authorCookie]) {
+    const { status, body, text } = await getDetail(id, session);
+    expect(status).toBe(200);
+    expect(body.data).toEqual({
+      id,
+      content: {
+        title: "公開題名", description: "公開本文", startsAt: "2099-01-01T01:00:00.000Z", endsAt: null,
+        format: "in_person", venue, participationInfo: null, externalUrl,
+      },
+      author: { userId: authorId, displayName: authorName },
+      originKind: "student",
+      createdAt: "2026-11-01T00:00:00.000Z",
+      updatedAt: revisionCreatedAt.toISOString(),
+      effectiveEndsAt: "2099-01-01T15:00:00.000Z",
+      holdingState: "scheduled",
+      cancellationReason: null,
+    });
+    for (const withheld of ["PendingTitle", "PendingBody", "2099-01-01T00:00:00"]) expect(text).not.toContain(withheld);
+  }
+
+  // 審査を経た公開版は、承認時刻を公開内容の更新時刻にする。
+  await target.client.query(`INSERT INTO event_requests (event_id, revision_id, request_kind, status, reviewer_id, decided_at)
+    SELECT event_id, id, 'new', 'approved', $2, '2026-11-02T03:04:05Z' FROM event_revisions WHERE event_id = $1 AND revision_no = 1`,
+  [id, viewerId]);
+  expect((await getDetail(id)).body.data?.updatedAt).toBe("2026-11-02T03:04:05.000Z");
+});
+
+it("AC-01 未公開・強制非表示・存在しないイベントの詳細は本人にも404で、内容を返さない", async () => {
+  const hidden = await addEvent({ title: "HiddenTitle", hidden: true });
+  const unpublished = await addEvent({ title: "DraftTitle", unpublished: true });
+  const missing = "00000000-0000-4000-8000-000000000000";
+  for (const session of [cookie, authorCookie]) {
+    for (const id of [hidden, unpublished, missing]) {
+      const { status, body, text } = await getDetail(id, session);
+      expect({ status, code: body.error?.code }).toEqual({ status: 404, code: "NOT_FOUND" });
+      expect(Object.keys(body).sort()).toEqual(["error", "meta"]);
+      for (const withheld of ["HiddenTitle", "DraftTitle", "公開本文", venue, externalUrl, authorId, authorName]) {
+        expect(text).not.toContain(withheld);
+      }
+    }
+  }
+});
+
+it("AC-01 終了・中止イベントは開催状態・中止理由と外部URLを返す", async () => {
+  const ended = await addEvent({ startsAt: "2026-01-01T00:00:00Z", endsAt: "2026-01-01T03:00:00.000500Z" });
+  const cancelled = await addEvent({ startsAt: "2099-01-01T00:00:00Z", cancelled: true, cancellationReason: "会場の都合" });
+  expect((await getDetail(ended)).body.data).toMatchObject({
+    holdingState: "ended", cancellationReason: null, effectiveEndsAt: "2026-01-01T03:00:00.000500Z",
+    content: { endsAt: "2026-01-01T03:00:00.000500Z", externalUrl },
+  });
+  expect((await getDetail(cancelled)).body.data).toMatchObject({
+    holdingState: "cancelled", cancellationReason: "会場の都合", content: { externalUrl },
+  });
+});
+
+it("プロフィール非表示の主催者は公開著者名に置き換える", async () => {
+  const id = await addEvent();
+  const { loadPublicEventForScreen } = await import("../../src/events/event-detail");
+  const screen = () => loadPublicEventForScreen(drizzle(pool), id, new Date());
+  await target.client.query("UPDATE community_users SET profile_state = 'hidden' WHERE user_id = $1", [authorId]);
+  try {
+    const { status, body, text } = await getDetail(id);
+    expect(status).toBe(200);
+    expect(body.data?.author).toEqual({ userId: authorId, displayName: HIDDEN_AUTHOR_NAME });
+    expect(text).not.toContain(authorName);
+    expect(text).not.toContain("authorProfilePublic");
+    expect((await screen()).authorProfilePublic).toBe(false);
+  } finally {
+    await target.client.query("UPDATE community_users SET profile_state = 'public' WHERE user_id = $1", [authorId]);
+  }
+
+  // 画面のプロフィールへのリンクは表示名ではなく公開状態で判定する。
+  await target.client.query("UPDATE profile_revisions SET display_name = $1 WHERE user_id = $2", [HIDDEN_AUTHOR_NAME, authorId]);
+  try {
+    expect(await screen()).toMatchObject({
+      authorProfilePublic: true, event: { author: { userId: authorId, displayName: HIDDEN_AUTHOR_NAME } },
+    });
+  } finally {
+    await target.client.query("UPDATE profile_revisions SET display_name = $1 WHERE user_id = $2", [authorName, authorId]);
+  }
+});
+
+it.each([["not-a-uuid", ""], ["00000000-0000-4000-8000-000000000000", "?q=x"]])(
+  "不正な詳細の指定 %s%s を共通エラーで拒否する", async (id, query) => {
+    const { status, body } = await getDetail(id, cookie, query);
+    expect({ status, code: body.error?.code }).toEqual({ status: 400, code: "BAD_REQUEST" });
+  },
+);
+
+it("利用資格が未承認のセッションはイベント詳細も拒否し、内容を返さない", async () => {
+  const id = await addEvent({ title: "SecretEventTitle" });
+  await target.client.query("UPDATE community_users SET eligibility_status = 'pending' WHERE user_id = $1", [viewerId]);
+  try {
+    const { status, body, text } = await getDetail(id);
+    expect({ status, code: body.error?.code }).toEqual({ status: 403, code: "ACCOUNT_NOT_READY" });
+    for (const withheld of ["SecretEventTitle", venue, externalUrl, authorName]) expect(text).not.toContain(withheld);
+  } finally {
+    await target.client.query("UPDATE community_users SET eligibility_status = 'verified' WHERE user_id = $1", [viewerId]);
+  }
 });
