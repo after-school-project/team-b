@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { userIdOf } from "./database";
+import { createTemporaryUser, latestAuditLogIdOf, removeTemporaryUser, userIdOf } from "./database";
 import { canonicalOrigin, signIn } from "./session";
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
@@ -8,8 +8,9 @@ test.use({ trace: "off", screenshot: "off", video: "off" });
 test("Issue #16 モバイルで利用者検索から停止・解除・監査ログまでキーボードで操作できる", async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await signIn(page, baseURL!, "poc_school");
-  const userId = await userIdOf("poc_s002");
-  const userApi = `/api/v1/admin/users/${encodeURIComponent(userId)}`;
+  // 停止中はログインできなくなるため、ほかのテストがログインに使う seed の利用者ではなく、一時的な利用者を停止する。
+  const userId = `e2e-user-admin-${randomUUID()}`;
+  await createTemporaryUser(userId, "停止確認用の利用者");
   const origin = canonicalOrigin ?? new URL(baseURL!).origin;
   await page.route("**/api/v1/admin/users/*/suspension", async (route) => {
     const response = await route.fetch({ headers: { ...await route.request().allHeaders(), origin } });
@@ -28,10 +29,24 @@ test("Issue #16 モバイルで利用者検索から停止・解除・監査ロ�
     await user.focus();
     await page.keyboard.press("Enter");
 
-    const showIdentity = page.getByRole("button", { name: "本人確認情報を照会する" });
-    await showIdentity.focus();
-    await page.keyboard.press("Enter");
+    // 並列実行で画面が操作を受け付ける（ハイドレーションが終わる）前に Enter を押すと何も起きない。
+    // 押し直すのは照会の要求が送られるまでに限り、照会の結果（失敗の表示を含む）は再試行せずに確認する。
+    const identityRegion = page.getByRole("region", { name: "本人確認情報" });
+    const showIdentity = identityRegion.getByRole("button", { name: "本人確認情報を照会する" });
+    let identityRequests = 0;
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname === `/api/v1/admin/users/${encodeURIComponent(userId)}/identity`) identityRequests++;
+    });
+    await expect(async () => {
+      if (identityRequests === 0) {
+        await showIdentity.focus();
+        await page.keyboard.press("Enter");
+      }
+      await expect.poll(() => identityRequests, { timeout: 1000 }).toBeGreaterThan(0);
+    }).toPass({ timeout: 10000 });
     await expect(page.getByText("認証用メール", { exact: true })).toBeVisible();
+    await expect(identityRegion.getByRole("alert")).toHaveCount(0);
+    expect(identityRequests).toBe(1);
     await page.getByRole("button", { name: "本人確認情報を閉じる" }).click();
     await expect(page.getByText("認証用メール", { exact: true })).toHaveCount(0);
 
@@ -64,23 +79,17 @@ test("Issue #16 モバイルで利用者検索から停止・解除・監査ロ�
     await page.getByRole("button", { name: resume, exact: true }).press("Enter");
     await dialog.getByRole("button", { name: resume, exact: true }).click();
     await expect(page.getByText("利用中", { exact: true })).toBeVisible();
+    // 一覧は新しい順で絞り込みがなく、並行するテスト（graduation.spec.ts など）の操作で対象の行が先頭ページから外れ得る。
+    // 一覧からの移動は先頭の行で確認し、停止の詳細は監査ログのIDで開く。
     await page.goto("/admin/audit-logs");
-    await page.getByRole("link", { name: /アカウントを停止/ }).first().press("Enter");
+    await page.getByRole("region", { name: /操作履歴/ }).getByRole("link").first().press("Enter");
+    await expect(page.getByRole("heading", { name: "操作の詳細" })).toBeVisible();
+    await page.goto(`/admin/audit-logs?logId=${await latestAuditLogIdOf(userId, "account.suspended")}`);
     await expect(page.getByRole("heading", { name: "操作の詳細" })).toBeVisible();
     await expect(page.getByText("モバイルで停止を確認します。")).toBeVisible();
     await expect(page.getByText("モバイル検証用の内部理由です。")).toHaveCount(0);
   } finally {
-    const response = await page.request.get(userApi);
-    if (response.ok()) {
-      const { data } = await response.json();
-      if (data.accountStatus === "suspended") {
-        const restored = await page.request.post(`${userApi}/suspension`, {
-          headers: { Origin: origin, "Idempotency-Key": randomUUID() },
-          data: { expectedVersion: data.version, suspended: false, publicReason: "検証を終了しました。", internalReason: "E2E後の状態復元" },
-        });
-        expect(restored.ok()).toBe(true);
-      }
-    }
+    await removeTemporaryUser(userId);
   }
 });
 

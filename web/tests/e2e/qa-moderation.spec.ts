@@ -12,7 +12,8 @@ test("Issue #10 モバイルの Q&A 詳細で質問と回答を非表示・復�
   const [questionId] = await createQuestions(marker, [{ title }]);
   const visitor = await browser.newContext({ baseURL });
   try {
-    const answerId = await createAnswer(questionId, "poc_a001", answer);
+    // 非表示・復元の通知は回答者に届く。notifications.spec.ts が poc_a001 宛ての未読件数を数えるため、別の卒業生を回答者にする。
+    const answerId = await createAnswer(questionId, "poc_a_mgr", answer);
     const origin = canonicalOrigin ?? new URL(baseURL!).origin;
     await page.setViewportSize({ width: 375, height: 812 });
     await signIn(page, baseURL!, "poc_school");
