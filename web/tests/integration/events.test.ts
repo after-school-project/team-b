@@ -332,14 +332,28 @@ it("AC-01 終了・中止イベントは開催状態・中止理由と外部URL�
 
 it("プロフィール非表示の主催者は公開著者名に置き換える", async () => {
   const id = await addEvent();
+  const { loadPublicEventForScreen } = await import("../../src/events/event-detail");
+  const screen = () => loadPublicEventForScreen(drizzle(pool), id, new Date());
   await target.client.query("UPDATE community_users SET profile_state = 'hidden' WHERE user_id = $1", [authorId]);
   try {
     const { status, body, text } = await getDetail(id);
     expect(status).toBe(200);
     expect(body.data?.author).toEqual({ userId: authorId, displayName: HIDDEN_AUTHOR_NAME });
     expect(text).not.toContain(authorName);
+    expect(text).not.toContain("authorProfilePublic");
+    expect((await screen()).authorProfilePublic).toBe(false);
   } finally {
     await target.client.query("UPDATE community_users SET profile_state = 'public' WHERE user_id = $1", [authorId]);
+  }
+
+  // 画面のプロフィールへのリンクは表示名ではなく公開状態で判定する。
+  await target.client.query("UPDATE profile_revisions SET display_name = $1 WHERE user_id = $2", [HIDDEN_AUTHOR_NAME, authorId]);
+  try {
+    expect(await screen()).toMatchObject({
+      authorProfilePublic: true, event: { author: { userId: authorId, displayName: HIDDEN_AUTHOR_NAME } },
+    });
+  } finally {
+    await target.client.query("UPDATE profile_revisions SET display_name = $1 WHERE user_id = $2", [authorName, authorId]);
   }
 });
 

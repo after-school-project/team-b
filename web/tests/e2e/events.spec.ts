@@ -45,9 +45,11 @@ test("未ログインの一覧アクセスは検索条件付きでログイン�
 
 test("共通ナビからイベント一覧を開き直すと未送信の入力と絞り込みをリセットする", async ({ page, baseURL }) => {
   await signIn(page, baseURL!, "poc_s002");
-  await page.goto("/events?state=cancelled");
+  // 並列実行中に他のテストが作る中止イベントに影響されないよう、シードのイベントに絞る。
+  await page.goto("/events?q=" + encodeURIComponent("交流会") + "&state=cancelled");
   const keyword = page.getByRole("textbox", { name: "キーワード" });
   const state = page.getByRole("combobox", { name: "開催状態" });
+  await expect(keyword).toHaveValue("交流会");
   await expect(state).toHaveValue("cancelled");
   await expect(page.getByText("条件に合うイベントはありません。")).toBeVisible();
   await keyword.fill("未送信");
@@ -104,7 +106,6 @@ test("AC-01 終了・中止イベントの詳細に状態と外部リンクの�
     const endedLink = page.getByRole("link", { name: "https://example.com/ended" });
     await expect(endedLink).toHaveAttribute("rel", "noopener noreferrer");
     await expect(endedLink).toHaveAccessibleDescription(/開催終了のイベントです。/);
-
     await page.goto(`/events/${cancelled}`);
     await expect(page.getByRole("heading", { name: "このイベントは開催中止になりました" })).toBeVisible();
     await expect(page.getByText("中止理由：会場の都合")).toBeVisible();

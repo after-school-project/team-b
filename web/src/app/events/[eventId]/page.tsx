@@ -7,8 +7,7 @@ import type { ScreenSearchParams } from "@/auth/screen";
 import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAppScreen } from "@/components/app-shell/screen";
 import { readForScreen } from "@/db/screen-read";
-import { loadPublicEvent } from "@/events/event-detail";
-import { HIDDEN_AUTHOR_NAME } from "@/notices/category";
+import { loadPublicEventForScreen } from "@/events/event-detail";
 import { formatEventDateTime, formatLabels, holdingLabels, listQueryKeys, originLabels } from "../labels";
 import styles from "../page.module.css";
 
@@ -36,9 +35,10 @@ export default async function EventPage({ params, searchParams }: {
   if (!parsedId.success) notFound();
 
   let event;
+  let authorProfilePublic;
   try {
     const referenceTime = new Date();
-    event = await readForScreen((db) => loadPublicEvent(db, parsedId.data, referenceTime));
+    ({ event, authorProfilePublic } = await readForScreen((db) => loadPublicEventForScreen(db, parsedId.data, referenceTime)));
   } catch (error) {
     if (error instanceof ApiError && error.code === "NOT_FOUND") notFound();
     throw error;
@@ -70,8 +70,9 @@ export default async function EventPage({ params, searchParams }: {
             </p>
             <h1 className={styles.title}>{content.title}</h1>
             <p className={styles.meta}>
-              主催：{event.author.displayName === HIDDEN_AUTHOR_NAME ? event.author.displayName
-                : <Link href={`/users/${encodeURIComponent(event.author.userId)}`}>{event.author.displayName}</Link>}
+              主催：{authorProfilePublic
+                ? <Link href={`/users/${encodeURIComponent(event.author.userId)}`}>{event.author.displayName}</Link>
+                : event.author.displayName}
               （{originLabels[event.originKind]}）
             </p>
           </header>

@@ -63,6 +63,16 @@ const publicRevisionApprovedAt = sql<Date | null>`(
  * updatedAt は公開内容の更新時刻とし、審査を経た版は承認時刻、職員が直接公開した版は版の作成時刻を使う。
  */
 export async function loadPublicEvent(reader: AccessReader, eventId: string, referenceTime: Date): Promise<PublicEvent> {
+  return (await loadPublicEventForScreen(reader, eventId, referenceTime)).event;
+}
+
+/**
+ * 画面用。PublicEvent に加え、主催者のプロフィールが公開中か（プロフィールへのリンクを出せるか）を返す。
+ * 公開状態は表示名から推測せず、DB の値で判定する。API の応答には含めない。
+ */
+export async function loadPublicEventForScreen(
+  reader: AccessReader, eventId: string, referenceTime: Date,
+): Promise<{ event: PublicEvent; authorProfilePublic: boolean }> {
   const [row] = await reader.select({
     id: events.id,
     revision: eventRevisions,
@@ -87,7 +97,7 @@ export async function loadPublicEvent(reader: AccessReader, eventId: string, ref
   const { holdingState, effectiveEndsAt } = resolveEventHoldingState(
     { ...revision, endsAtHasSubmillisecond: row.exactEndsAt !== null }, row.cancelledAt, referenceTime,
   );
-  return {
+  const event: PublicEvent = {
     id: row.id,
     content: eventContentView(revision, row.exactEndsAt),
     author: authorView(row.authorId, row.authorName, row.authorProfileState),
@@ -98,4 +108,5 @@ export async function loadPublicEvent(reader: AccessReader, eventId: string, ref
     holdingState,
     cancellationReason: holdingState === "cancelled" ? row.cancellationReason : null,
   };
+  return { event, authorProfilePublic: row.authorProfileState === "public" };
 }
