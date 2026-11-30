@@ -260,7 +260,8 @@ test("編集していない日時の精度と、形式を変えない編集で�
 
     // 入力欄は分単位。分未満（秒・ミリ秒）を持つ日時が、編集しなければそのまま保存されることを確認する。
     const [original, edited] = await eventRevisionsOf(eventId);
-    expect([original.startsAt % 60_000, original.endsAt! % 60_000]).not.toContain(0);
+    // createEvents は分の境界に開始17.832秒・終了7秒（と500マイクロ秒）を足して作る。
+    expect([original.startsAt % 60_000, original.endsAt! % 60_000]).toEqual([17_832, 7_000]);
     expect(edited).toEqual({ ...original, title: `${marker} 精度確認（更新）` });
   } finally {
     await removeEvents(marker);

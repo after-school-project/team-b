@@ -235,6 +235,7 @@ it("形式別の必須項目・日時の整合・外部URL・未定義の項目�
     [{ startsAt: "2099-01-01T10:00:00" }, "startsAt"],
     [{ startsAt: "2099-01-01" }, "startsAt"],
     [{ externalUrl: "javascript:alert(1)" }, "externalUrl"],
+    [{ externalUrl: "https://example.test/\0" }, "externalUrl"],
     [{ title: "あ".repeat(101) }, "title"],
     [{ description: "   " }, "description"],
     [{ authorId: id("poc_s002") }, ""],
@@ -297,6 +298,10 @@ it("学校職員の公開後編集は即時に公開版を切り替え、開始�
   const eventId = await addEvent({
     author: "poc_staff", origin: "staff", startsAt: jstDayStart(-1), endsAt: jstDayStart(2),
   });
+  // 保存できない文字を含む外部URLは、書き込みの失敗（500）ではなく項目別の422にする。
+  const invalidUrl = await revise("poc_staff", eventId, { expectedVersion: 1, content: content({ externalUrl: "https://example.test/\0" }) });
+  expect([invalidUrl.status, invalidUrl.body.error?.fields?.map((field) => field.path)]).toEqual([422, ["content.externalUrl"]]);
+
   const input = content({ title: "更新後", startsAt: jstDayStart(-1), endsAt: jstDayStart(3), format: "online", venue: null, participationInfo: "URLは前日に案内" });
   const { status, body } = await revise("poc_staff", eventId, { expectedVersion: 1, content: input });
   expect(status).toBe(200);

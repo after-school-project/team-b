@@ -303,10 +303,12 @@ export async function createEvents(marker: string, items: NewEvent[]): Promise<s
       const { rows: [revision] } = await client.query<{ id: string }>(
         `INSERT INTO event_revisions (event_id, revision_no, title, description, starts_at, ends_at, format, venue,
           participation_info, external_url)
-        VALUES ($1, 1, $2, 'e2eのイベント本文', now() + CASE WHEN $3 THEN interval '-2 days' ELSE interval '2 days' END,
+        -- 日時は分の境界に固定の秒数を足し、実行時刻によらず分未満の端数を持たせる（編集で端数を保持するかの確認に使う）。
+        VALUES ($1, 1, $2, 'e2eのイベント本文',
+          date_trunc('minute', now()) + CASE WHEN $3 THEN interval '-2 days' ELSE interval '2 days' END + interval '17.832 seconds',
           -- 終了日時はミリ秒で表せない500マイクロ秒の端数を必ず持たせ、画面の datetime の丸めを毎回同じ条件で確認する。
-          date_trunc('second', now()) + CASE WHEN $3 THEN interval '-1 day' ELSE interval '3 days' END
-            + interval '500 microseconds', 'in_person', 'e2eの会場', $5, $4) RETURNING id`,
+          date_trunc('minute', now()) + CASE WHEN $3 THEN interval '-1 day' ELSE interval '3 days' END
+            + interval '7 seconds 500 microseconds', 'in_person', 'e2eの会場', $5, $4) RETURNING id`,
         [event.id, `${marker} ${item.title}`, item.ended ?? false, item.externalUrl ?? null, item.participationInfo ?? null],
       );
       await client.query("UPDATE events SET public_revision_id = $2, first_published_at = now() WHERE id = $1", [event.id, revision.id]);

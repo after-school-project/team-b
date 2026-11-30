@@ -15,9 +15,13 @@ function optional<T extends z.ZodType>(schema: T) {
   return schema.nullable().optional().transform((value) => value ?? null);
 }
 
-/** HTTP／HTTPS の絶対URLだけを受け付ける。 */
+/**
+ * HTTP／HTTPS の絶対URLだけを受け付ける。保存するのは入力した文字列そのものなので、URL の解析で取り除かれる
+ * 制御文字（NUL を含む）と、保存できない単独のサロゲートは解析前に拒否する。
+ */
 const externalUrl = z.string().refine((value) => {
   if ([...value].length > externalUrlMaxLength || value.trim() !== value) return false;
+  if (!value.isWellFormed() || /[\u0000-\u001f\u007f]/.test(value)) return false;
   try {
     const url = new URL(value);
     return url.protocol === "http:" || url.protocol === "https:";

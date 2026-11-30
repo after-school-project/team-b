@@ -52,7 +52,12 @@ describe("EventContent の入力検証", () => {
   it("外部URLは HTTP／HTTPS の2,048文字以内だけを受け付ける", () => {
     expect(issues({ ...base, externalUrl: "https://example.test/apply" })).toEqual([]);
     expect(issues({ ...base, externalUrl: "http://example.test/" })).toEqual([]);
-    for (const externalUrl of ["javascript:alert(1)", "ftp://example.test/", "example.test", " https://example.test/", ""]) {
+    for (const externalUrl of [
+      "javascript:alert(1)", "ftp://example.test/", "example.test", " https://example.test/", "",
+      // URL の解析では取り除かれるが、そのまま保存すると失敗する・解析結果と変わる文字。
+      "https://example.test/\0", "https://exa\0mple.test/", "https://example.test/\uD800", "https://example.test/a\tb",
+      "https://example.test/\u001f", "https://example.test/\u007f",
+    ]) {
       expect(issues({ ...base, externalUrl })).toEqual([{ path: "externalUrl", code: "custom" }]);
     }
     const prefix = "https://example.test/";
