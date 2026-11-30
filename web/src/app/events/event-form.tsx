@@ -6,6 +6,7 @@ import { useRef, useState, type FormEvent } from "react";
 import type { EventContent } from "@/events/event-detail";
 import { requiredPlaceFields, type EventFormat } from "@/events/event-format";
 import { formatLabels } from "./labels";
+import { myEventHref } from "./my-event-links";
 import styles from "./event-form.module.css";
 
 type FieldName = "title" | "description" | "startsAt" | "endsAt" | "format" | "venue" | "participationInfo" | "externalUrl";
@@ -77,6 +78,20 @@ function dateTimeValue(input: string, original: string | null | undefined) {
   return original && input === toJstInput(original) ? original : fromJstInput(input);
 }
 
+/**
+ * 新規申請の結果は申請IDだけを返すため、申請詳細（API-EV-08）からイベントIDを得る。
+ * 取得できなくても申請は受け付けているため、null を返して完了の案内に切り替える。
+ */
+async function requestEventId(requestId: string): Promise<string | null> {
+  try {
+    const response = await fetch(`/api/v1/me/event-requests/${encodeURIComponent(requestId)}`, { cache: "no-store" });
+    const result = await response.json() as ApiEnvelope<{ resourceId: string }>;
+    return response.ok && result.data ? result.data.resourceId : null;
+  } catch {
+    return null;
+  }
+}
+
 function optionalText(value: string) {
   return value.trim() === "" ? null : value;
 }
@@ -93,7 +108,7 @@ type FormProps = { cancelHref: string; submission: Submission } & (
   | { mode: "create"; minStartsAt: string }
   | {
     mode: "edit"; eventId: string; expectedVersion: number; initialContent: EventContent;
-    /** 管理者による強制非表示中か。一般の詳細は404になるため、詳細への導線を出さない。 */
+    /** 管理者による強制非表示中か。保存後も非表示が続くことを案内する。 */
     hidden: boolean;
   }
 );
@@ -145,18 +160,22 @@ export function EventForm(props: FormProps) {
         ? await sendMutation("/api/v1/events", content, pending)
         : await sendMutation(`/api/v1/events/${encodeURIComponent(props.eventId)}/revisions`,
           { expectedVersion: props.expectedVersion, content }, pending);
-      if (result.resource.type === "event" && result.state === "public") {
-        router.replace(`/events/${encodeURIComponent(result.resource.id)}`);
-        router.refresh();
-        return;
+      // 即時公開は公開詳細（EV-02）、それ以外は本人一覧の詳細（EV-04）または申請詳細（EV-05）へ移る（画面遷移設計書 §2）。
+      let destination: string;
+      if (result.resource.type === "event") {
+        destination = result.state === "public"
+          ? `/events/${encodeURIComponent(result.resource.id)}`
+          : myEventHref({ eventId: result.resource.id });
+      } else {
+        const eventId = mode === "edit" ? props.eventId : await requestEventId(result.resource.id);
+        if (eventId === null) {
+          setCompleted("審査に提出しました。申請の状態は「自分のイベント」で確認できます。");
+          return;
+        }
+        destination = myEventHref({ eventId, requestId: result.resource.id });
       }
-      setCompleted(result.resource.type === "event"
-        ? "編集を保存しました。管理者による非表示は続いているため、一般の一覧・詳細には表示されません。"
-        : mode === "create"
-          ? "審査に提出しました。管理者に承認されると公開されます。"
-          : hidden
-            ? "編集内容を審査に提出しました。管理者による非表示は続いているため、承認後も一般の一覧・詳細には表示されません。"
-            : "編集内容を審査に提出しました。承認されるまでは現在の公開内容が表示されます。");
+      router.replace(destination);
+      router.refresh();
     } catch (reason) {
       if (reason instanceof SubmitError) {
         setFieldErrors(reason.fields);
@@ -200,10 +219,7 @@ export function EventForm(props: FormProps) {
         <div className={styles.completed} role="status">
           <p>{completed}</p>
           <div className={styles.actions}>
-            {mode === "edit" && !hidden
-              ? <Link className={styles.secondaryButton} href={`/events/${encodeURIComponent(props.eventId)}`}>イベント詳細へ</Link>
-              : null}
-            <Link className={styles.secondaryButton} href="/events">イベント一覧へ</Link>
+            <Link className={styles.secondaryButton} href="/me/events">自分のイベントへ</Link>
           </div>
         </div>
       ) : null}

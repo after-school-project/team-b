@@ -318,6 +318,38 @@ export async function createEvents(marker: string, items: NewEvent[]): Promise<s
   });
 }
 
+type NewEventRequest = { title: string; status: "rejected" | "withdrawn"; reason: string };
+
+/**
+ * 未公開のイベントと、その新規申請（却下・取り下げ済み）を poc_s001 で作り、`{ eventId, requestId }` を渡した順に返す。
+ * 管理者の審査画面は未実装のため、審査結果は直接作る。終わったら `removeEvents` で消す。
+ */
+export async function createEventRequests(marker: string, items: NewEventRequest[]) {
+  const [authorId, reviewerId] = await Promise.all([userIdOf("poc_s001"), userIdOf("poc_school")]);
+  return withDatabase(async (client) => {
+    const created: { eventId: string; requestId: string }[] = [];
+    for (const item of items) {
+      const { rows: [event] } = await client.query<{ id: string }>(
+        "INSERT INTO events (author_id, origin_kind) VALUES ($1, 'student') RETURNING id", [authorId]);
+      const { rows: [revision] } = await client.query<{ id: string }>(
+        `INSERT INTO event_revisions (event_id, revision_no, title, description, starts_at, format, venue)
+        VALUES ($1, 1, $2, 'e2eの申請本文', date_trunc('minute', now()) + interval '5 days', 'in_person', 'e2eの会場') RETURNING id`,
+        [event.id, `${marker} ${item.title}`],
+      );
+      const rejected = item.status === "rejected";
+      const { rows: [request] } = await client.query<{ id: string }>(
+        `INSERT INTO event_requests (event_id, revision_id, request_kind, status, submitted_at, reviewer_id, decided_at,
+          decision_reason, withdrawal_reason)
+        VALUES ($1, $2, 'new', $3, now() - interval '1 hour', CASE WHEN $4 THEN $5 END, CASE WHEN $4 THEN now() END,
+          CASE WHEN $4 THEN $6 END, CASE WHEN $4 THEN NULL ELSE $6 END) RETURNING id`,
+        [event.id, revision.id, item.status, rejected, reviewerId, item.reason],
+      );
+      created.push({ eventId: event.id, requestId: request.id });
+    }
+    return created;
+  });
+}
+
 /** イベントの版を番号順に返す。日時は API の入力精度に合わせ、ミリ秒単位の UNIX 時刻（切り捨て）で返す。 */
 export async function eventRevisionsOf(eventId: string) {
   return withDatabase(async (client) => {

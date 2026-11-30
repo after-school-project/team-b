@@ -61,14 +61,14 @@ describe("可変パスを含む画面のルート", () => {
     expect(implementedScreenRoutes).toEqual([
       "/", "/me/profile", "/users/[userId]", "/alumni", "/questions", "/questions/[questionId]",
       "/questions/new", "/questions/[questionId]/edit", "/me/questions",
-      "/events", "/events/[eventId]", "/events/new", "/me/events/[eventId]/edit",
+      "/events", "/events/[eventId]", "/events/new", "/me/events", "/me/events/[eventId]/edit",
       "/notices", "/notices/[noticeId]", "/notices/new", "/me/notices", "/me/notices/[noticeId]/edit",
       "/admin", "/admin/users", "/admin/users/[userId]", "/admin/audit-logs",
       "/admin/profile-reviews", "/admin/graduation", "/admin/notices", "/admin/notices/[noticeId]",
       "/admin/reports", "/admin/reports/[caseId]",
       "/notifications",
     ]);
-    expect(resolveReturnTo("/me/events")).toBe("/");
+    expect(resolveReturnTo("/me/events?state=pending")).toBe("/me/events?state=pending");
     expect(resolveReturnTo(`/events/${questionId}/edit`)).toBe("/");
     expect([resolveReturnTo("/events/new"), resolveReturnTo(`/me/events/${questionId}/edit`)])
       .toEqual(["/events/new", `/me/events/${questionId}/edit`]);

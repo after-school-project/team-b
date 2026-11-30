@@ -3,8 +3,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const navigation = vi.hoisted(() => ({ pathname: "/" }));
-/** true の間は、未実装の画面も含めて全導線を実装済みとして描画する（リンク・現在地・未読表示の確認用）。 */
-const availability = vi.hoisted(() => ({ all: false }));
+/**
+ * `all` が true の間は、未実装の画面も含めて全導線を実装済みとして描画する（リンク・現在地・未読表示の確認用）。
+ * `unavailable` の導線は、実装済みでも未実装として描画する（共通ナビの導線がすべて実装済みになった後も「準備中」の表示を確認するため）。
+ */
+const availability = vi.hoisted(() => ({ all: false, unavailable: new Set<string>() }));
 
 vi.mock("next/navigation", () => ({
   usePathname: () => navigation.pathname,
@@ -14,7 +17,8 @@ vi.mock("@/components/app-shell/navigation", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/app-shell/navigation")>();
   return {
     ...actual,
-    isNavItemAvailable: (item: { href: string }) => availability.all || actual.isNavItemAvailable(item),
+    isNavItemAvailable: (item: { href: string }) =>
+      availability.all || (!availability.unavailable.has(item.href) && actual.isNavItemAvailable(item)),
   };
 });
 
@@ -32,7 +36,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/feedback/Stat
 
 /** 共通ナビの導線のうち、実装済みの画面（`implementedScreenRoutes`）。ほかは「準備中」として押せない状態にする。 */
 const implementedNavHrefs = new Set([
-  "/", "/questions", "/notices", "/events", "/alumni", "/me/profile", "/me/questions", "/me/notices", "/notifications", "/admin",
+  "/", "/questions", "/notices", "/events", "/alumni", "/me/profile", "/me/questions", "/me/notices", "/me/events", "/notifications", "/admin",
 ]);
 
 /** `viewerUnread` は `requireAppScreen` がサーバーで数えた件数、`unread` は開発用プレビューが渡す仮の件数。 */
@@ -112,15 +116,18 @@ describe("AppShell（未実装の画面がある状態）", () => {
   beforeEach(() => {
     navigation.pathname = "/";
     availability.all = false;
+    // 共通ナビの導線はすべて実装済みのため、1つを未実装として扱う。
+    availability.unavailable = new Set(["/me/events"]);
+    return () => { availability.unavailable = new Set(); };
   });
 
   it("実装済みの画面だけをリンクにし、未実装の画面は押せない「準備中」として表示する", () => {
     const html = renderShell({ canAccessAdmin: false });
     for (const href of implementedNavHrefs) {
-      if (href !== ADMIN_NAV_ITEM.href) expect(html).toContain(`href="${href}"`);
+      if (href !== ADMIN_NAV_ITEM.href && !availability.unavailable.has(href)) expect(html).toContain(`href="${href}"`);
     }
     for (const item of [...PRIMARY_NAV_ITEMS, ...ACCOUNT_NAV_ITEMS, NOTIFICATION_NAV_ITEM]) {
-      if (implementedNavHrefs.has(item.href)) continue;
+      if (implementedNavHrefs.has(item.href) && !availability.unavailable.has(item.href)) continue;
       expect(html).not.toContain(`href="${item.href}"`);
       expect(html).toContain(item.label.replaceAll("&", "&amp;"));
     }

@@ -8,21 +8,11 @@ import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAppScreen } from "@/components/app-shell/screen";
 import { readForScreen } from "@/db/screen-read";
 import { loadPublicEventForScreen } from "@/events/event-detail";
-import { formatEventDateTime, formatLabels, holdingLabels, htmlDateTime, listQueryKeys, originLabels } from "../labels";
+import { EventContentDetails } from "../event-content";
+import { formatLabels, holdingLabels, listQueryKeys, originLabels } from "../labels";
 import styles from "../page.module.css";
 
 export const metadata: Metadata = { title: "イベント" };
-
-/** 保存時に検証済みだが、表示時も HTTP／HTTPS 以外はリンクにしない。 */
-function safeExternalUrl(value: string | null) {
-  if (!value) return null;
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
-  } catch {
-    return null;
-  }
-}
 
 export default async function EventPage({ params, searchParams }: {
   params: Promise<{ eventId: string }>;
@@ -51,8 +41,6 @@ export default async function EventPage({ params, searchParams }: {
   }
   const listHref = position.size ? `/events?${position}` : "/events";
   const { content } = event;
-  const externalUrl = safeExternalUrl(content.externalUrl);
-  const finished = event.holdingState !== "scheduled";
 
   return (
     <AppShell viewer={shell}>
@@ -87,62 +75,7 @@ export default async function EventPage({ params, searchParams }: {
             <p className={styles.notice}>このイベントは開催終了しました。</p>
           )}
 
-          <dl className={styles.details}>
-            <div>
-              <dt>開始日時</dt>
-              <dd><time dateTime={htmlDateTime(content.startsAt)}>{formatEventDateTime(content.startsAt)}</time>（日本時間）</dd>
-            </div>
-            <div>
-              <dt>終了日時</dt>
-              <dd>{content.endsAt
-                ? <><time dateTime={htmlDateTime(content.endsAt)}>{formatEventDateTime(content.endsAt)}</time>（日本時間）</>
-                : "指定なし（開始日の終わりまで）"}</dd>
-            </div>
-            <div>
-              <dt>開催形式</dt>
-              <dd>{formatLabels[content.format]}</dd>
-            </div>
-            {content.venue !== null && (
-              <div>
-                <dt>開催場所</dt>
-                <dd className={styles.preWrap}>{content.venue}</dd>
-              </div>
-            )}
-            {content.participationInfo !== null && (
-              <div>
-                <dt>参加方法</dt>
-                <dd className={styles.preWrap}>{content.participationInfo}</dd>
-              </div>
-            )}
-            {content.externalUrl !== null && (
-              <div>
-                <dt>外部リンク</dt>
-                <dd className={styles.section}>
-                  {finished && (
-                    <p id="event-external-warning" className={styles.warning}>
-                      {event.holdingState === "cancelled" ? "開催中止" : "開催終了"}
-                      のイベントです。リンク先の情報が古い、または受付を終了している可能性があります。
-                    </p>
-                  )}
-                  {externalUrl ? (
-                    <>
-                      <a href={externalUrl} target="_blank" rel="noopener noreferrer"
-                        aria-describedby={finished ? "event-external-warning" : undefined}
-                        className={styles.externalLink}>
-                        {externalUrl}
-                      </a>
-                      <span className={styles.meta}>外部サイトが新しいタブで開きます。</span>
-                    </>
-                  ) : <span className={styles.externalLink}>{content.externalUrl}</span>}
-                </dd>
-              </div>
-            )}
-          </dl>
-
-          <section aria-labelledby="event-description" className={styles.section}>
-            <h2 id="event-description" className={styles.subheading}>内容</h2>
-            <p className={styles.preWrap}>{content.description}</p>
-          </section>
+          <EventContentDetails content={content} holdingState={event.holdingState} />
         </article>
       </div>
     </AppShell>
