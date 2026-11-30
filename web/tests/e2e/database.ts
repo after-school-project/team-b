@@ -318,6 +318,8 @@ export async function removeEvents(marker: string) {
       "SELECT DISTINCT event_id AS id FROM event_revisions WHERE starts_with(title, $1 || ' ')", [marker],
     );
     const ids = rows.map(({ id }) => id);
+    await client.query(`DELETE FROM notifications WHERE event_request_id IN (
+      SELECT id FROM event_requests WHERE event_id = ANY($1::uuid[]))`, [ids]);
     await client.query("DELETE FROM event_requests WHERE event_id = ANY($1::uuid[])", [ids]);
     await client.query("UPDATE events SET public_revision_id = NULL WHERE id = ANY($1::uuid[])", [ids]);
     await client.query("DELETE FROM event_revisions WHERE event_id = ANY($1::uuid[])", [ids]);
