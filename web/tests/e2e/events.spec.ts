@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createEvents, eventRevisionsOf, removeEvents } from "./database";
+import { createEventRequests, createEvents, eventRevisionsOf, removeEvents } from "./database";
 import { canonicalOrigin, routeFormSignIn, signIn } from "./session";
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
@@ -235,9 +235,15 @@ test("在校生のイベント作成は審査に提出され、一覧に公開�
 
     await url.fill("");
     await page.getByRole("button", { name: "審査に提出する" }).click();
-    await expect(page.getByRole("status")).toContainText("審査に提出しました。");
-    await expect(page.getByRole("textbox", { name: /タイトル/ })).toHaveAttribute("readonly", "");
 
+    // 申請は本人一覧（EV-04）内の申請詳細（EV-05）へ移る。
+    await expect(page).toHaveURL(/\/me\/events\?event=[0-9a-f-]{36}&request=[0-9a-f-]{36}$/);
+    await expect(page.getByRole("heading", { level: 1, name: "新規申請" })).toBeVisible();
+    await expect(page.getByText("承認されるまで、このイベントは公開されません。")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: `${marker} 制作発表会` })).toBeVisible();
+
+    await page.goto("/me/events?state=pending");
+    await expect(page.getByRole("link", { name: `${marker} 制作発表会` })).toBeVisible();
     await page.goto("/events?q=" + encodeURIComponent(marker));
     await expect(page.getByText("条件に合うイベントはありません。")).toBeVisible();
   } finally {
@@ -255,8 +261,9 @@ test("編集していない日時の精度と、形式を変えない編集で�
     await expect(page.getByRole("textbox", { name: /参加方法/ })).toHaveCount(0);
     await page.getByRole("textbox", { name: /タイトル/ }).fill(`${marker} 精度確認（更新）`);
     await page.getByRole("button", { name: "審査に提出する" }).click();
-    await expect(page.getByRole("status")).toContainText("承認されるまでは現在の公開内容が表示されます。");
-    await expect(page.getByRole("status").getByRole("link", { name: "イベント詳細へ" })).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/me/events\\?event=${eventId}&request=[0-9a-f-]{36}$`));
+    await expect(page.getByRole("heading", { level: 1, name: "編集申請" })).toBeVisible();
+    await expect(page.getByText("承認されるまでは、現在の公開内容が表示されます。")).toBeVisible();
 
     // 入力欄は分単位。分未満（秒・ミリ秒）を持つ日時が、編集しなければそのまま保存されることを確認する。
     const [original, edited] = await eventRevisionsOf(eventId);
@@ -277,10 +284,102 @@ test("強制非表示中のイベントの編集を審査に提出しても、�
     await expect(page.getByText("管理者による非表示は続きます。")).toBeVisible();
     await page.getByRole("textbox", { name: /タイトル/ }).fill(`${marker} 非表示中（更新）`);
     await page.getByRole("button", { name: "審査に提出する" }).click();
-    const status = page.getByRole("status");
-    await expect(status).toContainText("一般の一覧・詳細には表示されません。");
-    await expect(status.getByRole("link", { name: "イベント詳細へ" })).toHaveCount(0);
-    await expect(status.getByRole("link", { name: "イベント一覧へ" })).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/me/events\\?event=${eventId}&request=[0-9a-f-]{36}$`));
+    // 承認でも強制非表示は解除されないため、公開内容が切り替わるとは案内しない。
+    const hiddenNotice = "承認されても、管理者が非表示を解除するまで一般の一覧・詳細には表示されません。";
+    await expect(page.getByText(hiddenNotice)).toBeVisible();
+    await expect(page.getByText("承認されるまでは、現在の公開内容が表示されます。")).toHaveCount(0);
+
+    // 本人一覧の詳細では非表示を案内し、一般の詳細（404）へのリンクを出さない。
+    await page.getByRole("link", { name: "イベントの詳細へ戻る" }).click();
+    await expect(page).toHaveURL(`/me/events?event=${eventId}`);
+    await expect(page.getByText("管理者により非表示になっています。一般の一覧・詳細には表示されません。")).toBeVisible();
+    await expect(page.getByRole("link", { name: "公開ページを見る" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1, name: `${marker} 非表示中` })).toBeVisible();
+    await expect(page.getByText(`編集申請を審査中です。${hiddenNotice}`)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "公開版の内容（非表示中）" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "編集する" })).toHaveCount(0);
+  } finally {
+    await removeEvents(marker);
+  }
+});
+
+test("AC-03 自分のイベントをモバイル幅・キーボードで絞り込み、却下理由を確認できる。取り下げた申請は閲覧専用", async ({ page, baseURL }) => {
+  const marker = `e2e-my-events-${Date.now()}`;
+  const [published] = await createEvents(marker, [{ title: "公開済み" }]);
+  const [rejected, withdrawn] = await createEventRequests(marker, [
+    { title: "却下された申請", status: "rejected", reason: "開催場所を具体的に記載してください。" },
+    { title: "取り下げた申請", status: "withdrawn", reason: "日程を見直すため" },
+  ]);
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signInForEventForms(page, baseURL!, "poc_s001");
+    await page.goto("/me/events");
+    await expect(page.getByRole("heading", { level: 1, name: "自分のイベント" })).toBeVisible();
+
+    const state = page.getByRole("combobox", { name: "状態" });
+    await state.focus();
+    await state.selectOption("rejected");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "表示する" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/me\/events\?state=rejected/);
+    await expect(page.getByRole("link", { name: `${marker} 却下された申請` })).toBeVisible();
+    await expect(page.getByRole("link", { name: `${marker} 公開済み` })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: `${marker} 取り下げた申請` })).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+    await page.getByRole("link", { name: `${marker} 却下された申請` }).press("Enter");
+    await expect(page).toHaveURL(`/me/events?state=rejected&sort=created_desc&event=${rejected.eventId}`);
+    // 却下済みの申請版は「申請中」と表示しない。
+    await expect(page.getByRole("heading", { name: "最新の申請内容（未公開）" })).toBeVisible();
+    await expect(page.getByText("申請中の内容（未公開）")).toHaveCount(0);
+    await page.getByRole("link", { name: /新規申請.*却下/ }).press("Enter");
+    await expect(page).toHaveURL(`/me/events?state=rejected&sort=created_desc&event=${rejected.eventId}&request=${rejected.requestId}`);
+    await expect(page.getByText("開催場所を具体的に記載してください。")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    // パンくずから一覧の条件へ戻れる。
+    await page.getByRole("navigation", { name: "パンくず" }).getByRole("link", { name: "自分のイベント" }).press("Enter");
+    await expect(page).toHaveURL("/me/events?state=rejected&sort=created_desc");
+
+    await page.goto(`/me/events?event=${withdrawn.eventId}&request=${withdrawn.requestId}`);
+    await expect(page.getByText("取り下げた申請は閲覧のみできます。再開やコピーはできません。")).toBeVisible();
+    await expect(page.getByText("日程を見直すため")).toBeVisible();
+    await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
+
+    // 公開済みのイベントは公開ページと編集への導線を出し、編集画面を経由しても一覧条件を引き継ぐ。
+    const position = "state=scheduled&sort=starts_asc";
+    await page.goto(`/me/events?${position}&event=${published}`);
+    await expect(page.getByRole("link", { name: "公開ページを見る" })).toHaveAttribute("href", `/events/${published}`);
+    await page.getByRole("link", { name: "編集する" }).press("Enter");
+    await expect(page).toHaveURL(`/me/events/${published}/edit?${position}`);
+    const crumbs = page.getByRole("navigation", { name: "パンくず" });
+    await expect(crumbs.getByRole("link", { name: "自分のイベント" })).toHaveAttribute("href", `/me/events?${position}`);
+    await expect(crumbs.getByRole("link", { name: `${marker} 公開済み` }))
+      .toHaveAttribute("href", `/me/events?${position}&event=${published}`);
+    await expect(page.getByRole("link", { name: "キャンセル" })).toHaveAttribute("href", `/me/events?${position}&event=${published}`);
+    await page.getByRole("textbox", { name: /タイトル/ }).fill(`${marker} 公開済み（更新）`);
+    await page.getByRole("button", { name: "審査に提出する" }).click();
+    await expect(page).toHaveURL(new RegExp(`/me/events\\?${position}&event=${published}&request=[0-9a-f-]{36}$`));
+    await crumbs.getByRole("link", { name: "自分のイベント" }).press("Enter");
+    await expect(page).toHaveURL(`/me/events?${position}`);
+  } finally {
+    await removeEvents(marker);
+  }
+});
+
+test("AC-03 他人のイベント・申請の本人用URLは404で、内容を表示しない", async ({ page, baseURL }) => {
+  const marker = `e2e-my-events-other-${Date.now()}`;
+  const [request] = await createEventRequests(marker, [{ title: "他人の申請", status: "rejected", reason: "他人の却下理由" }]);
+  try {
+    await signIn(page, baseURL!, "poc_s002");
+    for (const path of [`/me/events?event=${request.eventId}`, `/me/events?event=${request.eventId}&request=${request.requestId}`]) {
+      const response = await page.goto(path);
+      expect(response?.status()).toBe(404);
+      await expect(page.getByText(marker)).toHaveCount(0);
+      await expect(page.getByText("他人の却下理由")).toHaveCount(0);
+    }
   } finally {
     await removeEvents(marker);
   }

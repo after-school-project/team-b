@@ -9,6 +9,7 @@ import { requireAppScreen } from "@/components/app-shell/screen";
 import { readForScreen } from "@/db/screen-read";
 import { loadEditableEvent } from "@/events/event-edit";
 import { EventForm } from "@/app/events/event-form";
+import { myEventHref, myEventListPosition } from "@/app/events/my-event-links";
 import formStyles from "@/app/events/event-form.module.css";
 import styles from "@/app/events/page.module.css";
 
@@ -28,7 +29,10 @@ export default async function EditEventPage({ params, searchParams }: {
   searchParams: Promise<ScreenSearchParams>;
 }) {
   const { eventId } = await params;
-  const { viewer, shell } = await requireAppScreen(`/me/events/${encodeURIComponent(eventId)}/edit`, await searchParams);
+  const query = await searchParams;
+  const { viewer, shell } = await requireAppScreen(`/me/events/${encodeURIComponent(eventId)}/edit`, query);
+  // EV-04 から引き継いだ一覧条件。キャンセル・パンくず・保存後の遷移先に付けて戻す。
+  const position = myEventListPosition(query);
   const id = uuid.safeParse(eventId);
   if (!id.success) notFound();
 
@@ -41,8 +45,8 @@ export default async function EditEventPage({ params, searchParams }: {
     throw error;
   }
 
-  // 強制非表示中は一般の詳細が404になるため、戻り先は一覧にする。
-  const cancelHref = event.publicationState === "public" ? `/events/${encodeURIComponent(event.id)}` : "/events";
+  // 編集の入口は本人一覧（EV-04）の詳細。強制非表示中も本人には表示できる。
+  const cancelHref = myEventHref({ eventId: event.id }, position);
   const submission = viewer.baseRole === "staff"
     ? event.publicationState === "hidden" ? "hidden" : "publish"
     : "review";
@@ -51,15 +55,15 @@ export default async function EditEventPage({ params, searchParams }: {
       <div className={formStyles.formPage}>
         <nav aria-label="パンくず" className={styles.breadcrumbs}>
           <ol>
-            <li><Link href="/events">イベント</Link></li>
-            {event.publicationState === "public" ? <li><Link href={cancelHref}>{event.content.title}</Link></li> : null}
+            <li><Link href={myEventHref({}, position)}>自分のイベント</Link></li>
+            <li><Link href={cancelHref}>{event.content.title}</Link></li>
             <li><span aria-current="page">編集</span></li>
           </ol>
         </nav>
         {event.canEdit ? (
           <EventForm key={`${event.id}:${event.version}`} mode="edit" submission={submission} eventId={event.id}
             expectedVersion={event.version} initialContent={event.content} hidden={event.publicationState === "hidden"}
-            cancelHref={cancelHref} />
+            cancelHref={cancelHref} listPosition={position.toString()} />
         ) : (
           <>
             <h1 className={formStyles.title}>編集できません</h1>
