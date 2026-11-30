@@ -9,6 +9,11 @@ const millisecondsPerDay = 24 * millisecondsPerHour;
 const jstOffsetHours = 9;
 const jstOffset = jstOffsetHours * millisecondsPerHour;
 
+/** UTC+09:00 での日付の通し番号。同じ値なら JST で同じ日。 */
+export function jstDayNumber(date: Date): number {
+  return Math.floor((date.getTime() + jstOffset) / millisecondsPerDay);
+}
+
 /**
  * 開催状態は本体の中止日時と公開版の日時から判定する。
  * 一覧のSQLでも、中止を優先し、有効終了時刻と同一の基準時刻を >= で比較する。
@@ -20,7 +25,7 @@ export function resolveEventHoldingState(
 ): { holdingState: HoldingState; effectiveEndsAt: Date } {
   const { startsAt, endsAt } = publicRevision;
   // UTC+09:00 にずらして開始日の境界を求め、翌日の午前0時をUTCに戻す。
-  const jstStartDay = Math.floor((startsAt.getTime() + jstOffset) / millisecondsPerDay);
+  const jstStartDay = jstDayNumber(startsAt);
   const effectiveEndTime = endsAt?.getTime() ?? (jstStartDay + 1) * millisecondsPerDay - jstOffset;
   const now = referenceTime.getTime();
   // Date が切り捨てた明示終了の端数があれば、同じミリ秒の先頭ではまだ終了していない。

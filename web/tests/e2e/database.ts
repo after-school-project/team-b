@@ -282,7 +282,12 @@ export async function removeProfileReportCase(userId: string) {
   });
 }
 
-type NewEvent = { title: string; ended?: boolean; cancellationReason?: string; externalUrl?: string };
+type NewEvent = {
+  title: string; ended?: boolean; cancellationReason?: string; externalUrl?: string;
+  /** 対面のまま残す参加方法（形式で必須ではない項目）。 */
+  participationInfo?: string;
+  hidden?: boolean;
+};
 
 /** 公開済みのイベントを、題名の先頭に目印を付けて作り、IDを渡した順に返す。終わったら `removeEvents` で消す。 */
 export async function createEvents(marker: string, items: NewEvent[]): Promise<string[]> {
@@ -291,22 +296,37 @@ export async function createEvents(marker: string, items: NewEvent[]): Promise<s
     const ids: string[] = [];
     for (const item of items) {
       const { rows: [event] } = await client.query<{ id: string }>(
-        `INSERT INTO events (author_id, origin_kind, cancelled_at, cancellation_reason)
-        VALUES ($1, 'student', CASE WHEN $2::text IS NOT NULL THEN now() END, $2) RETURNING id`,
-        [authorId, item.cancellationReason ?? null],
+        `INSERT INTO events (author_id, origin_kind, cancelled_at, cancellation_reason, forced_hidden_at)
+        VALUES ($1, 'student', CASE WHEN $2::text IS NOT NULL THEN now() END, $2, CASE WHEN $3 THEN now() END) RETURNING id`,
+        [authorId, item.cancellationReason ?? null, item.hidden ?? false],
       );
       const { rows: [revision] } = await client.query<{ id: string }>(
-        `INSERT INTO event_revisions (event_id, revision_no, title, description, starts_at, ends_at, format, venue, external_url)
-        VALUES ($1, 1, $2, 'e2eのイベント本文', now() + CASE WHEN $3 THEN interval '-2 days' ELSE interval '2 days' END,
+        `INSERT INTO event_revisions (event_id, revision_no, title, description, starts_at, ends_at, format, venue,
+          participation_info, external_url)
+        -- 日時は分の境界に固定の秒数を足し、実行時刻によらず分未満の端数を持たせる（編集で端数を保持するかの確認に使う）。
+        VALUES ($1, 1, $2, 'e2eのイベント本文',
+          date_trunc('minute', now()) + CASE WHEN $3 THEN interval '-2 days' ELSE interval '2 days' END + interval '17.832 seconds',
           -- 終了日時はミリ秒で表せない500マイクロ秒の端数を必ず持たせ、画面の datetime の丸めを毎回同じ条件で確認する。
-          date_trunc('second', now()) + CASE WHEN $3 THEN interval '-1 day' ELSE interval '3 days' END
-            + interval '500 microseconds', 'in_person', 'e2eの会場', $4) RETURNING id`,
-        [event.id, `${marker} ${item.title}`, item.ended ?? false, item.externalUrl ?? null],
+          date_trunc('minute', now()) + CASE WHEN $3 THEN interval '-1 day' ELSE interval '3 days' END
+            + interval '7 seconds 500 microseconds', 'in_person', 'e2eの会場', $5, $4) RETURNING id`,
+        [event.id, `${marker} ${item.title}`, item.ended ?? false, item.externalUrl ?? null, item.participationInfo ?? null],
       );
       await client.query("UPDATE events SET public_revision_id = $2, first_published_at = now() WHERE id = $1", [event.id, revision.id]);
       ids.push(event.id);
     }
     return ids;
+  });
+}
+
+/** イベントの版を番号順に返す。日時は API の入力精度に合わせ、ミリ秒単位の UNIX 時刻（切り捨て）で返す。 */
+export async function eventRevisionsOf(eventId: string) {
+  return withDatabase(async (client) => {
+    const { rows } = await client.query<{ title: string; startsAt: number; endsAt: number | null; participationInfo: string | null }>(
+      `SELECT title, floor(extract(epoch FROM starts_at) * 1000)::float8 AS "startsAt",
+        floor(extract(epoch FROM ends_at) * 1000)::float8 AS "endsAt", participation_info AS "participationInfo"
+      FROM event_revisions WHERE event_id = $1 ORDER BY revision_no`, [eventId],
+    );
+    return rows;
   });
 }
 
@@ -318,6 +338,8 @@ export async function removeEvents(marker: string) {
       "SELECT DISTINCT event_id AS id FROM event_revisions WHERE starts_with(title, $1 || ' ')", [marker],
     );
     const ids = rows.map(({ id }) => id);
+    await client.query(`DELETE FROM notifications WHERE event_request_id IN (
+      SELECT id FROM event_requests WHERE event_id = ANY($1::uuid[]))`, [ids]);
     await client.query("DELETE FROM event_requests WHERE event_id = ANY($1::uuid[])", [ids]);
     await client.query("UPDATE events SET public_revision_id = NULL WHERE id = ANY($1::uuid[])", [ids]);
     await client.query("DELETE FROM event_revisions WHERE event_id = ANY($1::uuid[])", [ids]);

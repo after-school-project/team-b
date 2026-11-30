@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test";
-import { createEvents, removeEvents } from "./database";
-import { routeFormSignIn, signIn } from "./session";
+import { expect, test, type Page } from "@playwright/test";
+import { createEvents, eventRevisionsOf, removeEvents } from "./database";
+import { canonicalOrigin, routeFormSignIn, signIn } from "./session";
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
 
@@ -146,4 +146,142 @@ test("未ログインで詳細を開くと戻り先付きでログインへ移�
   await expect(page.getByRole("heading", { level: 1, name: "学校と卒業生の交流会" })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "パンくず" }).getByRole("link", { name: "イベント" }))
     .toHaveAttribute("href", "/events?state=ended&sort=starts_asc");
+});
+
+/** 画面からの更新要求の Origin を正規オリジンに置き換える（ローカルの HTTP 実行でも本番ビルドの Origin 確認を通す）。 */
+async function signInForEventForms(page: Page, baseURL: string, username: string) {
+  await signIn(page, baseURL, username);
+  const origin = canonicalOrigin ?? new URL(baseURL).origin;
+  await page.route(/\/api\/v1\/events(\/|$)/, async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    const headers = { ...await route.request().allHeaders(), origin };
+    await route.fulfill({ response: await route.fetch({ headers }) });
+  });
+}
+
+/** 今日から日数をずらした日本時間の `datetime-local` の値。 */
+function jstInput(offsetDays: number, time: string) {
+  const date = new Date(Date.now() + offsetDays * 24 * 60 * 60 * 1000);
+  const day = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
+  return `${day}T${time}`;
+}
+
+test("学校職員（学校管理者を兼任）はモバイル幅・キーボードでイベントを作成して即時公開し、公開後に編集できる", async ({ page, baseURL }) => {
+  const marker = `e2e-event-create-${Date.now()}`;
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    // admin-profiles.spec.ts が並行して poc_staff のプロフィールを非表示にするため、状態を変えない学校職員（学校管理者）で作成する。
+    await signInForEventForms(page, baseURL!, "poc_school");
+    await page.goto("/events");
+    await page.getByRole("link", { name: "イベントを作成" }).press("Enter");
+    await expect(page).toHaveURL("/events/new");
+    await expect(page.getByRole("heading", { level: 1, name: "イベントを作成" })).toBeVisible();
+
+    await page.getByRole("textbox", { name: /タイトル/ }).fill(`${marker} 職員の説明会`);
+    await page.getByRole("textbox", { name: /概要/ }).fill("学校からの説明会です。");
+    await page.getByLabel(/開始日時/).fill(jstInput(7, "10:00"));
+    await page.getByLabel(/終了日時/).fill(jstInput(7, "12:00"));
+    await expect(page.getByRole("textbox", { name: /参加方法/ })).toHaveCount(0);
+    const hybrid = page.getByRole("radio", { name: "ハイブリッド" });
+    await hybrid.focus();
+    await page.keyboard.press("Space");
+    await expect(hybrid).toBeChecked();
+    await page.getByRole("textbox", { name: /開催場所/ }).fill("講堂（架空）");
+    await page.getByRole("textbox", { name: /参加方法/ }).fill("オンライン会議のURLを前日に案内します。");
+    await page.getByRole("textbox", { name: /外部URL/ }).fill("https://example.com/apply");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await page.getByRole("button", { name: "公開する" }).press("Enter");
+
+    await expect(page).toHaveURL(/\/events\/[0-9a-f-]{36}$/);
+    const eventId = new URL(page.url()).pathname.split("/").at(-1)!;
+    await expect(page.getByRole("heading", { level: 1, name: `${marker} 職員の説明会` })).toBeVisible();
+    await expect(page.getByText("講堂（架空）")).toBeVisible();
+    await expect(page.getByText("オンライン会議のURLを前日に案内します。")).toBeVisible();
+
+    await page.goto(`/me/events/${eventId}/edit`);
+    const title = page.getByRole("textbox", { name: /タイトル/ });
+    await expect(title).toHaveValue(`${marker} 職員の説明会`);
+    await expect(page.getByLabel(/開始日時/)).toHaveValue(jstInput(7, "10:00"));
+    await title.fill(`${marker} 職員の説明会（更新）`);
+    await page.getByRole("radio", { name: "対面" }).check();
+    await expect(page.getByRole("textbox", { name: /参加方法/ })).toHaveCount(0);
+    await page.getByRole("button", { name: "公開する" }).click();
+    await expect(page).toHaveURL(`/events/${eventId}`);
+    await expect(page.getByRole("heading", { level: 1, name: `${marker} 職員の説明会（更新）` })).toBeVisible();
+    await expect(page.getByText("オンライン会議のURLを前日に案内します。")).toHaveCount(0);
+  } finally {
+    await removeEvents(marker);
+  }
+});
+
+test("在校生のイベント作成は審査に提出され、一覧に公開されない。入力エラーは項目に案内する", async ({ page, baseURL }) => {
+  const marker = `e2e-event-review-${Date.now()}`;
+  try {
+    await signInForEventForms(page, baseURL!, "poc_s002");
+    await page.goto("/events/new");
+    await expect(page.getByText("内容は審査に提出され、管理者に承認されると公開されます。")).toBeVisible();
+    await page.getByRole("textbox", { name: /タイトル/ }).fill(`${marker} 制作発表会`);
+    await page.getByRole("textbox", { name: /概要/ }).fill("在校生の制作発表です。");
+    await page.getByLabel(/開始日時/).fill(jstInput(3, "18:00"));
+    await page.getByRole("radio", { name: "オンライン" }).check();
+    await page.getByRole("textbox", { name: /参加方法/ }).fill("配信URLは当日に案内します。");
+    const url = page.getByRole("textbox", { name: /外部URL/ });
+    await url.fill("ftp://example.com/apply");
+    await page.getByRole("button", { name: "審査に提出する" }).click();
+
+    await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
+    await expect(url).toHaveAttribute("aria-invalid", "true");
+    await expect(url).toHaveAccessibleDescription(/http:\/\/またはhttps:\/\/で始まる/);
+
+    await url.fill("");
+    await page.getByRole("button", { name: "審査に提出する" }).click();
+    await expect(page.getByRole("status")).toContainText("審査に提出しました。");
+    await expect(page.getByRole("textbox", { name: /タイトル/ })).toHaveAttribute("readonly", "");
+
+    await page.goto("/events?q=" + encodeURIComponent(marker));
+    await expect(page.getByText("条件に合うイベントはありません。")).toBeVisible();
+  } finally {
+    await removeEvents(marker);
+  }
+});
+
+test("編集していない日時の精度と、形式を変えない編集で表示していない参加方法を保持する", async ({ page, baseURL }) => {
+  const marker = `e2e-event-keep-${Date.now()}`;
+  const [eventId] = await createEvents(marker, [{ title: "精度確認", participationInfo: "当日に配信URLを案内" }]);
+  try {
+    await signInForEventForms(page, baseURL!, "poc_s001");
+    await page.goto(`/me/events/${eventId}/edit`);
+    await expect(page.getByRole("radio", { name: "対面" })).toBeChecked();
+    await expect(page.getByRole("textbox", { name: /参加方法/ })).toHaveCount(0);
+    await page.getByRole("textbox", { name: /タイトル/ }).fill(`${marker} 精度確認（更新）`);
+    await page.getByRole("button", { name: "審査に提出する" }).click();
+    await expect(page.getByRole("status")).toContainText("承認されるまでは現在の公開内容が表示されます。");
+    await expect(page.getByRole("status").getByRole("link", { name: "イベント詳細へ" })).toBeVisible();
+
+    // 入力欄は分単位。分未満（秒・ミリ秒）を持つ日時が、編集しなければそのまま保存されることを確認する。
+    const [original, edited] = await eventRevisionsOf(eventId);
+    // createEvents は分の境界に開始17.832秒・終了7秒（と500マイクロ秒）を足して作る。
+    expect([original.startsAt % 60_000, original.endsAt! % 60_000]).toEqual([17_832, 7_000]);
+    expect(edited).toEqual({ ...original, title: `${marker} 精度確認（更新）` });
+  } finally {
+    await removeEvents(marker);
+  }
+});
+
+test("強制非表示中のイベントの編集を審査に提出しても、一般の詳細へ誘導しない", async ({ page, baseURL }) => {
+  const marker = `e2e-event-hidden-${Date.now()}`;
+  const [eventId] = await createEvents(marker, [{ title: "非表示中", hidden: true }]);
+  try {
+    await signInForEventForms(page, baseURL!, "poc_s001");
+    await page.goto(`/me/events/${eventId}/edit`);
+    await expect(page.getByText("管理者による非表示は続きます。")).toBeVisible();
+    await page.getByRole("textbox", { name: /タイトル/ }).fill(`${marker} 非表示中（更新）`);
+    await page.getByRole("button", { name: "審査に提出する" }).click();
+    const status = page.getByRole("status");
+    await expect(status).toContainText("一般の一覧・詳細には表示されません。");
+    await expect(status.getByRole("link", { name: "イベント詳細へ" })).toHaveCount(0);
+    await expect(status.getByRole("link", { name: "イベント一覧へ" })).toBeVisible();
+  } finally {
+    await removeEvents(marker);
+  }
 });

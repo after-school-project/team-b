@@ -47,7 +47,10 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
   return (
     <AppShell viewer={shell}>
       <div className={styles.page}>
-        <h1 className={styles.title}>イベント</h1>
+        <div className={styles.heading}>
+          <h1 className={styles.title}>イベント</h1>
+          {viewer.profileState === "public" ? <Link className={styles.primary} href="/events/new">イベントを作成</Link> : null}
+        </div>
         <form key={firstPage} action="/events" method="get" role="search" aria-label="イベントの検索条件" className={styles.panel}>
           <label className={styles.field}>キーワード
             <input name="q" defaultValue={keyword}
