@@ -58,7 +58,8 @@ export default async function EditEventPage({ params, searchParams }: {
         </nav>
         {event.canEdit ? (
           <EventForm key={`${event.id}:${event.version}`} mode="edit" submission={submission} eventId={event.id}
-            expectedVersion={event.version} initialContent={event.content} cancelHref={cancelHref} />
+            expectedVersion={event.version} initialContent={event.content} hidden={event.publicationState === "hidden"}
+            cancelHref={cancelHref} />
         ) : (
           <>
             <h1 className={formStyles.title}>編集できません</h1>

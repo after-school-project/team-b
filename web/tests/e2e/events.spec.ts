@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createEvents, removeEvents } from "./database";
+import { createEvents, eventRevisionsOf, removeEvents } from "./database";
 import { canonicalOrigin, routeFormSignIn, signIn } from "./session";
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
@@ -240,6 +240,46 @@ test("在校生のイベント作成は審査に提出され、一覧に公開�
 
     await page.goto("/events?q=" + encodeURIComponent(marker));
     await expect(page.getByText("条件に合うイベントはありません。")).toBeVisible();
+  } finally {
+    await removeEvents(marker);
+  }
+});
+
+test("編集していない日時の精度と、形式を変えない編集で表示していない参加方法を保持する", async ({ page, baseURL }) => {
+  const marker = `e2e-event-keep-${Date.now()}`;
+  const [eventId] = await createEvents(marker, [{ title: "精度確認", participationInfo: "当日に配信URLを案内" }]);
+  try {
+    await signInForEventForms(page, baseURL!, "poc_s001");
+    await page.goto(`/me/events/${eventId}/edit`);
+    await expect(page.getByRole("radio", { name: "対面" })).toBeChecked();
+    await expect(page.getByRole("textbox", { name: /参加方法/ })).toHaveCount(0);
+    await page.getByRole("textbox", { name: /タイトル/ }).fill(`${marker} 精度確認（更新）`);
+    await page.getByRole("button", { name: "審査に提出する" }).click();
+    await expect(page.getByRole("status")).toContainText("承認されるまでは現在の公開内容が表示されます。");
+    await expect(page.getByRole("status").getByRole("link", { name: "イベント詳細へ" })).toBeVisible();
+
+    // 入力欄は分単位。分未満（秒・ミリ秒）を持つ日時が、編集しなければそのまま保存されることを確認する。
+    const [original, edited] = await eventRevisionsOf(eventId);
+    expect([original.startsAt % 60_000, original.endsAt! % 60_000]).not.toContain(0);
+    expect(edited).toEqual({ ...original, title: `${marker} 精度確認（更新）` });
+  } finally {
+    await removeEvents(marker);
+  }
+});
+
+test("強制非表示中のイベントの編集を審査に提出しても、一般の詳細へ誘導しない", async ({ page, baseURL }) => {
+  const marker = `e2e-event-hidden-${Date.now()}`;
+  const [eventId] = await createEvents(marker, [{ title: "非表示中", hidden: true }]);
+  try {
+    await signInForEventForms(page, baseURL!, "poc_s001");
+    await page.goto(`/me/events/${eventId}/edit`);
+    await expect(page.getByText("管理者による非表示は続きます。")).toBeVisible();
+    await page.getByRole("textbox", { name: /タイトル/ }).fill(`${marker} 非表示中（更新）`);
+    await page.getByRole("button", { name: "審査に提出する" }).click();
+    const status = page.getByRole("status");
+    await expect(status).toContainText("一般の一覧・詳細には表示されません。");
+    await expect(status.getByRole("link", { name: "イベント詳細へ" })).toHaveCount(0);
+    await expect(status.getByRole("link", { name: "イベント一覧へ" })).toBeVisible();
   } finally {
     await removeEvents(marker);
   }

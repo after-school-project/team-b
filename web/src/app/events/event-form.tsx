@@ -68,6 +68,15 @@ function fromJstInput(value: string) {
   return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value) ? `${value}:00+09:00` : value;
 }
 
+/**
+ * 送信する日時。入力欄は分単位のため、初期値から変更していない日時は元の値（秒以下の精度）のまま送り、
+ * 編集していない日時が切り捨てで変わらないようにする。
+ */
+function dateTimeValue(input: string, original: string | null | undefined) {
+  if (input === "") return null;
+  return original && input === toJstInput(original) ? original : fromJstInput(input);
+}
+
 function optionalText(value: string) {
   return value.trim() === "" ? null : value;
 }
@@ -82,7 +91,11 @@ const submitLabels: Record<Submission, string> = {
 
 type FormProps = { cancelHref: string; submission: Submission } & (
   | { mode: "create"; minStartsAt: string }
-  | { mode: "edit"; eventId: string; expectedVersion: number; initialContent: EventContent }
+  | {
+    mode: "edit"; eventId: string; expectedVersion: number; initialContent: EventContent;
+    /** 管理者による強制非表示中か。一般の詳細は404になるため、詳細への導線を出さない。 */
+    hidden: boolean;
+  }
 );
 
 export function EventForm(props: FormProps) {
@@ -104,6 +117,12 @@ export function EventForm(props: FormProps) {
   const pending = useRef<PendingMutation | null>(null);
   const placeFields: readonly string[] = requiredPlaceFields[format];
   const locked = busy || completed !== null;
+  const hidden = mode === "edit" && props.hidden;
+
+  /** 開催形式を変えた場合だけ、新しい形式で使わない項目を空にする。形式を変えない編集では表示していない既存の項目も保持する。 */
+  function keepsPlace(field: "venue" | "participationInfo") {
+    return placeFields.includes(field) || (initial !== undefined && format === initial.format);
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -115,12 +134,11 @@ export function EventForm(props: FormProps) {
       const content = {
         title,
         description,
-        startsAt: fromJstInput(startsAt),
-        endsAt: endsAt === "" ? null : fromJstInput(endsAt),
+        startsAt: dateTimeValue(startsAt, initial?.startsAt) ?? "",
+        endsAt: dateTimeValue(endsAt, initial?.endsAt),
         format,
-        // 形式で使わない項目は送らず、以前の形式の入力が残らないようにする。
-        venue: placeFields.includes("venue") ? optionalText(venue) : null,
-        participationInfo: placeFields.includes("participationInfo") ? optionalText(participationInfo) : null,
+        venue: keepsPlace("venue") ? optionalText(venue) : null,
+        participationInfo: keepsPlace("participationInfo") ? optionalText(participationInfo) : null,
         externalUrl: optionalText(externalUrl.trim()),
       };
       const result = mode === "create"
@@ -136,7 +154,9 @@ export function EventForm(props: FormProps) {
         ? "編集を保存しました。管理者による非表示は続いているため、一般の一覧・詳細には表示されません。"
         : mode === "create"
           ? "審査に提出しました。管理者に承認されると公開されます。"
-          : "編集内容を審査に提出しました。承認されるまでは現在の公開内容が表示されます。");
+          : hidden
+            ? "編集内容を審査に提出しました。管理者による非表示は続いているため、承認後も一般の一覧・詳細には表示されません。"
+            : "編集内容を審査に提出しました。承認されるまでは現在の公開内容が表示されます。");
     } catch (reason) {
       if (reason instanceof SubmitError) {
         setFieldErrors(reason.fields);
@@ -166,7 +186,9 @@ export function EventForm(props: FormProps) {
       ? "保存すると公開内容が更新されますが、管理者による非表示は続きます。"
       : mode === "create"
         ? "内容は審査に提出され、管理者に承認されると公開されます。"
-        : "編集内容は審査に提出され、承認後に公開内容へ反映されます。審査中は現在の公開内容が表示されます。";
+        : hidden
+          ? "編集内容は審査に提出され、承認後に公開内容へ反映されます。管理者による非表示は続きます。"
+          : "編集内容は審査に提出され、承認後に公開内容へ反映されます。審査中は現在の公開内容が表示されます。";
 
   return (
     <>
@@ -178,7 +200,7 @@ export function EventForm(props: FormProps) {
         <div className={styles.completed} role="status">
           <p>{completed}</p>
           <div className={styles.actions}>
-            {mode === "edit" && submission !== "hidden"
+            {mode === "edit" && !hidden
               ? <Link className={styles.secondaryButton} href={`/events/${encodeURIComponent(props.eventId)}`}>イベント詳細へ</Link>
               : null}
             <Link className={styles.secondaryButton} href="/events">イベント一覧へ</Link>
