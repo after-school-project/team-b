@@ -104,7 +104,12 @@ const submitLabels: Record<Submission, string> = {
   hidden: "編集を保存する",
 };
 
-type FormProps = { cancelHref: string; submission: Submission } & (
+type FormProps = {
+  cancelHref: string;
+  submission: Submission;
+  /** EV-04 から引き継いだ一覧条件（クエリ文字列）。保存後の本人一覧・申請詳細の URL に付ける。 */
+  listPosition?: string;
+} & (
   | { mode: "create"; minStartsAt: string }
   | {
     mode: "edit"; eventId: string; expectedVersion: number; initialContent: EventContent;
@@ -115,7 +120,7 @@ type FormProps = { cancelHref: string; submission: Submission } & (
 
 export function EventForm(props: FormProps) {
   const router = useRouter();
-  const { mode, submission, cancelHref } = props;
+  const { mode, submission, cancelHref, listPosition } = props;
   const initial = mode === "edit" ? props.initialContent : undefined;
   const [title, setTitle] = useState(initial?.title ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
@@ -162,17 +167,18 @@ export function EventForm(props: FormProps) {
           { expectedVersion: props.expectedVersion, content }, pending);
       // 即時公開は公開詳細（EV-02）、それ以外は本人一覧の詳細（EV-04）または申請詳細（EV-05）へ移る（画面遷移設計書 §2）。
       let destination: string;
+      const position = new URLSearchParams(listPosition);
       if (result.resource.type === "event") {
         destination = result.state === "public"
           ? `/events/${encodeURIComponent(result.resource.id)}`
-          : myEventHref({ eventId: result.resource.id });
+          : myEventHref({ eventId: result.resource.id }, position);
       } else {
         const eventId = mode === "edit" ? props.eventId : await requestEventId(result.resource.id);
         if (eventId === null) {
           setCompleted("審査に提出しました。申請の状態は「自分のイベント」で確認できます。");
           return;
         }
-        destination = myEventHref({ eventId, requestId: result.resource.id });
+        destination = myEventHref({ eventId, requestId: result.resource.id }, position);
       }
       router.replace(destination);
       router.refresh();

@@ -285,6 +285,10 @@ test("強制非表示中のイベントの編集を審査に提出しても、�
     await page.getByRole("textbox", { name: /タイトル/ }).fill(`${marker} 非表示中（更新）`);
     await page.getByRole("button", { name: "審査に提出する" }).click();
     await expect(page).toHaveURL(new RegExp(`/me/events\\?event=${eventId}&request=[0-9a-f-]{36}$`));
+    // 承認でも強制非表示は解除されないため、公開内容が切り替わるとは案内しない。
+    const hiddenNotice = "承認されても、管理者が非表示を解除するまで一般の一覧・詳細には表示されません。";
+    await expect(page.getByText(hiddenNotice)).toBeVisible();
+    await expect(page.getByText("承認されるまでは、現在の公開内容が表示されます。")).toHaveCount(0);
 
     // 本人一覧の詳細では非表示を案内し、一般の詳細（404）へのリンクを出さない。
     await page.getByRole("link", { name: "イベントの詳細へ戻る" }).click();
@@ -292,7 +296,8 @@ test("強制非表示中のイベントの編集を審査に提出しても、�
     await expect(page.getByText("管理者により非表示になっています。一般の一覧・詳細には表示されません。")).toBeVisible();
     await expect(page.getByRole("link", { name: "公開ページを見る" })).toHaveCount(0);
     await expect(page.getByRole("heading", { level: 1, name: `${marker} 非表示中` })).toBeVisible();
-    await expect(page.getByText("編集申請を審査中です。")).toBeVisible();
+    await expect(page.getByText(`編集申請を審査中です。${hiddenNotice}`)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "公開版の内容（非表示中）" })).toBeVisible();
     await expect(page.getByRole("link", { name: "編集する" })).toHaveCount(0);
   } finally {
     await removeEvents(marker);
@@ -308,7 +313,7 @@ test("AC-03 自分のイベントをモバイル幅・キーボードで絞り�
   ]);
   try {
     await page.setViewportSize({ width: 390, height: 844 });
-    await signIn(page, baseURL!, "poc_s001");
+    await signInForEventForms(page, baseURL!, "poc_s001");
     await page.goto("/me/events");
     await expect(page.getByRole("heading", { level: 1, name: "自分のイベント" })).toBeVisible();
 
@@ -327,7 +332,9 @@ test("AC-03 自分のイベントをモバイル幅・キーボードで絞り�
 
     await page.getByRole("link", { name: `${marker} 却下された申請` }).press("Enter");
     await expect(page).toHaveURL(`/me/events?state=rejected&sort=created_desc&event=${rejected.eventId}`);
-    await expect(page.getByText("申請中の内容（未公開）")).toBeVisible();
+    // 却下済みの申請版は「申請中」と表示しない。
+    await expect(page.getByRole("heading", { name: "最新の申請内容（未公開）" })).toBeVisible();
+    await expect(page.getByText("申請中の内容（未公開）")).toHaveCount(0);
     await page.getByRole("link", { name: /新規申請.*却下/ }).press("Enter");
     await expect(page).toHaveURL(`/me/events?state=rejected&sort=created_desc&event=${rejected.eventId}&request=${rejected.requestId}`);
     await expect(page.getByText("開催場所を具体的に記載してください。")).toBeVisible();
@@ -341,13 +348,22 @@ test("AC-03 自分のイベントをモバイル幅・キーボードで絞り�
     await expect(page.getByText("日程を見直すため")).toBeVisible();
     await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
 
-    // 公開済みのイベントは公開ページと編集への導線を出す。
-    await page.goto(`/me/events?event=${published}`);
+    // 公開済みのイベントは公開ページと編集への導線を出し、編集画面を経由しても一覧条件を引き継ぐ。
+    const position = "state=scheduled&sort=starts_asc";
+    await page.goto(`/me/events?${position}&event=${published}`);
     await expect(page.getByRole("link", { name: "公開ページを見る" })).toHaveAttribute("href", `/events/${published}`);
     await page.getByRole("link", { name: "編集する" }).press("Enter");
-    await expect(page).toHaveURL(`/me/events/${published}/edit`);
-    await expect(page.getByRole("navigation", { name: "パンくず" }).getByRole("link", { name: `${marker} 公開済み` }))
-      .toHaveAttribute("href", `/me/events?event=${published}`);
+    await expect(page).toHaveURL(`/me/events/${published}/edit?${position}`);
+    const crumbs = page.getByRole("navigation", { name: "パンくず" });
+    await expect(crumbs.getByRole("link", { name: "自分のイベント" })).toHaveAttribute("href", `/me/events?${position}`);
+    await expect(crumbs.getByRole("link", { name: `${marker} 公開済み` }))
+      .toHaveAttribute("href", `/me/events?${position}&event=${published}`);
+    await expect(page.getByRole("link", { name: "キャンセル" })).toHaveAttribute("href", `/me/events?${position}&event=${published}`);
+    await page.getByRole("textbox", { name: /タイトル/ }).fill(`${marker} 公開済み（更新）`);
+    await page.getByRole("button", { name: "審査に提出する" }).click();
+    await expect(page).toHaveURL(new RegExp(`/me/events\\?${position}&event=${published}&request=[0-9a-f-]{36}$`));
+    await crumbs.getByRole("link", { name: "自分のイベント" }).press("Enter");
+    await expect(page).toHaveURL(`/me/events?${position}`);
   } finally {
     await removeEvents(marker);
   }

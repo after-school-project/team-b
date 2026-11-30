@@ -264,6 +264,7 @@ async function ownedEvent(reader: AccessReader, viewer: Viewer, eventId: string)
 /**
  * API-EV-06。本人のイベントだけを返し、強制非表示中も本人には返す。他人・存在しないIDは区別せず404。
  * publicContent はお知らせ（API-NO-07）と同じく、公開済みなら公開版、未公開なら最新の申請版とする。
+ * 本体・版・申請を複数の文で読むため、版番号と本文を一致させるには repeatable read のトランザクション内で呼び出す。
  */
 export async function loadMyEvent(
   reader: AccessReader, viewer: Viewer, eventId: string, referenceTime: Date,

@@ -12,6 +12,12 @@ export const { GET, HEAD, OPTIONS, POST, PUT, DELETE, PATCH } = defineAuthorized
     const { eventId } = parsePathParams(await context.params, { eventId: uuid });
     parseQuery(new URL(request.url), {});
     const { db } = await import("@/db/client");
-    return { data: await loadMyEvent(db, viewer, eventId, new Date()) };
+    const referenceTime = new Date();
+    // 本体・表示元の版・申請を同じスナップショットで読み、版番号と本文の組み合わせを一致させる。
+    const data = await db.transaction((tx) => loadMyEvent(tx, viewer, eventId, referenceTime), {
+      isolationLevel: "repeatable read",
+      accessMode: "read only",
+    });
+    return { data };
   },
 });

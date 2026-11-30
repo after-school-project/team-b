@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../../src/api/response";
-import { myEventHref, myEventListPosition } from "../../src/app/events/my-event-links";
+import { myEventEditHref, myEventHref, myEventListPosition } from "../../src/app/events/my-event-links";
 import { needsDateCorrection, parseMyEventQuery } from "../../src/events/my-events";
 
 describe("本人イベント一覧の条件（API-EV-05）", () => {
@@ -44,6 +44,12 @@ describe("EV-04・EV-05 の URL", () => {
     expect(myEventHref()).toBe("/me/events");
     expect(myEventHref({ eventId, requestId })).toBe(`/me/events?event=${eventId}&request=${requestId}`);
     expect(myEventHref({ eventId }, position)).toBe(`/me/events?state=pending&sort=starts_asc&cursor=c&event=${eventId}`);
+  });
+
+  it("編集画面（EV-03）の URL にも一覧条件を引き継ぐ", () => {
+    const position = myEventListPosition({ state: "scheduled", sort: "starts_asc" });
+    expect(myEventEditHref(eventId)).toBe(`/me/events/${eventId}/edit`);
+    expect(myEventEditHref(eventId, position)).toBe(`/me/events/${eventId}/edit?state=scheduled&sort=starts_asc`);
   });
 
   it("配列や空の値は一覧条件に含めない", () => {

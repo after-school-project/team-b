@@ -29,3 +29,8 @@ export function myEventHref(options: {
   if (options.requestCursor) query.set("requestCursor", options.requestCursor);
   return withQuery("/me/events", query);
 }
+
+/** EV-03 公開後編集の URL。一覧条件を付け、キャンセル・保存後に EV-04 の同じ条件へ戻れるようにする。 */
+export function myEventEditHref(eventId: string, position?: URLSearchParams) {
+  return withQuery(`/me/events/${encodeURIComponent(eventId)}/edit`, new URLSearchParams(position));
+}

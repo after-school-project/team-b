@@ -18,7 +18,7 @@ import {
 import type { RequestSummary } from "@/notices/notices";
 import { EventContentDetails } from "@/app/events/event-content";
 import { formatEventDateTime, holdingLabels, htmlDateTime, originLabels } from "@/app/events/labels";
-import { myEventHref, myEventListPosition } from "@/app/events/my-event-links";
+import { myEventEditHref, myEventHref, myEventListPosition } from "@/app/events/my-event-links";
 import eventStyles from "@/app/events/page.module.css";
 import styles from "./page.module.css";
 
@@ -56,6 +56,8 @@ const stateLabels = {
 const requestKinds = { new: "新規申請", edit: "編集申請" } satisfies Record<RequestSummary["kind"], string>;
 
 const dateCorrectionBadge = { text: "開催日の修正が必要", tone: "danger" };
+// 承認で公開版を切り替えても強制非表示は解除しない（API設計書 §11・§17）。
+const hiddenEditNotice = "承認されても、管理者が非表示を解除するまで一般の一覧・詳細には表示されません。";
 
 function Badge({ text, tone }: { text: string; tone: string }) {
   return <span className={styles.badge} data-tone={tone}>{text}</span>;
@@ -198,7 +200,10 @@ async function EventDetails({ viewer, params, position }: {
   if (!eventId.success) notFound();
   const id = eventId.data;
   const referenceTime = new Date();
-  const event = await readOwned(() => readForScreen((db) => loadMyEvent(db, viewer, id, referenceTime)));
+  const event = await readOwned(() => readForScreen((db) => db.transaction((tx) => loadMyEvent(tx, viewer, id, referenceTime), {
+    isolationLevel: "repeatable read", accessMode: "read only",
+  })));
+  const hidden = event.publicationState === "hidden";
   const title = event.publicContent?.title ?? "イベント";
   const requestCursor = typeof params.requestCursor === "string" ? params.requestCursor : undefined;
   const listCrumb = { label: "自分のイベント", href: myEventHref({}, position) };
@@ -238,9 +243,9 @@ async function EventDetails({ viewer, params, position }: {
             ) : null}
           </dl>
           {request.status === "pending" ? (
-            <p>{request.kind === "edit"
-              ? "承認されるまでは、現在の公開内容が表示されます。"
-              : "承認されるまで、このイベントは公開されません。"}</p>
+            <p>{request.kind !== "edit"
+              ? "承認されるまで、このイベントは公開されません。"
+              : hidden ? hiddenEditNotice : "承認されるまでは、現在の公開内容が表示されます。"}</p>
           ) : null}
         </section>
         <article aria-labelledby="request-content" className={eventStyles.panel}>
@@ -265,7 +270,10 @@ async function EventDetails({ viewer, params, position }: {
   });
   const nextCursor = history?.page.nextCursor;
   const content = event.publicContent;
-  const contentLabel = event.publicationState === "unpublished" ? "申請中の内容（未公開）" : "公開中の内容";
+  // 未公開の本体は最新の申請版を表示する。審査待ちでない（却下・取り下げ済み）ときは「申請中」と表示しない。
+  const contentLabel = event.publicationState !== "unpublished"
+    ? (hidden ? "公開版の内容（非表示中）" : "公開中の内容")
+    : event.pendingRequest ? "申請中の内容（未公開）" : "最新の申請内容（未公開）";
 
   return (
     <>
@@ -284,7 +292,7 @@ async function EventDetails({ viewer, params, position }: {
             <Link className={eventStyles.secondary} href={`/events/${encodeURIComponent(id)}`}>公開ページを見る</Link>
           ) : null}
           {event.capabilities.canEdit ? (
-            <Link className={eventStyles.primary} href={`/me/events/${encodeURIComponent(id)}/edit`}>編集する</Link>
+            <Link className={eventStyles.primary} href={myEventEditHref(id, position)}>編集する</Link>
           ) : null}
         </div>
       </header>
@@ -294,9 +302,11 @@ async function EventDetails({ viewer, params, position }: {
       ) : null}
       {event.pendingRequest ? (
         <p className={eventStyles.notice}>
-          {event.pendingRequest.kind === "edit"
-            ? "編集申請を審査中です。承認されるまでは、現在の公開内容が表示されます。"
-            : "新規申請を審査中です。承認されると公開されます。"}
+          {event.pendingRequest.kind !== "edit"
+            ? "新規申請を審査中です。承認されると公開されます。"
+            : hidden
+              ? `編集申請を審査中です。${hiddenEditNotice}`
+              : "編集申請を審査中です。承認されるまでは、現在の公開内容が表示されます。"}
           {" "}
           <Link href={myEventHref({ eventId: id, requestId: event.pendingRequest.id }, position)}>申請の詳細を見る</Link>
         </p>
