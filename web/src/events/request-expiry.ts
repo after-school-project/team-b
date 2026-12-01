@@ -113,16 +113,20 @@ export async function withdrawRequestsOfEndedEvents(database: Database, scope: S
   }
 }
 
+/** 後で同期を確定する拒否。ロック取得後の判定で拒否した処理は、開催終了をまたいでいても終了の判定に届かないことがある。 */
+const conflictCodes = new Set(["STATE_CONFLICT", "VERSION_CONFLICT"]);
+
 /**
- * 更新処理の前後で期限同期を行う。前処理の同期に加え、本体のロックを待つ間に開催が終了して処理が STATE_CONFLICT で
+ * 更新処理の前後で期限同期を行う。前処理の同期に加え、本体のロックを待つ間に開催が終了して処理が競合（409）で
  * 拒否された場合も、拒否を返す前に同期を確定する（業務処理のトランザクションは拒否で巻き戻るため、別に確定する）。
+ * 版の検査は終了の判定より先に行うため、旧版での要求（VERSION_CONFLICT）も対象にする。応答はそのまま返す。
  */
 export async function withEndedEventSync<T>(database: Database, scope: SyncScope, run: () => Promise<T>): Promise<T> {
   await withdrawRequestsOfEndedEvents(database, scope);
   try {
     return await run();
   } catch (error) {
-    if (error instanceof ApiError && error.code === "STATE_CONFLICT") await withdrawRequestsOfEndedEvents(database, scope);
+    if (error instanceof ApiError && conflictCodes.has(error.code)) await withdrawRequestsOfEndedEvents(database, scope);
     throw error;
   }
 }

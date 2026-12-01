@@ -433,11 +433,16 @@ describe("開催終了による編集申請の自動取り下げ（期限同期�
     expect(await requestRow(requestId)).toMatchObject({ status: "withdrawn", withdrawal_reason: endedReason });
   });
 
-  it("中止がロックを待つ間に開催が終了したら、409 を返す前に編集申請を自動取り下げして記録する（ロック待ち中の終了）", async () => {
+  it.each([
+    { label: "現在の版", stale: false, code: "STATE_CONFLICT" },
+    { label: "古い画面の版", stale: true, code: "VERSION_CONFLICT" },
+  ])("中止がロックを待つ間に開催が終了したら、409 を返す前に編集申請を自動取り下げして記録する（ロック待ち中の終了・$label）", async ({ stale, code }) => {
     // 前処理の同期の時点では開催中で、ロックを待つ間に終了する本体。
     const { eventId, requestIds: [requestId] } = await addEvent({
       published: { startsAt: jstDayStart(0), endsAt: new Date(Date.now() + 1_000).toISOString() }, requests: ["pending"],
     });
+    // 古い画面からの要求は、表示後に本体の版が進んでいる（送る版は1のまま）。
+    if (stale) await target.client.query("UPDATE events SET version = 2 WHERE id = $1", [eventId]);
     const holder = new Pool({ connectionString: target.url.toString(), max: 1 });
     const client = await holder.connect();
     try {
@@ -446,12 +451,12 @@ describe("開催終了による編集申請の自動取り下げ（期限同期�
       const pending = cancel("poc_s001", eventId, { expectedVersion: 1, confirmed: true });
       await new Promise((resolve) => setTimeout(resolve, 1_500));
       await client.query("ROLLBACK");
-      expectRejected(await pending, 409, "STATE_CONFLICT");
+      expectRejected(await pending, 409, code);
     } finally {
       client.release();
       await holder.end();
     }
-    expect(await eventRow(eventId)).toMatchObject({ version: 2, cancelled_at: null });
+    expect(await eventRow(eventId)).toMatchObject({ version: stale ? 3 : 2, cancelled_at: null });
     expect(await requestRow(requestId)).toEqual({ status: "withdrawn", version: 2, withdrawal_reason: endedReason });
     expect(await auditRows()).toMatchObject([{ action_type: "event_request.auto_withdrawn", target_id: requestId, system_action: true }]);
   });
