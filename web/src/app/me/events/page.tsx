@@ -21,6 +21,7 @@ import { formatEventDateTime, holdingLabels, htmlDateTime, originLabels } from "
 import { myEventEditHref, myEventHref, myEventListPosition } from "@/app/events/my-event-links";
 import eventStyles from "@/app/events/page.module.css";
 import styles from "./page.module.css";
+import { WithdrawEventRequest } from "./withdraw-request";
 
 export const metadata: Metadata = { title: "自分のイベント" };
 
@@ -212,8 +213,12 @@ async function EventDetails({ viewer, params, position }: {
   if (params.request !== undefined) {
     const requestId = uuid.safeParse(params.request);
     if (!requestId.success) notFound();
-    const request = await readOwned(() => readForScreen((db) => loadMyEventRequest(db, viewer, requestId.data, referenceTime)));
+    const request = await readOwned(() => readForScreen((db) => db.transaction(
+      (tx) => loadMyEventRequest(tx, viewer, requestId.data, referenceTime),
+      { isolationLevel: "repeatable read", accessMode: "read only" },
+    )));
     if (request.resourceId !== id) notFound();
+    const { canEdit, canWithdraw, canResubmit } = request.capabilities;
     return (
       <>
         <Breadcrumbs items={[listCrumb, { label: title, href: detailHref }, { label: requestKinds[request.kind] }]} />
@@ -246,6 +251,20 @@ async function EventDetails({ viewer, params, position }: {
             <p>{request.kind !== "edit"
               ? "承認されるまで、このイベントは公開されません。"
               : hidden ? hiddenEditNotice : "承認されるまでは、現在の公開内容が表示されます。"}</p>
+          ) : null}
+          {canEdit || canWithdraw || canResubmit ? (
+            <div className={eventStyles.actions}>
+              {canEdit ? (
+                <Link className={eventStyles.primary} href={myEventEditHref(id, position, request.id)}>申請内容を修正する</Link>
+              ) : null}
+              {canResubmit ? (
+                <Link className={eventStyles.primary} href={myEventEditHref(id, position, request.id)}>修正して再申請する</Link>
+              ) : null}
+              {canWithdraw ? (
+                <WithdrawEventRequest key={`${request.id}:${request.version}`} requestId={request.id}
+                  version={request.version} subject={request.content.title} />
+              ) : null}
+            </div>
           ) : null}
         </section>
         <article aria-labelledby="request-content" className={eventStyles.panel}>

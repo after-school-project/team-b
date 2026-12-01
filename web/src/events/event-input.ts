@@ -62,6 +62,10 @@ export type EventContentInput = z.output<typeof eventContent>;
 
 export const createEventInput = eventContent;
 export const reviseEventInput = z.strictObject({ expectedVersion, content: eventContent });
+/** API-EV-09（申請中修正）と API-EV-11（却下後の再申請）。expectedVersion は申請の版。 */
+export const eventRequestContentInput = reviseEventInput;
+/** API-EV-10（取り下げ）。expectedVersion は申請の版。 */
+export const eventRequestWithdrawalInput = z.strictObject({ expectedVersion });
 
 /**
  * 新規申請の開始日は当日（JST）以降。当日の開始時刻を過ぎていても許可する（API設計書 §9、機能要件 EV-04）。

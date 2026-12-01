@@ -6,54 +6,11 @@ import { useRef, useState, type FormEvent } from "react";
 import type { EventContent } from "@/events/event-detail";
 import { requiredPlaceFields, type EventFormat } from "@/events/event-format";
 import { formatLabels } from "./labels";
+import {
+  sendMutation, SubmitError, type ApiEnvelope, type FieldErrors, type FieldName, type PendingMutation,
+} from "./mutation-client";
 import { myEventHref } from "./my-event-links";
 import styles from "./event-form.module.css";
-
-type FieldName = "title" | "description" | "startsAt" | "endsAt" | "format" | "venue" | "participationInfo" | "externalUrl";
-type FieldErrors = Partial<Record<FieldName, string>>;
-type ApiEnvelope<T> = {
-  data?: T;
-  error?: { code?: string; message?: string; fields?: { path: string; message: string }[] };
-};
-type MutationResult = { resource: { type: "event" | "event_request"; id: string }; state: string };
-type PendingMutation = { path: string; body: string; key: string };
-
-class SubmitError extends Error {
-  constructor(message: string, readonly fields: FieldErrors = {}) {
-    super(message);
-  }
-}
-
-const fieldNames = new Set<string>(["title", "description", "startsAt", "endsAt", "format", "venue", "participationInfo", "externalUrl"]);
-
-/** 再送キーは同じ宛先・同じ本文の再試行だけで使い回し、入力を変えたら新しいキーにする（API設計書 §3）。 */
-async function sendMutation(path: string, value: unknown, pending: { current: PendingMutation | null }): Promise<MutationResult> {
-  const body = JSON.stringify(value);
-  const previous = pending.current;
-  const key = previous?.path === path && previous.body === body ? previous.key : crypto.randomUUID();
-  pending.current = { path, body, key };
-  let response: Response;
-  let result: ApiEnvelope<MutationResult>;
-  try {
-    response = await fetch(path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Idempotency-Key": key },
-      body,
-    });
-    result = await response.json();
-  } catch {
-    throw new SubmitError("通信に失敗しました。時間をおいて再試行してください。");
-  }
-  if (!response.ok || !result.data) {
-    const fields: FieldErrors = {};
-    for (const field of result.error?.fields ?? []) {
-      const name = field.path.replace(/^content\./, "");
-      if (fieldNames.has(name)) fields[name as FieldName] ??= field.message;
-    }
-    throw new SubmitError(result.error?.message ?? "処理に失敗しました。時間をおいて再試行してください。", fields);
-  }
-  return result.data;
-}
 
 const jstParts = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
@@ -116,12 +73,26 @@ type FormProps = {
     /** 管理者による強制非表示中か。保存後も非表示が続くことを案内する。 */
     hidden: boolean;
   }
+  | {
+    /** modify は申請中修正（API-EV-09）、resubmit は却下後の再申請（API-EV-11）。 */
+    mode: "modify" | "resubmit"; eventId: string; requestId: string;
+    /** 申請の版。 */
+    expectedVersion: number; initialContent: EventContent; hidden: boolean;
+    /** 新規申請の開始日の下限（今日の0時、日本時間）。編集申請では指定しない。 */
+    minStartsAt?: string;
+  }
 );
+
+/** 申請中修正・再申請の送信先。 */
+function requestMutationPath(mode: "modify" | "resubmit", requestId: string) {
+  const base = `/api/v1/me/event-requests/${encodeURIComponent(requestId)}`;
+  return mode === "modify" ? base : `${base}/resubmission`;
+}
 
 export function EventForm(props: FormProps) {
   const router = useRouter();
   const { mode, submission, cancelHref, listPosition } = props;
-  const initial = mode === "edit" ? props.initialContent : undefined;
+  const initial = mode === "create" ? undefined : props.initialContent;
   const [title, setTitle] = useState(initial?.title ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [format, setFormat] = useState<EventFormat>(initial?.format ?? "in_person");
@@ -137,7 +108,9 @@ export function EventForm(props: FormProps) {
   const pending = useRef<PendingMutation | null>(null);
   const placeFields: readonly string[] = requiredPlaceFields[format];
   const locked = busy || completed !== null;
-  const hidden = mode === "edit" && props.hidden;
+  const hidden = mode !== "create" && props.hidden;
+  /** 新規作成と新規申請の修正・再申請は、開始日が今日以降（API設計書 §9）。 */
+  const minStartsAt = mode === "edit" ? undefined : props.minStartsAt;
 
   /** 開催形式を変えた場合だけ、新しい形式で使わない項目を空にする。形式を変えない編集では表示していない既存の項目も保持する。 */
   function keepsPlace(field: "venue" | "participationInfo") {
@@ -163,8 +136,11 @@ export function EventForm(props: FormProps) {
       };
       const result = mode === "create"
         ? await sendMutation("/api/v1/events", content, pending)
-        : await sendMutation(`/api/v1/events/${encodeURIComponent(props.eventId)}/revisions`,
-          { expectedVersion: props.expectedVersion, content }, pending);
+        : mode === "edit"
+          ? await sendMutation(`/api/v1/events/${encodeURIComponent(props.eventId)}/revisions`,
+            { expectedVersion: props.expectedVersion, content }, pending)
+          : await sendMutation(requestMutationPath(mode, props.requestId),
+            { expectedVersion: props.expectedVersion, content }, pending, mode === "modify" ? "PATCH" : "POST");
       // 即時公開は公開詳細（EV-02）、それ以外は本人一覧の詳細（EV-04）または申請詳細（EV-05）へ移る（画面遷移設計書 §2）。
       let destination: string;
       const position = new URLSearchParams(listPosition);
@@ -173,7 +149,7 @@ export function EventForm(props: FormProps) {
           ? `/events/${encodeURIComponent(result.resource.id)}`
           : myEventHref({ eventId: result.resource.id }, position);
       } else {
-        const eventId = mode === "edit" ? props.eventId : await requestEventId(result.resource.id);
+        const eventId = mode === "create" ? await requestEventId(result.resource.id) : props.eventId;
         if (eventId === null) {
           setCompleted("審査に提出しました。申請の状態は「自分のイベント」で確認できます。");
           return;
@@ -204,8 +180,15 @@ export function EventForm(props: FormProps) {
       : null;
   }
 
-  const heading = mode === "create" ? "イベントを作成" : "イベントを編集";
-  const lead = submission === "publish"
+  const heading = mode === "create" ? "イベントを作成"
+    : mode === "modify" ? "申請内容を修正"
+      : mode === "resubmit" ? "修正して再申請" : "イベントを編集";
+  const hiddenNote = hidden ? "管理者による非表示は、承認後も続きます。" : "";
+  const lead = mode === "modify"
+    ? `審査中の申請を修正します。最初に申請した日時のまま審査されます。${hiddenNote}`
+    : mode === "resubmit"
+      ? `却下された内容を修正して、新しい申請として提出します。却下された申請は履歴に残ります。${hiddenNote}`
+      : submission === "publish"
     ? "保存すると、すぐに利用者へ公開されます。"
     : submission === "hidden"
       ? "保存すると公開内容が更新されますが、管理者による非表示は続きます。"
@@ -252,11 +235,11 @@ export function EventForm(props: FormProps) {
           <div className={styles.field}>
             <label className={styles.label} htmlFor="event-starts-at">開始日時<span className={styles.required}>必須</span></label>
             <input id="event-starts-at" className={styles.input} type="datetime-local" value={startsAt} required readOnly={locked}
-              min={mode === "create" ? props.minStartsAt : undefined}
+              min={minStartsAt}
               aria-invalid={fieldErrors.startsAt ? true : undefined} aria-describedby={describedBy("startsAt", "event-starts-at-help")}
               onChange={(event) => setStartsAt(event.target.value)} />
             <p id="event-starts-at-help" className={styles.help}>
-              日本時間{mode === "create" ? "。開始日は今日以降（今日の開始時刻を過ぎていても登録できます）" : ""}
+              日本時間{minStartsAt ? "。開始日は今日以降（今日の開始時刻を過ぎていても登録できます）" : ""}
             </p>
             {errorFor("startsAt")}
           </div>
@@ -316,7 +299,8 @@ export function EventForm(props: FormProps) {
         {completed ? null : (
           <div className={styles.actions}>
             <button className={styles.primaryButton} type="submit" disabled={busy}>
-              {busy ? "処理中…" : submitLabels[submission]}
+              {busy ? "処理中…"
+                : mode === "modify" ? "修正を保存する" : mode === "resubmit" ? "再申請する" : submitLabels[submission]}
             </button>
             <Link className={styles.textButton} href={cancelHref}>キャンセル</Link>
           </div>

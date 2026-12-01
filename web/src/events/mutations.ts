@@ -7,7 +7,10 @@ import { authorizeActiveEntry, loadAccessState, requireActive, requireProfileWri
 import type { Viewer } from "@/auth/access";
 import type { db } from "@/db/client";
 import { eventRequests, eventRevisions, events } from "@/db/content-schema";
-import { assertStartsTodayOrLater, type EventContentInput, type reviseEventInput } from "./event-input";
+import {
+  assertStartsTodayOrLater, type EventContentInput, type eventRequestContentInput, type eventRequestWithdrawalInput,
+  type reviseEventInput,
+} from "./event-input";
 import { eventExactEndsAt, resolveEventHoldingState } from "./holding-state";
 
 type Database = Pick<typeof db, "transaction">;
@@ -56,6 +59,69 @@ async function ensureOwnedEvent(tx: Transaction, actorId: string, eventId: strin
   const [event] = await tx.select().from(events).where(eq(events.id, eventId));
   if (!event || event.authorId !== actorId) throw new ApiError("NOT_FOUND");
   return event;
+}
+
+/** 本人のイベントの申請。他人・存在しない申請は区別せず404。 */
+async function ensureOwnedRequest(tx: Transaction, actorId: string, requestId: string) {
+  const [request] = await tx.select().from(eventRequests).where(eq(eventRequests.id, requestId));
+  if (!request) throw new ApiError("NOT_FOUND");
+  return { request, event: await ensureOwnedEvent(tx, actorId, request.eventId) };
+}
+
+/**
+ * 公開本体の開催状態。未公開の本体は null。一覧・詳細と同じ判定を使い、Date で落ちる終了日時の端数も考慮する。
+ * `now` はロック取得後の確定時刻を渡す。
+ */
+async function publicHoldingState(
+  tx: Transaction, event: Pick<typeof events.$inferSelect, "publicRevisionId" | "cancelledAt">, now: Date,
+) {
+  if (event.publicRevisionId === null) return null;
+  const [publicRevision] = await tx.select({
+    startsAt: eventRevisions.startsAt,
+    endsAt: eventRevisions.endsAt,
+    exactEndsAt: eventExactEndsAt,
+  }).from(eventRevisions).where(eq(eventRevisions.id, event.publicRevisionId));
+  return resolveEventHoldingState(
+    { ...publicRevision, endsAtHasSubmillisecond: publicRevision.exactEndsAt !== null }, event.cancelledAt, now,
+  ).holdingState;
+}
+
+async function hasPendingRequest(tx: Transaction, eventId: string) {
+  const [pending] = await tx.select({ id: eventRequests.id }).from(eventRequests).where(and(
+    eq(eventRequests.eventId, eventId),
+    eq(eventRequests.status, "pending"),
+  )).limit(1);
+  return pending !== undefined;
+}
+
+/**
+ * 申請の内容を確定時に確認する。新規申請は開始日が当日（JST）以降、公開本体への申請（編集申請）は
+ * 公開本体が終了・中止していないこと（共通認可条件表 §3：申請中修正・再申請でも中止済み本体を再開しない）。
+ */
+async function assertRequestContentAllowed(
+  tx: Transaction,
+  event: typeof events.$inferSelect,
+  content: EventContentInput,
+  now: Date,
+) {
+  if (event.publicRevisionId === null) {
+    assertStartsTodayOrLater(content, now, "content.startsAt");
+    return;
+  }
+  if (await publicHoldingState(tx, event, now) !== "scheduled") throw new ApiError("STATE_CONFLICT");
+}
+
+/** 申請への操作のロック対象。共通のロック順に従い、本体を先に、申請を後にロックする。再送時は保存結果の申請を使う。 */
+function requestTargets(requestId: string) {
+  return async (tx: Transaction, replayResource: { type: string; id: string } | null) => {
+    const id = replayResource?.type === "event_request" ? replayResource.id : requestId;
+    const [request] = await tx.select({ eventId: eventRequests.eventId }).from(eventRequests)
+      .where(eq(eventRequests.id, id));
+    return request ? [
+      { stage: "resource" as const, table: events, idColumn: events.id, ids: [request.eventId] },
+      { stage: "application" as const, table: eventRequests, idColumn: eventRequests.id, ids: [id] },
+    ] : [];
+  };
 }
 
 /**
@@ -176,21 +242,8 @@ export async function reviseEvent(
       if (event.publicRevisionId === null) throw new ApiError("NOT_FOUND");
       assertExpectedVersion(event.version, input.expectedVersion);
 
-      const [publicRevision] = await tx.select({
-        startsAt: eventRevisions.startsAt,
-        endsAt: eventRevisions.endsAt,
-        exactEndsAt: eventExactEndsAt,
-      }).from(eventRevisions).where(eq(eventRevisions.id, event.publicRevisionId));
-      // 一覧・詳細と同じ判定を使い、Date で落ちる終了日時の端数も考慮する。
-      const { holdingState } = resolveEventHoldingState(
-        { ...publicRevision, endsAtHasSubmillisecond: publicRevision.exactEndsAt !== null }, event.cancelledAt, now,
-      );
-      if (holdingState !== "scheduled") throw new ApiError("STATE_CONFLICT");
-      const [pending] = await tx.select({ id: eventRequests.id }).from(eventRequests).where(and(
-        eq(eventRequests.eventId, eventId),
-        eq(eventRequests.status, "pending"),
-      )).limit(1);
-      if (pending) throw new ApiError("STATE_CONFLICT");
+      if (await publicHoldingState(tx, event, now) !== "scheduled") throw new ApiError("STATE_CONFLICT");
+      if (await hasPendingRequest(tx, eventId)) throw new ApiError("STATE_CONFLICT");
 
       const revisionNo = await nextRevisionNo(tx, eventId);
       const [revision] = await tx.insert(eventRevisions).values(revisionValues(eventId, revisionNo, input.content, now))
@@ -219,6 +272,132 @@ export async function reviseEvent(
       await tx.update(events).set({ version: nextVersion, updatedAt: now }).where(eq(events.id, eventId));
       await notifyReviewers(tx, requireLockedUsers, viewer.userId, reviewRequest.id, now);
       return { status: 200, resource: { type: "event_request", id: reviewRequest.id }, version: 1, state: "pending" };
+    },
+  });
+}
+
+type RequestContentInput = typeof eventRequestContentInput._output;
+type WithdrawalInput = typeof eventRequestWithdrawalInput._output;
+
+/**
+ * API-EV-09。本人・プロフィール公開中・pending の申請を新しい不変版へ差し替える（申請中修正）。
+ * 初回の受付日時（submitted_at）を維持し、申請の版を増やすため、旧版での審査は競合になる。
+ * 申請中修正は審査依頼の通知を追加しない（機能要件 NO-10・NT-04 の通知対象は新規申請・再申請）。
+ */
+export async function modifyEventRequest(
+  database: Database,
+  viewer: Viewer,
+  requestId: string,
+  input: RequestContentInput,
+  request: MutationRequest,
+) {
+  return commitMutation(database, {
+    actorId: viewer.userId,
+    request,
+    body: input,
+    authorizeEntry: authorizeActiveEntry(viewer.userId, { profileWritable: true }),
+    targets: requestTargets(requestId),
+    async authorizeReplay({ tx }, original) {
+      await authorizeEventReplay(tx, viewer.userId, original.resource);
+    },
+    async execute({ tx, now }) {
+      requireProfileWritable(await activeActor(tx, viewer.userId));
+      const { request: target, event } = await ensureOwnedRequest(tx, viewer.userId, requestId);
+      assertExpectedVersion(target.version, input.expectedVersion);
+      if (target.status !== "pending") throw new ApiError("STATE_CONFLICT");
+      await assertRequestContentAllowed(tx, event, input.content, now);
+
+      const revisionNo = await nextRevisionNo(tx, event.id);
+      const [revision] = await tx.insert(eventRevisions).values(revisionValues(event.id, revisionNo, input.content, now))
+        .returning({ id: eventRevisions.id });
+      const version = target.version + 1;
+      await tx.update(eventRequests).set({ revisionId: revision.id, version }).where(eq(eventRequests.id, requestId));
+      await tx.update(events).set({ version: event.version + 1, updatedAt: now }).where(eq(events.id, event.id));
+      return { status: 200, resource: { type: "event_request", id: requestId }, version, state: "pending" };
+    },
+  });
+}
+
+/**
+ * API-EV-10。本人・プロフィール公開中・pending の申請を取り下げる。取り下げた申請は履歴で閲覧専用とし、再開できない。
+ * 取り下げは追加の通知を生成しない（機能要件 EV-20）。
+ */
+export async function withdrawEventRequest(
+  database: Database,
+  viewer: Viewer,
+  requestId: string,
+  input: WithdrawalInput,
+  request: MutationRequest,
+) {
+  return commitMutation(database, {
+    actorId: viewer.userId,
+    request,
+    body: input,
+    authorizeEntry: authorizeActiveEntry(viewer.userId, { profileWritable: true }),
+    targets: requestTargets(requestId),
+    async authorizeReplay({ tx }, original) {
+      await authorizeEventReplay(tx, viewer.userId, original.resource);
+    },
+    async execute({ tx, now }) {
+      requireProfileWritable(await activeActor(tx, viewer.userId));
+      const { request: target, event } = await ensureOwnedRequest(tx, viewer.userId, requestId);
+      assertExpectedVersion(target.version, input.expectedVersion);
+      if (target.status !== "pending") throw new ApiError("STATE_CONFLICT");
+      const version = target.version + 1;
+      await tx.update(eventRequests).set({ status: "withdrawn", version }).where(eq(eventRequests.id, requestId));
+      await tx.update(events).set({ version: event.version + 1, updatedAt: now }).where(eq(events.id, event.id));
+      return { status: 200, resource: { type: "event_request", id: requestId }, version, state: "withdrawn" };
+    },
+  });
+}
+
+/**
+ * API-EV-11。本人・プロフィール公開中の、本体で最新の却下済み申請から新しい申請を作る（却下後の再申請）。
+ * 別の pending がなく、公開本体があれば未終了・未中止であること。新しい受付日時を採用し、旧却下履歴は保持する。
+ * 公開後の再申請では現在の公開版を維持する。
+ */
+export async function resubmitEventRequest(
+  database: Database,
+  viewer: Viewer,
+  requestId: string,
+  input: RequestContentInput,
+  request: MutationRequest,
+) {
+  return commitMutation(database, {
+    actorId: viewer.userId,
+    request,
+    body: input,
+    resolveUserIds: (tx) => reviewRequestRecipients(tx, viewer.userId),
+    authorizeEntry: authorizeActiveEntry(viewer.userId, { profileWritable: true }),
+    targets: requestTargets(requestId),
+    async authorizeReplay({ tx }, original) {
+      await authorizeEventReplay(tx, viewer.userId, original.resource);
+    },
+    async execute({ tx, now, requireLockedUsers }) {
+      requireProfileWritable(await activeActor(tx, viewer.userId));
+      const { request: rejected, event } = await ensureOwnedRequest(tx, viewer.userId, requestId);
+      assertExpectedVersion(rejected.version, input.expectedVersion);
+      if (rejected.status !== "rejected") throw new ApiError("STATE_CONFLICT");
+      const [latest] = await tx.select({ id: eventRequests.id }).from(eventRequests)
+        .where(eq(eventRequests.eventId, event.id))
+        .orderBy(desc(eventRequests.submittedAt), desc(eventRequests.id)).limit(1);
+      if (latest?.id !== requestId || await hasPendingRequest(tx, event.id)) throw new ApiError("STATE_CONFLICT");
+      await assertRequestContentAllowed(tx, event, input.content, now);
+
+      const revisionNo = await nextRevisionNo(tx, event.id);
+      const [revision] = await tx.insert(eventRevisions).values(revisionValues(event.id, revisionNo, input.content, now))
+        .returning({ id: eventRevisions.id });
+      const [newRequest] = await tx.insert(eventRequests).values({
+        eventId: event.id,
+        revisionId: revision.id,
+        requestKind: rejected.requestKind,
+        status: "pending",
+        submittedAt: now,
+        version: 1,
+      }).returning({ id: eventRequests.id });
+      await tx.update(events).set({ version: event.version + 1, updatedAt: now }).where(eq(events.id, event.id));
+      await notifyReviewers(tx, requireLockedUsers, viewer.userId, newRequest.id, now);
+      return { status: 201, resource: { type: "event_request", id: newRequest.id }, version: 1, state: "pending" };
     },
   });
 }

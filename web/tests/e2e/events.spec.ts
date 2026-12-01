@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createEventRequests, createEvents, eventRevisionsOf, removeEvents } from "./database";
+import { createEventRequests, createEvents, eventRequestsOf, eventRevisionsOf, removeEvents } from "./database";
 import { canonicalOrigin, routeFormSignIn, signIn } from "./session";
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
@@ -152,8 +152,8 @@ test("未ログインで詳細を開くと戻り先付きでログインへ移�
 async function signInForEventForms(page: Page, baseURL: string, username: string) {
   await signIn(page, baseURL, username);
   const origin = canonicalOrigin ?? new URL(baseURL).origin;
-  await page.route(/\/api\/v1\/events(\/|$)/, async (route) => {
-    if (route.request().method() !== "POST") return route.continue();
+  await page.route(/\/api\/v1\/(events|me\/event-requests)(\/|$)/, async (route) => {
+    if (!["POST", "PATCH"].includes(route.request().method())) return route.continue();
     const headers = { ...await route.request().allHeaders(), origin };
     await route.fulfill({ response: await route.fetch({ headers }) });
   });
@@ -374,12 +374,75 @@ test("AC-03 他人のイベント・申請の本人用URLは404で、内容を�
   const [request] = await createEventRequests(marker, [{ title: "他人の申請", status: "rejected", reason: "他人の却下理由" }]);
   try {
     await signIn(page, baseURL!, "poc_s002");
-    for (const path of [`/me/events?event=${request.eventId}`, `/me/events?event=${request.eventId}&request=${request.requestId}`]) {
+    for (const path of [
+      `/me/events?event=${request.eventId}`,
+      `/me/events?event=${request.eventId}&request=${request.requestId}`,
+      `/me/events/${request.eventId}/edit?request=${request.requestId}`,
+    ]) {
       const response = await page.goto(path);
       expect(response?.status()).toBe(404);
       await expect(page.getByText(marker)).toHaveCount(0);
       await expect(page.getByText("他人の却下理由")).toHaveCount(0);
     }
+  } finally {
+    await removeEvents(marker);
+  }
+});
+
+test("AC-04 審査中の申請を修正しても受付日時は変わらず、取り下げた申請は再開できない。却下後は修正して再申請できる", async ({ page, baseURL }) => {
+  const marker = `e2e-event-request-actions-${Date.now()}`;
+  const [pending, rejected] = await createEventRequests(marker, [
+    { title: "審査中の申請", status: "pending" },
+    { title: "却下された申請", status: "rejected", reason: "開催場所を具体的に記載してください。" },
+  ]);
+  try {
+    await signInForEventForms(page, baseURL!, "poc_s001");
+    const [before] = await eventRequestsOf(pending.eventId);
+
+    // 申請中修正：同じ申請の内容を差し替え、初回の受付日時を維持する。
+    await page.goto(`/me/events?event=${pending.eventId}&request=${pending.requestId}`);
+    await page.getByRole("link", { name: "申請内容を修正する" }).press("Enter");
+    await expect(page).toHaveURL(`/me/events/${pending.eventId}/edit?request=${pending.requestId}`);
+    await expect(page.getByRole("heading", { level: 1, name: "申請内容を修正" })).toBeVisible();
+    await expect(page.getByText("最初に申請した日時のまま審査されます。")).toBeVisible();
+    await page.getByRole("textbox", { name: /タイトル/ }).fill(`${marker} 修正した申請`);
+    await page.getByRole("button", { name: "修正を保存する" }).click();
+    await expect(page).toHaveURL(`/me/events?event=${pending.eventId}&request=${pending.requestId}`);
+    await expect(page.getByRole("heading", { name: `${marker} 修正した申請` })).toBeVisible();
+    const modified = await eventRequestsOf(pending.eventId);
+    expect(modified).toEqual([{ ...before, title: `${marker} 修正した申請` }]);
+
+    // 取り下げ：確認ダイアログはキーボードで閉じられ、確定後は閲覧のみになる。
+    const withdraw = page.getByRole("button", { name: "申請を取り下げる" });
+    await withdraw.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "申請を取り下げる" });
+    await expect(dialog.getByRole("button", { name: "キャンセル" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await withdraw.press("Enter");
+    await dialog.getByRole("button", { name: "取り下げる" }).click();
+    await expect(page.getByText("取り下げた申請は閲覧のみできます。再開やコピーはできません。")).toBeVisible();
+    await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "申請内容を修正する" })).toHaveCount(0);
+    expect((await eventRequestsOf(pending.eventId)).map(({ status }) => status)).toEqual(["withdrawn"]);
+    // 取り下げた申請の修正URLを直接開いても、フォームを出さない。
+    await page.goto(`/me/events/${pending.eventId}/edit?request=${pending.requestId}`);
+    await expect(page.getByRole("heading", { level: 1, name: "申請を修正できません" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "修正を保存する" })).toHaveCount(0);
+
+    // 却下後の再申請：新しい申請を作り、却下した申請は履歴に残す。
+    await page.goto(`/me/events?event=${rejected.eventId}&request=${rejected.requestId}`);
+    await page.getByRole("link", { name: "修正して再申請する" }).press("Enter");
+    await expect(page).toHaveURL(`/me/events/${rejected.eventId}/edit?request=${rejected.requestId}`);
+    await expect(page.getByRole("heading", { level: 1, name: "修正して再申請" })).toBeVisible();
+    await page.getByRole("textbox", { name: /タイトル/ }).fill(`${marker} 再申請`);
+    await page.getByRole("button", { name: "再申請する" }).click();
+    await expect(page).toHaveURL(new RegExp(`/me/events\\?event=${rejected.eventId}&request=[0-9a-f-]{36}$`));
+    expect(page.url()).not.toContain(rejected.requestId);
+    await expect(page.getByRole("heading", { name: `${marker} 再申請` })).toBeVisible();
+    const resubmitted = await eventRequestsOf(rejected.eventId);
+    expect(resubmitted.map(({ id, status }) => [id === rejected.requestId, status])).toEqual([[true, "rejected"], [false, "pending"]]);
+    expect(resubmitted[1].submittedAt).toBeGreaterThan(resubmitted[0].submittedAt);
   } finally {
     await removeEvents(marker);
   }

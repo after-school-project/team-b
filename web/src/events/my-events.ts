@@ -142,21 +142,65 @@ async function requestsForEvents(reader: AccessReader, eventIds: string[]) {
   return byEvent;
 }
 
+/** 申請の内容を変えられる本体か。未公開（新規申請）か、公開本体が終了・中止していないこと（共通認可条件表 §3）。 */
+function acceptsRequestContent(event: Pick<EventRow, "publicRevisionId">, holdingState: HoldingState | null) {
+  return event.publicRevisionId === null || holdingState === "scheduled";
+}
+
 /**
- * 本人向けの操作可否。公開後編集（API-EV-04）だけが実装済みで、未実装の操作（中止・申請中修正・取り下げ・再申請）は false。
- * 実行時はAPIで再認可する。
+ * 本人向けの本体の操作可否。canEdit は公開後編集（API-EV-04）、canWithdraw・canResubmit は本体の pending 申請・
+ * 最新の却下済み申請への操作（API-EV-10・11）。中止（API-EV-12）は未実装のため false。実行時はAPIで再認可する。
  */
 function capabilitiesFor(
   viewer: Viewer,
   event: Pick<EventRow, "publicRevisionId">,
   holdingState: HoldingState | null,
-  pending: RequestWithStart | null,
+  { latest, pending }: RequestSet,
 ): CapabilitySet {
+  const writable = viewer.profileState === "public";
   return {
     ...noCapabilities,
-    canEdit: viewer.profileState === "public" && event.publicRevisionId !== null && holdingState === "scheduled" &&
-      pending === null,
+    canEdit: writable && event.publicRevisionId !== null && holdingState === "scheduled" && pending === null,
+    canWithdraw: writable && pending !== null,
+    canResubmit: writable && pending === null && latest?.request.status === "rejected" &&
+      acceptsRequestContent(event, holdingState),
   };
+}
+
+/**
+ * 申請の操作可否。canEdit は申請中修正（API-EV-09）、canWithdraw は取り下げ（API-EV-10）、
+ * canResubmit は本体で最新の却下済み申請からの再申請（API-EV-11）。取り下げ済み・承認済みはすべて false。
+ */
+function requestCapabilitiesFor(
+  viewer: Viewer,
+  request: Pick<EventRequestRow, "id" | "status">,
+  event: Pick<EventRow, "publicRevisionId">,
+  holdingState: HoldingState | null,
+  { latest, pending }: RequestSet,
+): CapabilitySet {
+  const writable = viewer.profileState === "public";
+  const contentAllowed = acceptsRequestContent(event, holdingState);
+  return {
+    ...noCapabilities,
+    canEdit: writable && request.status === "pending" && contentAllowed,
+    canWithdraw: writable && request.status === "pending",
+    canResubmit: writable && request.status === "rejected" && latest?.request.id === request.id && pending === null &&
+      contentAllowed,
+  };
+}
+
+/** 公開本体の開催状態。未公開の本体は null。 */
+async function publicHoldingState(
+  reader: AccessReader, event: Pick<EventRow, "publicRevisionId" | "cancelledAt">, referenceTime: Date,
+) {
+  if (event.publicRevisionId === null) return null;
+  const [revision] = await reader.select({
+    startsAt: eventRevisions.startsAt, endsAt: eventRevisions.endsAt, exactEndsAt: eventExactEndsAt,
+  }).from(eventRevisions).where(eq(eventRevisions.id, event.publicRevisionId));
+  if (!revision) throw new ApiError("NOT_FOUND");
+  return resolveEventHoldingState(
+    { ...revision, endsAtHasSubmillisecond: revision.exactEndsAt !== null }, event.cancelledAt, referenceTime,
+  ).holdingState;
 }
 
 function hasPendingRequest() {
@@ -246,7 +290,7 @@ export async function searchMyEvents(
       latestRequestStatus: latest?.request.status ?? null,
       createdAt: event.createdAt.toISOString(),
       updatedAt: event.updatedAt.toISOString(),
-      capabilities: capabilitiesFor(viewer, event, holdingState, pending),
+      capabilities: capabilitiesFor(viewer, event, holdingState, { latest, pending }),
     };
   });
   return { data: { items }, page };
@@ -273,7 +317,8 @@ export async function loadMyEvent(
   const [revision] = await reader.select({ revision: eventRevisions, exactEndsAt: eventExactEndsAt })
     .from(events).innerJoin(eventRevisions, displayRevision).where(eq(events.id, eventId));
   if (!revision) throw new ApiError("NOT_FOUND");
-  const { pending } = (await requestsForEvents(reader, [eventId])).get(eventId) ?? { latest: null, pending: null };
+  const requestSet = (await requestsForEvents(reader, [eventId])).get(eventId) ?? { latest: null, pending: null };
+  const { pending } = requestSet;
   const holdingState = event.publicRevisionId === null ? null : resolveEventHoldingState(
     { ...revision.revision, endsAtHasSubmillisecond: revision.exactEndsAt !== null }, event.cancelledAt, referenceTime,
   ).holdingState;
@@ -290,7 +335,7 @@ export async function loadMyEvent(
     deletedAt: null,
     retentionExpiresAt: null,
     holdingState,
-    capabilities: capabilitiesFor(viewer, event, holdingState, pending),
+    capabilities: capabilitiesFor(viewer, event, holdingState, requestSet),
   };
 }
 
@@ -335,7 +380,8 @@ export async function listMyEventRequests(
 
 /**
  * API-EV-08。本人のイベントの申請だけを返し、他人・存在しないIDは区別せず404。
- * 申請中修正・取り下げ・再申請（API-EV-09〜11）は未実装のため、操作可否はすべて false。取り下げ済みは閲覧専用。
+ * 操作可否は申請中修正・取り下げ・再申請（API-EV-09〜11）。取り下げ済みは閲覧専用（再開・コピー不可）。
+ * 申請・本体・最新申請を複数の文で読むため、repeatable read のトランザクション内で呼び出す。
  */
 export async function loadMyEventRequest(
   reader: AccessReader, viewer: Viewer, requestId: string, referenceTime: Date,
@@ -344,7 +390,7 @@ export async function loadMyEventRequest(
     request: eventRequests,
     revision: eventRevisions,
     exactEndsAt: eventExactEndsAt,
-    authorId: events.authorId,
+    event: events,
     authorName: profileRevisions.displayName,
   }).from(eventRequests)
     .innerJoin(events, eq(events.id, eventRequests.eventId))
@@ -353,12 +399,14 @@ export async function loadMyEventRequest(
     .innerJoin(profileRevisions, eq(profileRevisions.id, profiles.currentRevisionId))
     .where(and(eq(eventRequests.id, requestId), eq(events.authorId, viewer.userId)));
   if (!row) throw new ApiError("NOT_FOUND");
+  const requestSet = (await requestsForEvents(reader, [row.event.id])).get(row.event.id) ?? { latest: null, pending: null };
+  const holdingState = await publicHoldingState(reader, row.event, referenceTime);
   return {
     ...eventRequestSummary({ request: row.request, startsAt: row.revision.startsAt }, referenceTime),
     content: eventContentView(row.revision, row.exactEndsAt),
-    applicant: { userId: row.authorId, displayName: row.authorName },
+    applicant: { userId: row.event.authorId, displayName: row.authorName },
     decisionReason: row.request.decisionReason,
     withdrawalReason: row.request.withdrawalReason,
-    capabilities: { ...noCapabilities },
+    capabilities: requestCapabilitiesFor(viewer, row.request, row.event, holdingState, requestSet),
   };
 }
