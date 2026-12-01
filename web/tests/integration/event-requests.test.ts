@@ -297,6 +297,43 @@ describe("申請中修正（API-EV-09）", () => {
     expect(await counts()).toMatchObject({ revisions: 7, requests: 3 });
   });
 
+  it("フォームで変更していない日時は、ミリ秒未満の精度も元の版のまま引き継ぐ", async () => {
+    const startsAt = "2099-05-01T01:00:00.000250Z";
+    const endsAt = "2099-05-01T03:00:00.000500Z";
+    const pending = await addEvent({ requests: [{ status: "pending" }] });
+    const rejected = await addEvent({ requests: [{ status: "rejected" }] });
+    await target.client.query(`UPDATE event_revisions SET starts_at = $1, ends_at = $2
+      WHERE id IN (SELECT revision_id FROM event_requests WHERE id = ANY($3::uuid[]))`,
+    [startsAt, endsAt, [pending.requestIds[0], rejected.requestIds[0]]]);
+
+    // 画面と同じく、申請詳細（API-EV-08）の日時をそのまま送り、題名だけを変える。
+    const shown = (await requestDetail("poc_s001", pending.requestIds[0])).body.data!.content!;
+    expect([shown.startsAt, shown.endsAt]).toEqual(["2099-05-01T01:00:00.000Z", endsAt]);
+    const unchanged = { startsAt: shown.startsAt, endsAt: shown.endsAt };
+    expect((await modify("poc_s001", pending.requestIds[0], { expectedVersion: 1, content: content({ title: "題名だけ修正", ...unchanged }) })).status).toBe(200);
+    const resubmitted = await resubmit("poc_s001", rejected.requestIds[0], { expectedVersion: 1, content: content({ title: "題名だけ修正", ...unchanged }) });
+    expect(resubmitted.status).toBe(201);
+
+    const { rows } = await target.client.query<{ starts: string; ends: string }>(`
+      SELECT to_char(starts_at AT TIME ZONE 'UTC', 'HH24:MI:SS.US') AS starts, to_char(ends_at AT TIME ZONE 'UTC', 'HH24:MI:SS.US') AS ends
+      FROM event_revisions v JOIN event_requests r ON r.revision_id = v.id WHERE r.id = ANY($1::uuid[])`,
+    [[pending.requestIds[0], resubmitted.body.data!.resource!.id]]);
+    expect(rows).toEqual([
+      { starts: "01:00:00.000250", ends: "03:00:00.000500" },
+      { starts: "01:00:00.000250", ends: "03:00:00.000500" },
+    ]);
+
+    // 変更した日時は入力どおりに保存する。
+    const changed = await addEvent({ requests: [{ status: "pending" }] });
+    await target.client.query(`UPDATE event_revisions SET ends_at = $1
+      WHERE id = (SELECT revision_id FROM event_requests WHERE id = $2)`, [endsAt, changed.requestIds[0]]);
+    const newEnd = "2099-05-01T04:00:00.000Z";
+    expect((await modify("poc_s001", changed.requestIds[0], {
+      expectedVersion: 1, content: content({ startsAt: "2099-05-01T01:00:00.000Z", endsAt: newEnd }),
+    })).status).toBe(200);
+    expect((await requestDetail("poc_s001", changed.requestIds[0])).body.data?.content).toMatchObject({ endsAt: newEnd });
+  });
+
   it("審査中でない申請（承認・却下・取り下げ済み）は修正できない", async () => {
     const { requestIds } = await addEvent({
       published: {}, requests: [{ status: "approved" }, { status: "rejected" }, { status: "withdrawn" }],
@@ -379,13 +416,41 @@ describe("却下後の再申請（API-EV-11）", () => {
     expect(await counts()).toMatchObject({ requests: 1, notifications: 0 });
   });
 
-  it("開催終了・中止した本体、最新でない却下、却下以外の申請からは再申請できない", async () => {
+  it("最新でない却下済み申請からも、別の pending がなく本体が開催予定なら再申請できる（API設計書 §9）", async () => {
+    const { requestIds: [older, newer] } = await addEvent({ published: {}, requests: [{ status: "rejected" }, { status: "rejected" }] });
+    expect((await requestDetail("poc_s001", older)).body.data?.capabilities).toMatchObject({ canResubmit: true });
+    const { status, body } = await resubmit("poc_s001", older, { expectedVersion: 1, content: content() });
+    expect(status).toBe(201);
+    expect(await requestRow(body.data!.resource!.id)).toMatchObject({ request_kind: "edit", status: "pending" });
+    // 再申請で pending ができたため、どちらの却下申請からも続けて再申請できない。
+    for (const requestId of [older, newer]) {
+      expect((await requestDetail("poc_s001", requestId)).body.data?.capabilities).toMatchObject({ canResubmit: false });
+    }
+    expectRejected(await resubmit("poc_s001", newer, { expectedVersion: 1, content: content() }), 409, "STATE_CONFLICT");
+  });
+
+  it("却下後の申請を取り下げても、先の却下済み申請から再申請でき、取り下げた申請は閲覧専用のまま", async () => {
+    const { requestIds: [rejected, withdrawn] } = await addEvent({
+      published: {}, requests: [{ kind: "edit", status: "rejected" }, { kind: "edit", status: "withdrawn" }],
+    });
+    expect((await requestDetail("poc_s001", rejected)).body.data?.capabilities).toMatchObject({ canResubmit: true });
+    const { status, body } = await resubmit("poc_s001", rejected, { expectedVersion: 1, content: content({ title: "再申請題名" }) });
+    expect(status).toBe(201);
+    expect(await requestRow(body.data!.resource!.id)).toMatchObject({ request_kind: "edit", status: "pending" });
+    expect((await requestDetail("poc_s001", withdrawn)).body.data?.capabilities)
+      .toMatchObject({ canEdit: false, canWithdraw: false, canResubmit: false });
+    expect(await requestRow(withdrawn)).toMatchObject({ status: "withdrawn", version: 1 });
+    expectRejected(await resubmit("poc_s001", withdrawn, { expectedVersion: 1, content: content() }), 409, "STATE_CONFLICT");
+  });
+
+  it("開催終了・中止した本体、公開済みになった本体の過去の新規申請、却下以外の申請からは再申請できない", async () => {
     const ended = await addEvent({ published: { startsAt: jstDayStart(-2), endsAt: jstDayStart(-1) }, requests: [{ status: "rejected" }] });
     const cancelled = await addEvent({ published: {}, cancelled: true, requests: [{ status: "rejected" }] });
-    const superseded = await addEvent({ published: {}, requests: [{ status: "rejected" }, { status: "withdrawn" }] });
+    // 新規申請が却下された後、再申請が承認されて公開済みになった本体。
+    const publishedLater = await addEvent({ published: {}, requests: [{ kind: "new", status: "rejected" }, { kind: "new", status: "approved" }] });
     const approved = await addEvent({ published: {}, requests: [{ status: "approved" }] });
     const before = await counts();
-    for (const requestId of [ended.requestIds[0], cancelled.requestIds[0], superseded.requestIds[0], approved.requestIds[0]]) {
+    for (const requestId of [ended.requestIds[0], cancelled.requestIds[0], publishedLater.requestIds[0], approved.requestIds[0]]) {
       expectRejected(await resubmit("poc_s001", requestId, { expectedVersion: 1, content: content() }), 409, "STATE_CONFLICT");
       expect((await requestDetail("poc_s001", requestId)).body.data?.capabilities).toMatchObject({ canResubmit: false });
     }
@@ -405,6 +470,26 @@ describe("申請への操作の認可", () => {
     }
     expect(await counts()).toEqual(before);
     expect(await requestRow(pending.requestIds[0])).toMatchObject({ status: "pending", version: 1 });
+  });
+
+  it("他人の申請が別の処理でロックされていても、ロックを待たずに404を返す", async () => {
+    const { eventId, requestIds: [requestId] } = await addEvent({ requests: [{ status: "pending" }] });
+    const holder = new Pool({ connectionString: target.url.toString(), max: 1 });
+    const client = await holder.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT 1 FROM events WHERE id = $1 FOR UPDATE", [eventId]);
+      await client.query("SELECT 1 FROM event_requests WHERE id = $1 FOR UPDATE", [requestId]);
+      const started = Date.now();
+      expectRejected(await modify("poc_s002", requestId, { expectedVersion: 1, content: content() }), 404, "NOT_FOUND");
+      expectRejected(await withdraw("poc_s002", requestId, { expectedVersion: 1 }), 404, "NOT_FOUND");
+      expectRejected(await resubmit("poc_s002", requestId, { expectedVersion: 1, content: content() }), 404, "NOT_FOUND");
+      expect(Date.now() - started).toBeLessThan(2_000);
+    } finally {
+      await client.query("ROLLBACK");
+      client.release();
+      await holder.end();
+    }
   });
 
   it("プロフィール非表示中は修正・取り下げ・再申請できず、操作可否もすべて false", async () => {

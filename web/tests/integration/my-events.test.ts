@@ -237,13 +237,14 @@ describe("API-EV-05 本人のイベント一覧", () => {
     expect(byTitle.get("非表示中")).toMatchObject({ publicationState: "hidden", holdingState: "scheduled" });
     expect(byTitle.get("却下後に承認")).toMatchObject({ latestRequestStatus: "approved", pendingRequest: null });
 
-    // 公開後編集は公開済み・開催予定・審査中なし、取り下げは審査中の申請あり、再申請は最新が却下で本体が未終了・未中止のとき。
+    // 公開後編集は公開済み・開催予定・審査中なし、取り下げは審査中の申請あり、
+    // 再申請は審査中なし・本体が未終了・未中止で、本体に合う種類の却下済み申請があるとき（最新の申請に限らない）。
     // 中止（API-EV-12）は未実装のため、どの本体でも false。
     const allowed = (name: string) => (body.data?.items ?? [])
       .filter((item) => item.capabilities?.[name]).map((item) => item.title).sort();
     expect(allowed("canEdit")).toEqual(["却下後に承認", "非表示中"].sort());
     expect(allowed("canWithdraw")).toEqual(["公開中で編集審査中", "未公開の新規申請"].sort());
-    expect(allowed("canResubmit")).toEqual(["却下された新規申請"]);
+    expect(allowed("canResubmit")).toEqual(["却下された新規申請", "却下後に承認"].sort());
     for (const item of body.data?.items ?? []) {
       expect(Object.entries(item.capabilities ?? {})
         .filter(([name, value]) => !["canEdit", "canWithdraw", "canResubmit"].includes(name) && value)).toEqual([]);

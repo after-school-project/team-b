@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { assertExpectedVersion, commitMutation } from "@/api/mutation";
 import { recordReviewRequestNotifications, reviewRequestRecipients } from "@/api/notifications";
 import type { MutationRequest } from "@/api/request";
@@ -111,12 +111,36 @@ async function assertRequestContentAllowed(
   if (await publicHoldingState(tx, event, now) !== "scheduled") throw new ApiError("STATE_CONFLICT");
 }
 
-/** 申請への操作のロック対象。共通のロック順に従い、本体を先に、申請を後にロックする。再送時は保存結果の申請を使う。 */
-function requestTargets(requestId: string) {
+/** 申請の種類が本体の公開状態に合うか。新規申請は未公開の本体、編集申請は公開済みの本体だけ。 */
+function requestKindFitsEvent(kind: "new" | "edit", event: Pick<typeof events.$inferSelect, "publicRevisionId">) {
+  return kind === "new" ? event.publicRevisionId === null : event.publicRevisionId !== null;
+}
+
+/**
+ * 入力の日時は Date を経由してミリ秒に丸まる。元の版と同じミリ秒の日時（フォームで変更していない日時）は、
+ * 元の版の DB 精度（マイクロ秒）の値を引き継ぎ、内容を変えずに修正・再申請しても日時がずれないようにする。
+ */
+async function keepUnchangedTimestamps(tx: Transaction, revisionId: string, sourceRevisionId: string) {
+  await tx.execute(sql`
+    UPDATE event_revisions AS revision SET
+      starts_at = CASE WHEN date_trunc('milliseconds', source.starts_at) = revision.starts_at
+        THEN source.starts_at ELSE revision.starts_at END,
+      ends_at = CASE WHEN date_trunc('milliseconds', source.ends_at) = revision.ends_at
+        THEN source.ends_at ELSE revision.ends_at END
+    FROM event_revisions AS source
+    WHERE revision.id = ${revisionId} AND source.id = ${sourceRevisionId}`);
+}
+
+/**
+ * 申請への操作のロック対象。共通のロック順に従い、本体を先に、申請を後にロックする。再送時は保存結果の申請を使う。
+ * 本人のイベントの申請だけを対象にし、他人の申請はロックを待たずに存在しない申請と同じ404にする。
+ */
+function requestTargets(actorId: string, requestId: string) {
   return async (tx: Transaction, replayResource: { type: string; id: string } | null) => {
     const id = replayResource?.type === "event_request" ? replayResource.id : requestId;
     const [request] = await tx.select({ eventId: eventRequests.eventId }).from(eventRequests)
-      .where(eq(eventRequests.id, id));
+      .innerJoin(events, eq(events.id, eventRequests.eventId))
+      .where(and(eq(eventRequests.id, id), eq(events.authorId, actorId)));
     return request ? [
       { stage: "resource" as const, table: events, idColumn: events.id, ids: [request.eventId] },
       { stage: "application" as const, table: eventRequests, idColumn: eventRequests.id, ids: [id] },
@@ -296,7 +320,7 @@ export async function modifyEventRequest(
     request,
     body: input,
     authorizeEntry: authorizeActiveEntry(viewer.userId, { profileWritable: true }),
-    targets: requestTargets(requestId),
+    targets: requestTargets(viewer.userId, requestId),
     async authorizeReplay({ tx }, original) {
       await authorizeEventReplay(tx, viewer.userId, original.resource);
     },
@@ -310,6 +334,7 @@ export async function modifyEventRequest(
       const revisionNo = await nextRevisionNo(tx, event.id);
       const [revision] = await tx.insert(eventRevisions).values(revisionValues(event.id, revisionNo, input.content, now))
         .returning({ id: eventRevisions.id });
+      await keepUnchangedTimestamps(tx, revision.id, target.revisionId);
       const version = target.version + 1;
       await tx.update(eventRequests).set({ revisionId: revision.id, version }).where(eq(eventRequests.id, requestId));
       await tx.update(events).set({ version: event.version + 1, updatedAt: now }).where(eq(events.id, event.id));
@@ -334,7 +359,7 @@ export async function withdrawEventRequest(
     request,
     body: input,
     authorizeEntry: authorizeActiveEntry(viewer.userId, { profileWritable: true }),
-    targets: requestTargets(requestId),
+    targets: requestTargets(viewer.userId, requestId),
     async authorizeReplay({ tx }, original) {
       await authorizeEventReplay(tx, viewer.userId, original.resource);
     },
@@ -352,9 +377,10 @@ export async function withdrawEventRequest(
 }
 
 /**
- * API-EV-11。本人・プロフィール公開中の、本体で最新の却下済み申請から新しい申請を作る（却下後の再申請）。
- * 別の pending がなく、公開本体があれば未終了・未中止であること。新しい受付日時を採用し、旧却下履歴は保持する。
- * 公開後の再申請では現在の公開版を維持する。
+ * API-EV-11。本人・プロフィール公開中の却下済み申請から新しい申請を作る（却下後の再申請）。
+ * 別の pending がなく、公開本体があれば未終了・未中止であること（API設計書 §9）。最新の申請に限らず、履歴の却下済み申請から再申請できる。
+ * 新しい受付日時を採用し、旧却下履歴は保持する。公開後の再申請では現在の公開版を維持する。
+ * 申請の種類は元の申請を引き継ぐため、公開済みになった本体の過去の新規申請からは再申請できない（新規申請は未公開の本体だけ）。
  */
 export async function resubmitEventRequest(
   database: Database,
@@ -369,7 +395,7 @@ export async function resubmitEventRequest(
     body: input,
     resolveUserIds: (tx) => reviewRequestRecipients(tx, viewer.userId),
     authorizeEntry: authorizeActiveEntry(viewer.userId, { profileWritable: true }),
-    targets: requestTargets(requestId),
+    targets: requestTargets(viewer.userId, requestId),
     async authorizeReplay({ tx }, original) {
       await authorizeEventReplay(tx, viewer.userId, original.resource);
     },
@@ -377,16 +403,16 @@ export async function resubmitEventRequest(
       requireProfileWritable(await activeActor(tx, viewer.userId));
       const { request: rejected, event } = await ensureOwnedRequest(tx, viewer.userId, requestId);
       assertExpectedVersion(rejected.version, input.expectedVersion);
-      if (rejected.status !== "rejected") throw new ApiError("STATE_CONFLICT");
-      const [latest] = await tx.select({ id: eventRequests.id }).from(eventRequests)
-        .where(eq(eventRequests.eventId, event.id))
-        .orderBy(desc(eventRequests.submittedAt), desc(eventRequests.id)).limit(1);
-      if (latest?.id !== requestId || await hasPendingRequest(tx, event.id)) throw new ApiError("STATE_CONFLICT");
+      if (rejected.status !== "rejected" || !requestKindFitsEvent(rejected.requestKind, event)) {
+        throw new ApiError("STATE_CONFLICT");
+      }
+      if (await hasPendingRequest(tx, event.id)) throw new ApiError("STATE_CONFLICT");
       await assertRequestContentAllowed(tx, event, input.content, now);
 
       const revisionNo = await nextRevisionNo(tx, event.id);
       const [revision] = await tx.insert(eventRevisions).values(revisionValues(event.id, revisionNo, input.content, now))
         .returning({ id: eventRevisions.id });
+      await keepUnchangedTimestamps(tx, revision.id, rejected.revisionId);
       const [newRequest] = await tx.insert(eventRequests).values({
         eventId: event.id,
         revisionId: revision.id,
