@@ -237,11 +237,17 @@ describe("API-EV-05 本人のイベント一覧", () => {
     expect(byTitle.get("非表示中")).toMatchObject({ publicationState: "hidden", holdingState: "scheduled" });
     expect(byTitle.get("却下後に承認")).toMatchObject({ latestRequestStatus: "approved", pendingRequest: null });
 
-    // 実装済みの操作は公開後編集だけ。公開済み・開催予定・審査中なしのときに限る。
-    const editable = (body.data?.items ?? []).filter((item) => item.capabilities?.canEdit).map((item) => item.title);
-    expect(editable.sort()).toEqual(["却下後に承認", "非表示中"].sort());
+    // 公開後編集は公開済み・開催予定・審査中なし、取り下げは審査中の申請あり、
+    // 再申請は審査中なし・本体が未終了・未中止で、本体に合う種類の却下済み申請があるとき（最新の申請に限らない）。
+    // 中止（API-EV-12）は未実装のため、どの本体でも false。
+    const allowed = (name: string) => (body.data?.items ?? [])
+      .filter((item) => item.capabilities?.[name]).map((item) => item.title).sort();
+    expect(allowed("canEdit")).toEqual(["却下後に承認", "非表示中"].sort());
+    expect(allowed("canWithdraw")).toEqual(["公開中で編集審査中", "未公開の新規申請"].sort());
+    expect(allowed("canResubmit")).toEqual(["却下された新規申請", "却下後に承認"].sort());
     for (const item of body.data?.items ?? []) {
-      expect(Object.entries(item.capabilities ?? {}).filter(([name, value]) => name !== "canEdit" && value)).toEqual([]);
+      expect(Object.entries(item.capabilities ?? {})
+        .filter(([name, value]) => !["canEdit", "canWithdraw", "canResubmit"].includes(name) && value)).toEqual([]);
     }
   });
 
@@ -336,7 +342,8 @@ describe("API-EV-06 本人のイベント詳細", () => {
     const pendingEdit = await detail("poc_s001", b.eventId);
     expect(pendingEdit.body.data).toMatchObject({
       publicationState: "public", publicContent: { title: "公開中で編集審査中" },
-      pendingRequest: { id: b.requestIds[0], kind: "edit", status: "pending" }, capabilities: { canEdit: false },
+      pendingRequest: { id: b.requestIds[0], kind: "edit", status: "pending" },
+      capabilities: { canEdit: false, canWithdraw: true, canResubmit: false },
     });
     expect(pendingEdit.text).not.toContain("編集申請の題名");
 
@@ -389,7 +396,7 @@ describe("API-EV-07・08 本人の申請履歴と申請詳細", () => {
     expect(rest.body.data?.items?.map((item) => item.id)).toEqual([requestIds[0]]);
   });
 
-  it("申請詳細は申請版の本文と審査・取り下げの理由を返し、未実装の操作は許可しない", async () => {
+  it("申請詳細は申請版の本文と審査・取り下げの理由を返し、状態に応じた操作だけを許可する", async () => {
     const { f, g, b } = await seedOwnEvents();
     const rejected = await request("poc_s001", f.requestIds[0]);
     expect(rejected.status).toBe(200);
@@ -403,9 +410,12 @@ describe("API-EV-07・08 本人の申請履歴と申請詳細", () => {
     expect(withdrawn.body.data).toMatchObject({ status: "withdrawn", withdrawalReason: "延期のため", decidedAt: null });
     const pendingEdit = await request("poc_s001", b.requestIds[0]);
     expect(pendingEdit.body.data).toMatchObject({ kind: "edit", status: "pending", content: { title: "編集申請の題名", startsAt: jstDayStart(30) } });
-    for (const result of [rejected, withdrawn, pendingEdit]) {
-      expect(Object.values(result.body.data?.capabilities ?? {}).every((value) => value === false)).toBe(true);
-    }
+    const enabled = (result: typeof rejected) =>
+      Object.entries(result.body.data?.capabilities ?? {}).filter(([, value]) => value).map(([name]) => name).sort();
+    // 却下済みの最新申請は再申請、審査中は修正・取り下げ。取り下げ済みは閲覧専用。
+    expect(enabled(rejected)).toEqual(["canResubmit"]);
+    expect(enabled(withdrawn)).toEqual([]);
+    expect(enabled(pendingEdit)).toEqual(["canEdit", "canWithdraw"]);
   });
 
   it("AC-03 他人のイベントの履歴・申請、存在しない申請は区別せず404にし、内容を返さない", async () => {

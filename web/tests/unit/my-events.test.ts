@@ -52,6 +52,12 @@ describe("EV-04・EV-05 の URL", () => {
     expect(myEventEditHref(eventId, position)).toBe(`/me/events/${eventId}/edit?state=scheduled&sort=starts_asc`);
   });
 
+  it("申請を指定した編集画面（申請中修正・再申請）は ?request= を付ける", () => {
+    const position = myEventListPosition({ state: "pending" });
+    expect(myEventEditHref(eventId, position, requestId)).toBe(`/me/events/${eventId}/edit?state=pending&request=${requestId}`);
+    expect(myEventEditHref(eventId, undefined, requestId)).toBe(`/me/events/${eventId}/edit?request=${requestId}`);
+  });
+
   it("配列や空の値は一覧条件に含めない", () => {
     expect(myEventListPosition({ state: ["all", "pending"], sort: "" }).toString()).toBe("");
   });

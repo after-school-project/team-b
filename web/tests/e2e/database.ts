@@ -318,10 +318,11 @@ export async function createEvents(marker: string, items: NewEvent[]): Promise<s
   });
 }
 
-type NewEventRequest = { title: string; status: "rejected" | "withdrawn"; reason: string };
+type NewEventRequest = { title: string; status: "pending" | "rejected" | "withdrawn"; reason?: string };
 
 /**
- * 未公開のイベントと、その新規申請（却下・取り下げ済み）を poc_s001 で作り、`{ eventId, requestId }` を渡した順に返す。
+ * 未公開のイベントと、その新規申請（審査中・却下・取り下げ済み）を poc_s001 で作り、`{ eventId, requestId }` を渡した順に返す。
+ * `reason` は却下では却下理由、取り下げでは取り下げ理由。
  * 管理者の審査画面は未実装のため、審査結果は直接作る。終わったら `removeEvents` で消す。
  */
 export async function createEventRequests(marker: string, items: NewEventRequest[]) {
@@ -341,12 +342,25 @@ export async function createEventRequests(marker: string, items: NewEventRequest
         `INSERT INTO event_requests (event_id, revision_id, request_kind, status, submitted_at, reviewer_id, decided_at,
           decision_reason, withdrawal_reason)
         VALUES ($1, $2, 'new', $3, now() - interval '1 hour', CASE WHEN $4 THEN $5 END, CASE WHEN $4 THEN now() END,
-          CASE WHEN $4 THEN $6 END, CASE WHEN $4 THEN NULL ELSE $6 END) RETURNING id`,
-        [event.id, revision.id, item.status, rejected, reviewerId, item.reason],
+          $6, $7) RETURNING id`,
+        [event.id, revision.id, item.status, rejected, reviewerId,
+          rejected ? item.reason ?? null : null, item.status === "withdrawn" ? item.reason ?? null : null],
       );
       created.push({ eventId: event.id, requestId: request.id });
     }
     return created;
+  });
+}
+
+/** イベントの申請を受付日時の順に返す。受付日時はミリ秒単位の UNIX 時刻。 */
+export async function eventRequestsOf(eventId: string) {
+  return withDatabase(async (client) => {
+    const { rows } = await client.query<{ id: string; status: string; title: string; submittedAt: number }>(
+      `SELECT r.id, r.status, v.title, (extract(epoch FROM r.submitted_at) * 1000)::float8 AS "submittedAt"
+      FROM event_requests r JOIN event_revisions v ON v.id = r.revision_id
+      WHERE r.event_id = $1 ORDER BY r.submitted_at, r.id`, [eventId],
+    );
+    return rows;
   });
 }
 
