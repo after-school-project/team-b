@@ -3,6 +3,7 @@ import { parsePathParams, parseQuery, readJson, uuid } from "@/api/request";
 import { eventRequestContentInput } from "@/events/event-input";
 import { loadMyEventRequest } from "@/events/my-events";
 import { modifyEventRequest } from "@/events/mutations";
+import { withdrawRequestsOfEndedEvents } from "@/events/request-expiry";
 
 export const runtime = "nodejs";
 
@@ -17,6 +18,8 @@ export const { GET, HEAD, OPTIONS, POST, PUT, DELETE, PATCH } = defineAuthorized
     const { requestId } = parsePathParams(await context.params, { requestId: uuid });
     parseQuery(new URL(request.url), {});
     const { db } = await import("@/db/client");
+    // 開催終了の期限同期を、読み取りとは別のトランザクションで先に確定する。
+    await withdrawRequestsOfEndedEvents(db, { authorId: viewer.userId });
     const referenceTime = new Date();
     // 申請と本体の状態（操作可否の判定に使う）を同じスナップショットで読む。
     const data = await db.transaction((tx) => loadMyEventRequest(tx, viewer, requestId, referenceTime), {

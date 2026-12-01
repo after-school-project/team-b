@@ -186,3 +186,29 @@
   color: var(--color-danger);
   background: var(--color-danger-bg);
 }
+
+.dialogField {
+  display: grid;
+  gap: var(--space-1);
+  font-weight: 600;
+}
+
+.dialogField textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 6rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-control);
+  color: var(--color-text);
+  background: var(--color-surface);
+  font: inherit;
+  font-weight: 400;
+  resize: vertical;
+}
+
+.fieldHint {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  font-weight: 400;
+}

@@ -1,5 +1,6 @@
 import { defineAuthorizedApiRoute } from "@/api/authorized-route";
 import { parseMyEventQuery, searchMyEvents } from "@/events/my-events";
+import { withdrawRequestsOfEndedEvents } from "@/events/request-expiry";
 
 export const runtime = "nodejs";
 
@@ -8,6 +9,8 @@ export const { GET, HEAD, OPTIONS, POST, PUT, DELETE, PATCH } = defineAuthorized
   async GET(request, _context, viewer) {
     const query = parseMyEventQuery(new URL(request.url));
     const { db } = await import("@/db/client");
+    // 開催終了の期限同期を、読み取りとは別のトランザクションで先に確定する。
+    await withdrawRequestsOfEndedEvents(db, { authorId: viewer.userId });
     const referenceTime = new Date();
     return db.transaction((tx) => searchMyEvents(tx, viewer, query, referenceTime), {
       isolationLevel: "repeatable read",

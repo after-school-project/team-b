@@ -287,6 +287,8 @@ type NewEvent = {
   /** 対面のまま残す参加方法（形式で必須ではない項目）。 */
   participationInfo?: string;
   hidden?: boolean;
+  /** 指定すると、この題名の審査中の編集申請を作る。 */
+  pendingEditTitle?: string;
 };
 
 /** 公開済みのイベントを、題名の先頭に目印を付けて作り、IDを渡した順に返す。終わったら `removeEvents` で消す。 */
@@ -312,6 +314,15 @@ export async function createEvents(marker: string, items: NewEvent[]): Promise<s
         [event.id, `${marker} ${item.title}`, item.ended ?? false, item.externalUrl ?? null, item.participationInfo ?? null],
       );
       await client.query("UPDATE events SET public_revision_id = $2, first_published_at = now() WHERE id = $1", [event.id, revision.id]);
+      if (item.pendingEditTitle) {
+        const { rows: [edit] } = await client.query<{ id: string }>(
+          `INSERT INTO event_revisions (event_id, revision_no, title, description, starts_at, format, venue)
+          VALUES ($1, 2, $2, 'e2eの編集申請本文', date_trunc('minute', now()) + interval '2 days', 'in_person', 'e2eの会場')
+          RETURNING id`, [event.id, `${marker} ${item.pendingEditTitle}`],
+        );
+        await client.query(`INSERT INTO event_requests (event_id, revision_id, request_kind, status, submitted_at)
+          VALUES ($1, $2, 'edit', 'pending', now() - interval '1 hour')`, [event.id, edit.id]);
+      }
       ids.push(event.id);
     }
     return ids;
