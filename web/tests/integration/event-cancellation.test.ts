@@ -432,4 +432,57 @@ describe("開催終了による編集申請の自動取り下げ（期限同期�
     await myEvent("poc_s001", eventId);
     expect(await requestRow(requestId)).toMatchObject({ status: "withdrawn", withdrawal_reason: endedReason });
   });
+
+  it("中止がロックを待つ間に開催が終了したら、409 を返す前に編集申請を自動取り下げして記録する（ロック待ち中の終了）", async () => {
+    // 前処理の同期の時点では開催中で、ロックを待つ間に終了する本体。
+    const { eventId, requestIds: [requestId] } = await addEvent({
+      published: { startsAt: jstDayStart(0), endsAt: new Date(Date.now() + 1_000).toISOString() }, requests: ["pending"],
+    });
+    const holder = new Pool({ connectionString: target.url.toString(), max: 1 });
+    const client = await holder.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT 1 FROM events WHERE id = $1 FOR UPDATE", [eventId]);
+      const pending = cancel("poc_s001", eventId, { expectedVersion: 1, confirmed: true });
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      await client.query("ROLLBACK");
+      expectRejected(await pending, 409, "STATE_CONFLICT");
+    } finally {
+      client.release();
+      await holder.end();
+    }
+    expect(await eventRow(eventId)).toMatchObject({ version: 2, cancelled_at: null });
+    expect(await requestRow(requestId)).toEqual({ status: "withdrawn", version: 2, withdrawal_reason: endedReason });
+    expect(await auditRows()).toMatchObject([{ action_type: "event_request.auto_withdrawn", target_id: requestId, system_action: true }]);
+  });
+
+  it("一般の詳細の閲覧でも、閲覧できるイベントの期限同期を行う。強制非表示のイベントは一般の閲覧から同期しない", async () => {
+    const visible = await addEvent({ published: endedPublication(), requests: ["pending"] });
+    const hidden = await addEvent({ published: endedPublication(), hidden: true, requests: ["pending"] });
+    expect((await publicDetail("poc_s002", visible.eventId)).body.data).toMatchObject({ holdingState: "ended" });
+    expect(await requestRow(visible.requestIds[0])).toEqual({ status: "withdrawn", version: 2, withdrawal_reason: endedReason });
+    expectRejected(await publicDetail("poc_s002", hidden.eventId), 404, "NOT_FOUND");
+    expect(await requestRow(hidden.requestIds[0])).toMatchObject({ status: "pending", version: 1 });
+    expect(await auditRows()).toHaveLength(1);
+  });
+
+  it("対象が分かる読み取りではそのイベントだけを同期し、別のイベントのロックで見送らない", async () => {
+    const viewed = await addEvent({ published: endedPublication(), requests: ["pending"] });
+    const locked = await addEvent({ published: endedPublication(), requests: ["pending"] });
+    const holder = new Pool({ connectionString: target.url.toString(), max: 1 });
+    const client = await holder.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT 1 FROM events WHERE id = $1 FOR UPDATE", [locked.eventId]);
+      const started = Date.now();
+      expect((await myEvent("poc_s001", viewed.eventId)).body.data).toMatchObject({ pendingRequest: null });
+      expect((await requestDetail("poc_s001", viewed.requestIds[0])).body.data).toMatchObject({ status: "withdrawn" });
+      expect(Date.now() - started).toBeLessThan(2_000);
+      expect(await requestRow(locked.requestIds[0])).toMatchObject({ status: "pending", version: 1 });
+    } finally {
+      await client.query("ROLLBACK");
+      client.release();
+      await holder.end();
+    }
+  });
 });

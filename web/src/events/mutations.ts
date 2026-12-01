@@ -12,7 +12,7 @@ import {
   type eventRequestWithdrawalInput, type reviseEventInput,
 } from "./event-input";
 import { eventExactEndsAt, resolveEventHoldingState } from "./holding-state";
-import { cancelledWithdrawalReason, withdrawRequestsOfEndedEvents } from "./request-expiry";
+import { cancelledWithdrawalReason, withEndedEventSync } from "./request-expiry";
 
 type Database = Pick<typeof db, "transaction">;
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -247,8 +247,7 @@ export async function reviseEvent(
   input: ReviseInput,
   request: MutationRequest,
 ) {
-  await withdrawRequestsOfEndedEvents(database, { authorId: viewer.userId });
-  return commitMutation(database, {
+  return withEndedEventSync(database, { authorId: viewer.userId, eventId }, () => commitMutation(database, {
     actorId: viewer.userId,
     request,
     body: input,
@@ -299,7 +298,7 @@ export async function reviseEvent(
       await notifyReviewers(tx, requireLockedUsers, viewer.userId, reviewRequest.id, now);
       return { status: 200, resource: { type: "event_request", id: reviewRequest.id }, version: 1, state: "pending" };
     },
-  });
+  }));
 }
 
 type RequestContentInput = typeof eventRequestContentInput._output;
@@ -317,8 +316,7 @@ export async function modifyEventRequest(
   input: RequestContentInput,
   request: MutationRequest,
 ) {
-  await withdrawRequestsOfEndedEvents(database, { authorId: viewer.userId });
-  return commitMutation(database, {
+  return withEndedEventSync(database, { authorId: viewer.userId, requestId }, () => commitMutation(database, {
     actorId: viewer.userId,
     request,
     body: input,
@@ -343,7 +341,7 @@ export async function modifyEventRequest(
       await tx.update(events).set({ version: event.version + 1, updatedAt: now }).where(eq(events.id, event.id));
       return { status: 200, resource: { type: "event_request", id: requestId }, version, state: "pending" };
     },
-  });
+  }));
 }
 
 /**
@@ -357,8 +355,7 @@ export async function withdrawEventRequest(
   input: WithdrawalInput,
   request: MutationRequest,
 ) {
-  await withdrawRequestsOfEndedEvents(database, { authorId: viewer.userId });
-  return commitMutation(database, {
+  return withEndedEventSync(database, { authorId: viewer.userId, requestId }, () => commitMutation(database, {
     actorId: viewer.userId,
     request,
     body: input,
@@ -381,7 +378,7 @@ export async function withdrawEventRequest(
       await tx.update(events).set({ version: event.version + 1, updatedAt: now }).where(eq(events.id, event.id));
       return { status: 200, resource: { type: "event_request", id: requestId }, version, state: "withdrawn" };
     },
-  });
+  }));
 }
 
 /**
@@ -397,8 +394,7 @@ export async function resubmitEventRequest(
   input: RequestContentInput,
   request: MutationRequest,
 ) {
-  await withdrawRequestsOfEndedEvents(database, { authorId: viewer.userId });
-  return commitMutation(database, {
+  return withEndedEventSync(database, { authorId: viewer.userId, requestId }, () => commitMutation(database, {
     actorId: viewer.userId,
     request,
     body: input,
@@ -434,7 +430,7 @@ export async function resubmitEventRequest(
       await notifyReviewers(tx, requireLockedUsers, viewer.userId, newRequest.id, now);
       return { status: 201, resource: { type: "event_request", id: newRequest.id }, version: 1, state: "pending" };
     },
-  });
+  }));
 }
 
 type CancellationInput = typeof eventCancellationInput._output;
@@ -451,8 +447,7 @@ export async function cancelEvent(
   input: CancellationInput,
   request: MutationRequest,
 ) {
-  await withdrawRequestsOfEndedEvents(database, { authorId: viewer.userId });
-  return commitMutation(database, {
+  return withEndedEventSync(database, { authorId: viewer.userId, eventId }, () => commitMutation(database, {
     actorId: viewer.userId,
     request,
     body: input,
@@ -498,5 +493,5 @@ export async function cancelEvent(
       ));
       return { status: 200, resource: { type: "event", id: eventId }, version, state: "cancelled" };
     },
-  });
+  }));
 }

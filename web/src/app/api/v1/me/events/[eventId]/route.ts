@@ -14,7 +14,7 @@ export const { GET, HEAD, OPTIONS, POST, PUT, DELETE, PATCH } = defineAuthorized
     parseQuery(new URL(request.url), {});
     const { db } = await import("@/db/client");
     // 開催終了の期限同期を、読み取りとは別のトランザクションで先に確定する。
-    await withdrawRequestsOfEndedEvents(db, { authorId: viewer.userId });
+    await withdrawRequestsOfEndedEvents(db, { authorId: viewer.userId, eventId });
     const referenceTime = new Date();
     // 本体・表示元の版・申請を同じスナップショットで読み、版番号と本文の組み合わせを一致させる。
     const data = await db.transaction((tx) => loadMyEvent(tx, viewer, eventId, referenceTime), {

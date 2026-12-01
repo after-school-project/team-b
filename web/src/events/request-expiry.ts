@@ -1,5 +1,6 @@
 import { and, eq, exists, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { recordAuditLogs } from "@/api/audit-log";
+import { ApiError } from "@/api/response";
 import type { db } from "@/db/client";
 import { eventRequests, eventRevisions, events } from "@/db/content-schema";
 import { eventEffectiveEndSql } from "./holding-state";
@@ -33,12 +34,19 @@ function endedPublicEvent(at: SQL) {
   );
 }
 
+/**
+ * 期限同期の対象。指定した条件をすべて満たすイベントだけを同期する（1つ以上の ID が必要）。
+ * 対象のイベントが分かる経路では eventId・requestId で絞り、別のイベントのロック待ちで同期を見送らないようにする。
+ * publicOnly は一般の閲覧（強制非表示でないイベント）から同期するときに使う。
+ */
+export type SyncScope = { authorId?: string; eventId?: string; requestId?: string; publicOnly?: boolean };
+
 const pendingEditRequest = and(eq(eventRequests.status, "pending"), eq(eventRequests.requestKind, "edit"));
 
 /**
  * 開催終了の期限同期（DB・ER設計書 §7、ロードマップ「PoCの範囲」）。公開本体が有効終了時刻に達したイベントの
- * pending 編集申請を、システム処理として取り下げる。定期処理を置かず、本人のイベントの読み書きの前に、
- * 業務処理とは別の短いトランザクションで確定する（後続の業務処理が拒否されても同期は残る）。
+ * pending 編集申請を、システム処理として取り下げる。定期処理を置かず、対象のイベントの読み書き（本人の一覧・詳細・申請、
+ * 一般の詳細、本人の更新処理）の前に、業務処理とは別の短いトランザクションで確定する（後続の業務処理が拒否されても同期は残る）。
  *
  * 本体→申請の順にロックした後のDB時刻（clock_timestamp）で終了を判定し直し、ロック待ちの前の時刻だけでは確定しない。
  * 取り下げた申請と本体の版を増やし、申請には取り下げ理由を、監査ログには開催終了を契機としたシステム処理として記録する。
@@ -46,11 +54,16 @@ const pendingEditRequest = and(eq(eventRequests.status, "pending"), eq(eventRequ
  *
  * @returns 取り下げた申請の件数。
  */
-export async function withdrawRequestsOfEndedEvents(
-  database: Database,
-  scope: { authorId: string } | { eventId: string },
-): Promise<number> {
-  const inScope = "authorId" in scope ? eq(events.authorId, scope.authorId) : eq(events.id, scope.eventId);
+export async function withdrawRequestsOfEndedEvents(database: Database, scope: SyncScope): Promise<number> {
+  if (!scope.authorId && !scope.eventId && !scope.requestId) throw new Error("期限同期の対象を指定してください。");
+  const inScope = and(
+    scope.authorId ? eq(events.authorId, scope.authorId) : undefined,
+    scope.eventId ? eq(events.id, scope.eventId) : undefined,
+    scope.requestId
+      ? sql`${events.id} = (SELECT request.event_id FROM event_requests AS request WHERE request.id = ${scope.requestId})`
+      : undefined,
+    scope.publicOnly ? isNull(events.forcedHiddenAt) : undefined,
+  );
   try {
     return await database.transaction(async (tx) => {
       await tx.execute(sql`SET LOCAL lock_timeout = '2s'`);
@@ -96,6 +109,20 @@ export async function withdrawRequestsOfEndedEvents(
     }, { isolationLevel: "read committed" });
   } catch (error) {
     if (isLockFailure(error)) return 0;
+    throw error;
+  }
+}
+
+/**
+ * 更新処理の前後で期限同期を行う。前処理の同期に加え、本体のロックを待つ間に開催が終了して処理が STATE_CONFLICT で
+ * 拒否された場合も、拒否を返す前に同期を確定する（業務処理のトランザクションは拒否で巻き戻るため、別に確定する）。
+ */
+export async function withEndedEventSync<T>(database: Database, scope: SyncScope, run: () => Promise<T>): Promise<T> {
+  await withdrawRequestsOfEndedEvents(database, scope);
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof ApiError && error.code === "STATE_CONFLICT") await withdrawRequestsOfEndedEvents(database, scope);
     throw error;
   }
 }

@@ -390,7 +390,11 @@ export default async function MyEventsPage({ searchParams }: { searchParams: Pro
   const { viewer, shell } = await requireAppScreen("/me/events", params);
   const position = myEventListPosition(params);
   // 開催終了の期限同期（pending 編集申請の自動取り下げ）を、表示の読み取りより先に別のトランザクションで確定する。
-  await readForScreen((db) => withdrawRequestsOfEndedEvents(db, { authorId: viewer.userId }));
+  // 詳細ビューでは表示するイベントだけ、一覧では本人のイベントを同期する。
+  const eventId = uuid.safeParse(params.event);
+  await readForScreen((db) => withdrawRequestsOfEndedEvents(db, {
+    authorId: viewer.userId, eventId: eventId.success ? eventId.data : undefined,
+  }));
   return (
     <AppShell viewer={shell}>
       <div className={eventStyles.page}>
