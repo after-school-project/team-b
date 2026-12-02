@@ -12,7 +12,7 @@ describe("ログイン後の戻り先", () => {
     "/login",
     "/login?returnTo=/",
     "/api/auth/sign-out",
-    "/admin/events",
+    "/admin/settings",
     "/\\example.com",
     "/%2F%2Fexample.com",
     "javascript:alert(1)",
@@ -65,6 +65,7 @@ describe("可変パスを含む画面のルート", () => {
       "/notices", "/notices/[noticeId]", "/notices/new", "/me/notices", "/me/notices/[noticeId]/edit",
       "/admin", "/admin/users", "/admin/users/[userId]", "/admin/audit-logs",
       "/admin/profile-reviews", "/admin/graduation", "/admin/notices", "/admin/notices/[noticeId]",
+      "/admin/events", "/admin/events/[eventId]",
       "/admin/reports", "/admin/reports/[caseId]",
       "/notifications",
     ]);
@@ -98,7 +99,10 @@ describe("可変パスを含む画面のルート", () => {
     const noticeReview = `/admin/notices/${questionId}?request=${questionId}`;
     expect(resolveReturnTo(noticeReview)).toBe(noticeReview);
     for (const path of ["/admin", "/admin/users", "/admin/audit-logs"]) expect(resolveReturnTo(path)).toBe(path);
-    for (const path of ["/admin/events", "/admin/users/a/b", "/admin/profile-reviews/" + questionId]) {
+    const eventReview = `/admin/events/${questionId}?request=${questionId}`;
+    expect(resolveReturnTo(eventReview)).toBe(eventReview);
+    expect(resolveReturnTo("/admin/events?view=publication")).toBe("/admin/events?view=publication");
+    for (const path of ["/admin/events/a/b", "/admin/users/a/b", "/admin/profile-reviews/" + questionId]) {
       expect(resolveReturnTo(path), path).toBe("/");
     }
   });
@@ -135,7 +139,7 @@ describe("戻り先付きのログイン画面URL", () => {
     expect(loginPathFor("/?tab=home")).toBe("/login?returnTo=%2F%3Ftab%3Dhome");
   });
 
-  it.each([undefined, "/", "//example.com", "/admin/events"])("既定・許可外の戻り先 %s は付けない", (value) => {
+  it.each([undefined, "/", "//example.com", "/admin/settings"])("既定・許可外の戻り先 %s は付けない", (value) => {
     expect(loginPathFor(value)).toBe("/login");
   });
 });

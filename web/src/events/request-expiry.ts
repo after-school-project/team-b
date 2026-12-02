@@ -41,6 +41,9 @@ function endedPublicEvent(at: SQL) {
  */
 export type SyncScope = { authorId?: string; eventId?: string; requestId?: string; publicOnly?: boolean };
 
+/** 期限同期のロック1回あたりの待ち時間の上限（ミリ秒）。 */
+const defaultLockTimeoutMs = 2_000;
+
 const pendingEditRequest = and(eq(eventRequests.status, "pending"), eq(eventRequests.requestKind, "edit"));
 
 /**
@@ -52,10 +55,17 @@ const pendingEditRequest = and(eq(eventRequests.status, "pending"), eq(eventRequ
  * 取り下げた申請と本体の版を増やし、申請には取り下げ理由を、監査ログには開催終了を契機としたシステム処理として記録する。
  * 取り下げは通知しない（DB・ER設計書 §5）。ロックを取得できないときは同期を見送り、後続の処理の判定に任せる。
  *
+ * `lockTimeoutMs` はロック1回あたりの待ち時間の上限（既定・最大2秒）。本体と申請の2回のロックで、合計はこの2倍まで待つ。
+ *
  * @returns 取り下げた申請の件数。
  */
-export async function withdrawRequestsOfEndedEvents(database: Database, scope: SyncScope): Promise<number> {
+export async function withdrawRequestsOfEndedEvents(
+  database: Database, scope: SyncScope, { lockTimeoutMs = defaultLockTimeoutMs }: { lockTimeoutMs?: number } = {},
+): Promise<number> {
   if (!scope.authorId && !scope.eventId && !scope.requestId) throw new Error("期限同期の対象を指定してください。");
+  if (!Number.isInteger(lockTimeoutMs) || lockTimeoutMs < 1 || lockTimeoutMs > defaultLockTimeoutMs) {
+    throw new Error("ロック待ちの上限は1〜2000ミリ秒の整数で指定してください。");
+  }
   const inScope = and(
     scope.authorId ? eq(events.authorId, scope.authorId) : undefined,
     scope.eventId ? eq(events.id, scope.eventId) : undefined,
@@ -66,7 +76,8 @@ export async function withdrawRequestsOfEndedEvents(database: Database, scope: S
   );
   try {
     return await database.transaction(async (tx) => {
-      await tx.execute(sql`SET LOCAL lock_timeout = '2s'`);
+      // SET はパラメーターを受け付けないため、検証済みの整数だけを埋め込む。
+      await tx.execute(sql.raw(`SET LOCAL lock_timeout = '${lockTimeoutMs}ms'`));
       const candidates = await tx.select({ id: events.id }).from(events)
         .innerJoin(eventRevisions, eq(eventRevisions.id, events.publicRevisionId))
         .where(and(inScope, endedPublicEvent(sql`clock_timestamp()`), exists(

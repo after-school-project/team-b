@@ -27,6 +27,8 @@ const actions: Record<string, string> = {
   "profile_review.rejected": "プロフィールの再公開を却下",
   "notice.hidden": "お知らせを非表示",
   "notice.restored": "お知らせを復元",
+  "event.hidden": "イベントを非表示",
+  "event.restored": "イベントを復元",
   "question.hidden": "質問を非表示",
   "question.restored": "質問を復元",
   "response.hidden": "投稿を非表示",

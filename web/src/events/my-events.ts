@@ -94,7 +94,7 @@ const displayRevision = and(
   sql`${eventRevisions.id} = coalesce(${events.publicRevisionId}, ${latestRequest("revision_id")})`,
 );
 
-function publicationState(event: Pick<EventRow, "publicRevisionId" | "forcedHiddenAt">): PublicationState {
+export function publicationState(event: Pick<EventRow, "publicRevisionId" | "forcedHiddenAt">): PublicationState {
   if (event.publicRevisionId === null) return "unpublished";
   return event.forcedHiddenAt ? "hidden" : "public";
 }
@@ -125,16 +125,16 @@ export function eventRequestSummary({ request, startsAt }: RequestWithStart, ref
   };
 }
 
-type RequestSet = {
+export type RequestSet = {
   latest: RequestWithStart | null;
   pending: RequestWithStart | null;
   /** 却下済みの申請がある申請の種類。 */
   rejectedKinds: Set<EventRequestRow["requestKind"]>;
 };
 
-const emptyRequestSet = (): RequestSet => ({ latest: null, pending: null, rejectedKinds: new Set() });
+export const emptyRequestSet = (): RequestSet => ({ latest: null, pending: null, rejectedKinds: new Set() });
 
-async function requestsForEvents(reader: AccessReader, eventIds: string[]) {
+export async function requestsForEvents(reader: AccessReader, eventIds: string[]) {
   const byEvent = new Map<string, RequestSet>();
   if (!eventIds.length) return byEvent;
   const rows = await reader.select({ request: eventRequests, startsAt: eventRevisions.startsAt })

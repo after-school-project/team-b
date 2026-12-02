@@ -50,11 +50,16 @@ export function eventEffectiveEndSql(
     (date_trunc('day', ${startsAt} AT TIME ZONE ${jst}) + interval '1 day') AT TIME ZONE ${jst})`;
 }
 
-/** 公開版への JOIN 後に使用する、同じ UTC+09:00 の計算と開催状態判定。 */
-export function eventHoldingStateSql(referenceTime: Date) {
+/**
+ * 公開版への JOIN 後に使用する、同じ UTC+09:00 の計算と開催状態判定。
+ * 公開版を別名で JOIN した場合は、その列を `publicRevision` に渡す。
+ */
+export function eventHoldingStateSql(
+  referenceTime: Date, publicRevision?: { startsAt: SQLWrapper; endsAt: SQLWrapper },
+) {
   return sql<HoldingState>`CASE
     WHEN ${events.cancelledAt} IS NOT NULL THEN 'cancelled'
-    WHEN ${referenceTime.toISOString()}::timestamptz >= ${eventEffectiveEndSql()} THEN 'ended'
+    WHEN ${referenceTime.toISOString()}::timestamptz >= ${eventEffectiveEndSql(publicRevision)} THEN 'ended'
     ELSE 'scheduled'
   END`;
 }

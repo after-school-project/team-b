@@ -34,6 +34,7 @@ export const implementedScreenRoutes: readonly string[] = [
   "/notices", "/notices/[noticeId]", "/notices/new", "/me/notices", "/me/notices/[noticeId]/edit",
   "/admin", "/admin/users", "/admin/users/[userId]", "/admin/audit-logs",
   "/admin/profile-reviews", "/admin/graduation", "/admin/notices", "/admin/notices/[noticeId]",
+  "/admin/events", "/admin/events/[eventId]",
   "/admin/reports", "/admin/reports/[caseId]",
   "/notifications",
 ];
