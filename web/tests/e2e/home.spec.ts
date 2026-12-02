@@ -41,10 +41,10 @@ test("利用中の利用者は実セッションでホームを表示し、再�
   await signIn(page, baseURL!, "poc_s001");
   await page.goto("/");
   await expect(page).toHaveURL("/");
-  await expect(page.getByText("ただいま準備中です。")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "最新のQ&A" })).toBeVisible();
   await page.reload();
   await expect(page).toHaveURL("/");
-  await expect(page.getByText("ただいま準備中です。")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "最新のQ&A" })).toBeVisible();
 });
 
 test("ログイン画面は有効なセッションを戻り先へ送り、クエリーを保ったままホームを表示する", async ({ page, baseURL }) => {
@@ -54,7 +54,7 @@ test("ログイン画面は有効なセッションを戻り先へ送り、ク�
   await signIn(page, baseURL!, "poc_a001");
   await page.reload();
   await expect(page).toHaveURL("/?tab=home");
-  await expect(page.getByText("ただいま準備中です。")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "最新のQ&A" })).toBeVisible();
 });
 
 test("ホームに共通レイアウトを表示し、本人メニューに自分の公開表示名を出す。一般利用者には管理導線を出さない", async ({ page, baseURL }) => {
@@ -493,5 +493,59 @@ test("停止中の利用者はホームを表示せず、ログイン画面の�
   await page.goto("/");
   await expect(page).toHaveURL("/login");
   await expect(page.getByRole("button", { name: "ログアウト" })).toBeVisible();
-  await expect(page.getByText("ただいま準備中です。")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "最新のQ&A" })).toHaveCount(0);
+});
+
+test("ホームに4領域を各5件まで表示し、一覧・詳細へ移動できる（GE-01）", async ({ page, baseURL }) => {
+  await signIn(page, baseURL!, "poc_s001");
+  await page.goto("/");
+
+  const sections = [
+    ["最新のQ&A", "Q&Aをすべて見る", "/questions"],
+    ["新着のお知らせ", "お知らせをすべて見る", "/notices"],
+    ["開催予定のイベント", "イベントをすべて見る", "/events"],
+    ["通知", "通知をすべて見る", "/notifications"],
+  ] as const;
+  for (const [title, moreLabel, href] of sections) {
+    const section = page.getByRole("region", { name: title, exact: true });
+    await expect(section.getByRole("heading", { level: 2, name: title, exact: true })).toBeVisible();
+    await expect(section.getByRole("link", { name: moreLabel })).toHaveAttribute("href", href);
+    expect(await section.getByRole("listitem").count()).toBeLessThanOrEqual(5);
+  }
+  await expect(page.getByRole("region", { name: "通知", exact: true }).getByText(/^未読\s*\d+件$/)).toBeVisible();
+
+  // 一般利用者には管理エリアへの導線を出さない。
+  await expect(page.getByRole("region", { name: "管理", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "管理エリアを開く" })).toHaveCount(0);
+
+  // Q&Aの項目から詳細へ移動できる。
+  const question = page.getByRole("region", { name: "最新のQ&A", exact: true }).getByRole("heading", { level: 3 }).first().getByRole("link");
+  // 開発用データには公開中の質問があるため、リンクの表示を必須にして導線の欠落を検出する。
+  await expect(question).toHaveCount(1);
+  const href = await question.getAttribute("href");
+  expect(href).toMatch(/^\/questions\/[0-9a-f-]+$/);
+  await question.click();
+  await expect(page).toHaveURL(href!);
+
+  // 「すべて見る」からキーボードで一覧へ移動できる。
+  await page.goto("/");
+  const allNotices = page.getByRole("link", { name: "お知らせをすべて見る" });
+  await allNotices.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/notices");
+});
+
+test("学校管理者のホームには管理エリアへの導線を表示する", async ({ page, baseURL }) => {
+  await signIn(page, baseURL!, "poc_school");
+  await page.goto("/");
+  await expect(page.getByRole("region", { name: "管理", exact: true }).getByRole("link", { name: "管理エリアを開く" }))
+    .toHaveAttribute("href", "/admin");
+});
+
+test("モバイル幅でもホームの4領域を横スクロールなしで表示する", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await signIn(page, baseURL!, "poc_s001");
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 2, name: "通知", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
