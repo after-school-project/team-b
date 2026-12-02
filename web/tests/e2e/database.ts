@@ -194,6 +194,17 @@ async function removeReports(client: Client, column: "question_id" | "subject_us
   await client.query(`DELETE FROM report_targets WHERE ${column} = $1`, [id]);
 }
 
+/** 質問を対象とする最新の通報案件のIDを返す。 */
+export async function reportCaseIdOf(questionId: string): Promise<string> {
+  return withDatabase(async (client) => {
+    const { rows: [row] } = await client.query<{ id: string }>(`SELECT report_cases.id FROM report_cases
+      JOIN report_targets ON report_targets.id = report_cases.target_id
+      WHERE report_targets.question_id = $1 ORDER BY report_cases.created_at DESC LIMIT 1`, [questionId]);
+    if (!row) throw new Error("質問の通報案件が見つかりません。");
+    return row.id;
+  });
+}
+
 /** テストで作った質問への通報と証拠を片付ける。監査ログはアプリ用ロールでは消去できない。 */
 export async function removeQuestionReports(questionId: string) {
   await withDatabase(async (client) => {

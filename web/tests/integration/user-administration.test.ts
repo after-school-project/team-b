@@ -10,7 +10,9 @@ import { migrateDatabase } from "../../scripts/lib/database-management";
 import * as auditDetail from "../../src/app/api/v1/admin/audit-logs/[logId]/route";
 import * as auditList from "../../src/app/api/v1/admin/audit-logs/route";
 import { GET as dashboard } from "../../src/app/api/v1/admin/dashboard/route";
+import { POST as assignCase } from "../../src/app/api/v1/admin/report-cases/[caseId]/assignment/route";
 import { GET as deletedEvidence } from "../../src/app/api/v1/admin/report-cases/[caseId]/evidence/[evidenceId]/route";
+import { GET as readCase, PATCH as updateCase } from "../../src/app/api/v1/admin/report-cases/[caseId]/route";
 import { POST as role } from "../../src/app/api/v1/admin/users/[userId]/app-manager-role/route";
 import { GET as identity } from "../../src/app/api/v1/admin/users/[userId]/identity/route";
 import { GET as detail } from "../../src/app/api/v1/admin/users/[userId]/route";
@@ -27,6 +29,7 @@ const student = "poc_s001";
 const roleTarget = "poc_s002";
 const alumni = "poc_a001";
 const hidden = "poc_hidden";
+const staff = "poc_staff";
 const publicReason = "本人向けテスト理由";
 const internalReason = "内部向けテスト理由";
 const privateMarker = "非公開本人情報テスト";
@@ -54,7 +57,7 @@ beforeAll(async () => {
   await seedDevelopmentData(drizzle(database.client), seedDir);
   const credentials: Record<string, string> = JSON.parse(await readFile(join(seedDir, "accounts.json"), "utf8"));
   const { POST: signIn } = await import("../../src/app/api/auth/[...auth]/route");
-  for (const [index, username] of [school, manager, otherManager, student, roleTarget, alumni, hidden].entries()) {
+  for (const [index, username] of [school, manager, otherManager, student, roleTarget, alumni, hidden, staff].entries()) {
     const { rows: [account] } = await database.client.query<{ id: string }>('SELECT id FROM "user" WHERE username = $1', [username]);
     ids.set(username, account.id);
     const response = await signIn(new Request(`${origin}/api/auth/sign-in/username`, {
@@ -115,6 +118,36 @@ async function changeSuspension(actor: string, target: string, body: object, key
 
 async function changeRole(actor: string, target: string, body: object, key?: ReturnType<typeof randomUUID>) {
   return snapshot(await role(request(actor, `${usersPath}/${id(target)}/app-manager-role`, body, key), params({ userId: id(target) })));
+}
+
+type CaseState = { status: string; version: number; assignee_id: string | null; handoff_pending: boolean; closed_at: Date | null };
+
+async function caseState(caseId: string) {
+  const { rows: [row] } = await database.client.query<CaseState>(
+    "SELECT status, version, assignee_id, handoff_pending, closed_at FROM report_cases WHERE id = $1", [caseId]);
+  return row;
+}
+
+async function caseActions(caseId: string) {
+  const { rows } = await database.client.query<{ action_type: string }>(
+    "SELECT action_type FROM report_actions WHERE case_id = $1 ORDER BY created_at, id", [caseId]);
+  return rows.map(({ action_type }) => action_type);
+}
+
+async function reassignCase(actor: string, caseId: string, assignee: string) {
+  const { version: expectedVersion } = await caseState(caseId);
+  return snapshot(await assignCase(
+    request(actor, `${adminPath}/report-cases/${caseId}/assignment`, { expectedVersion, assigneeId: id(assignee) }),
+    params({ caseId })));
+}
+
+async function closeCase(actor: string, caseId: string) {
+  const { version: expectedVersion } = await caseState(caseId);
+  const { headers } = request(actor, `${adminPath}/report-cases/${caseId}`, {});
+  const patch = new Request(`${origin}${adminPath}/report-cases/${caseId}`, {
+    method: "PATCH", headers, body: JSON.stringify({ expectedVersion, status: "closed" }),
+  });
+  return snapshot(await updateCase(patch, params({ caseId })));
 }
 
 it("AC-01 管理ホームは自己申請・対応不能なイベント・権限外の通報を除外する", async () => {
@@ -322,4 +355,99 @@ it("AC-05 / SEC-21 学校管理者だけが期限内の監査ログと削除済�
   expect(denied.status).toBe(404);
   expect(denied.text).not.toContain("bodyMarkdown");
   expect((await deletedEvidence(request(school, addr), context)).status).toBe(200);
+});
+
+it("#15 AC-05 / SEC-27 停止・権限解除で引継ぎ待ちになった案件を、学校管理者だけが再割当・直接完了できる", async () => {
+  // 停止を契機とした引継ぎ待ち → 学校管理者による再割当（対応状態と履歴を維持する）
+  const suspendedCase = await accountCase(roleTarget, manager, false, "profile");
+  await database.client.query("UPDATE report_cases SET status = 'in_progress' WHERE id = $1", [suspendedCase]);
+  const suspendVersion = await version(manager);
+  expect((await changeSuspension(school, manager, {
+    expectedVersion: suspendVersion, suspended: true, publicReason, internalReason,
+  })).status).toBe(200);
+  try {
+    expect(await caseState(suspendedCase)).toMatchObject({ status: "in_progress", handoff_pending: true, assignee_id: null });
+    const denied = await reassignCase(otherManager, suspendedCase, otherManager);
+    expect(denied.status).toBe(404);
+    expect(denied.text).not.toContain(internalReason);
+    expect((await reassignCase(school, suspendedCase, manager)).body.error?.code).toBe("ASSIGNEE_INELIGIBLE");
+    expect((await reassignCase(school, suspendedCase, school)).status).toBe(200);
+    expect(await caseState(suspendedCase)).toMatchObject({ status: "in_progress", handoff_pending: false, assignee_id: id(school) });
+    expect(await caseActions(suspendedCase)).toEqual(["handoff_started", "handoff_resolved"]);
+  } finally {
+    expect((await changeSuspension(school, manager, {
+      expectedVersion: suspendVersion + 1, suspended: false, publicReason, internalReason,
+    })).status).toBe(200);
+  }
+
+  // 権限解除を契機とした引継ぎ待ち → 学校管理者による直接完了（実行者を担当に設定する）
+  const revokedCase = await accountCase(hidden, otherManager, false, "profile");
+  const roleVersion = await version(otherManager);
+  expect((await changeRole(school, otherManager, { expectedVersion: roleVersion, assigned: false })).body.data.state).toBe("revoked");
+  try {
+    expect(await caseState(revokedCase)).toMatchObject({ status: "unhandled", handoff_pending: true, assignee_id: null });
+    expect((await closeCase(manager, revokedCase)).status).toBe(404);
+    expect((await closeCase(school, revokedCase)).status).toBe(200);
+    expect(await caseState(revokedCase)).toMatchObject({
+      status: "closed", handoff_pending: false, assignee_id: id(school), closed_at: expect.any(Date),
+    });
+    // 直接完了の履歴と監査ログは、完了と同じ操作で実行者の記録として残る。
+    expect(await caseActions(revokedCase)).toEqual(["handoff_started", "case_closed"]);
+    const { rows: closedAudit } = await database.client.query<{ action_type: string; actor_id: string }>(
+      "SELECT action_type, actor_id FROM audit_logs WHERE target_id = $1 ORDER BY created_at", [revokedCase]);
+    expect(closedAudit).toEqual([{ action_type: "report_case.closed", actor_id: id(school) }]);
+  } finally {
+    expect((await changeRole(school, otherManager, { expectedVersion: roleVersion + 1, assigned: true })).status).toBe(200);
+  }
+});
+
+it("#15 AC-03 / AC-05 / SEC-27 通報対象者への権限付与で学校専用・引継ぎ待ちになった案件を、学校管理者だけが再割当できる", async () => {
+  const grantedCase = await accountCase(staff, manager, false, "profile");
+  await database.client.query("UPDATE report_cases SET status = 'in_progress' WHERE id = $1", [grantedCase]);
+  const roleVersion = await version(staff);
+  expect((await changeRole(school, staff, { expectedVersion: roleVersion, assigned: true })).body.data.state).toBe("assigned");
+  try {
+    expect(await caseState(grantedCase)).toMatchObject({ status: "in_progress", handoff_pending: true, assignee_id: null });
+    const { rows: [restricted] } = await database.client.query<{ school_only: boolean }>(
+      "SELECT school_only FROM report_cases WHERE id = $1", [grantedCase]);
+    expect(restricted.school_only).toBe(true);
+    // 元の担当のアプリ管理者も、アプリ管理者になった通報対象者本人も、学校専用の案件を操作できない。
+    for (const actor of [manager, staff]) {
+      const denied = await reassignCase(actor, grantedCase, actor);
+      expect(denied.status).toBe(404);
+    }
+    expect((await reassignCase(school, grantedCase, manager)).body.error?.code).toBe("ASSIGNEE_INELIGIBLE");
+    expect((await reassignCase(school, grantedCase, school)).status).toBe(200);
+    expect(await caseState(grantedCase)).toMatchObject({ status: "in_progress", handoff_pending: false, assignee_id: id(school) });
+    expect(await caseActions(grantedCase)).toEqual(["school_only_applied", "handoff_started", "handoff_resolved"]);
+  } finally {
+    expect((await changeRole(school, staff, { expectedVersion: roleVersion + 1, assigned: false })).status).toBe(200);
+  }
+});
+
+it("#15 AC-03 通報案件の詳細から対象者を特定し、本人確認情報は学校管理者だけが照会できる", async () => {
+  await database.client.query("UPDATE identity_records SET private_real_name = $1 WHERE user_id = $2", [privateMarker, id(staff)]);
+  const caseId = await accountCase(staff, school);
+  const caseDetail = async (actor: string) =>
+    snapshot(await readCase(request(actor, `${adminPath}/report-cases/${caseId}`), params({ caseId })));
+  const lookup = async (actor: string, userId: string) =>
+    snapshot(await identity(request(actor, `${usersPath}/${userId}/identity`), params({ userId })));
+
+  // 学校管理者：案件詳細の対象者IDから API-US-03 を照会する（案件詳細自体には本人確認情報を含めない）。
+  const schoolView = await caseDetail(school);
+  expect(schoolView.status).toBe(200);
+  expect(schoolView.text).not.toContain(privateMarker);
+  const subjectUserId: string = schoolView.body.data.target.subjectUserId;
+  expect(subjectUserId).toBe(id(staff));
+  const record = await lookup(school, subjectUserId);
+  expect(record.status).toBe(200);
+  expect(record.body.data).toMatchObject({ userId: id(staff), privateRealName: privateMarker });
+
+  // アプリ管理者：同じ通常案件の詳細は閲覧できるが、対象者の本人確認情報は照会できない。
+  const managerView = await caseDetail(manager);
+  expect(managerView.status).toBe(200);
+  expect(managerView.text).not.toContain(privateMarker);
+  const denied = await lookup(manager, managerView.body.data.target.subjectUserId);
+  expect(denied.status).toBe(403);
+  expect(denied.text).not.toContain(privateMarker);
 });
