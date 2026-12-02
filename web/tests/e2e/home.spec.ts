@@ -520,12 +520,12 @@ test("ホームに4領域を各5件まで表示し、一覧・詳細へ移動で
 
   // Q&Aの項目から詳細へ移動できる。
   const question = page.getByRole("region", { name: "最新のQ&A", exact: true }).getByRole("heading", { level: 3 }).first().getByRole("link");
-  if (await question.count()) {
-    const href = await question.getAttribute("href");
-    expect(href).toMatch(/^\/questions\/[0-9a-f-]+$/);
-    await question.click();
-    await expect(page).toHaveURL(href!);
-  }
+  // 開発用データには公開中の質問があるため、リンクの表示を必須にして導線の欠落を検出する。
+  await expect(question).toHaveCount(1);
+  const href = await question.getAttribute("href");
+  expect(href).toMatch(/^\/questions\/[0-9a-f-]+$/);
+  await question.click();
+  await expect(page).toHaveURL(href!);
 
   // 「すべて見る」からキーボードで一覧へ移動できる。
   await page.goto("/");

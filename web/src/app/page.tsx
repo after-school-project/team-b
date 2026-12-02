@@ -26,9 +26,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<Scr
   const home = await readForScreen((db) => db.transaction((tx) => readHomeEntries(tx, viewer, referenceTime), {
     isolationLevel: "repeatable read", accessMode: "read only",
   }));
+  // ヘッダーの未読件数は、本文の通知と同じトランザクションで数えた値にそろえる。
+  const headerViewer = { ...shell, unreadNotificationCount: home.unreadNotificationCount };
 
   return (
-    <AppShell viewer={shell}>
+    <AppShell viewer={headerViewer}>
       <div className={styles.page}>
         <div className={styles.header}>
           <h1 className={styles.title}>ホーム</h1>
