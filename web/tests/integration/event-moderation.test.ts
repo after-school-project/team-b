@@ -403,6 +403,45 @@ describe("申請の承認・却下（API-AE-01〜03）", () => {
       409, "STATE_CONFLICT");
   });
 
+  it("一覧取得時の期限同期は、複数のイベントがロックされていても待ち時間の合計を上限に収め、残りを見送る", async () => {
+    const locked = await Promise.all(Array.from({ length: 4 }, () =>
+      addEvent({ publishedStartsAt: jstDayStart(-2), requests: [{ status: "pending" }] })));
+    const holder = new Pool({ connectionString: target.url.toString(), max: 1 });
+    const client = await holder.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT 1 FROM events WHERE id = ANY($1::uuid[]) FOR UPDATE", [locked.map(({ eventId }) => eventId)]);
+      for (const list of [() => requestList("poc_school"), () => eventList("poc_school")]) {
+        const startedAt = Date.now();
+        const result = await list();
+        // 上限がなければ、ロック待ち（1回2秒）がイベントごとに積み重なり8秒以上かかる。
+        expect(result.status).toBe(200);
+        expect(Date.now() - startedAt).toBeLessThan(3_000);
+      }
+      for (const { requestIds: [requestId] } of locked) {
+        expect(await requestRow(requestId)).toMatchObject({ status: "pending", version: 1 });
+      }
+    } finally {
+      await client.query("ROLLBACK");
+      client.release();
+      await holder.end();
+    }
+    // ロックが解放されれば、次の一覧取得で同期する。
+    expect((await requestList("poc_school")).body.data?.items).toEqual([]);
+    for (const { requestIds: [requestId] } of locked) {
+      expect(await requestRow(requestId)).toMatchObject({ status: "withdrawn", withdrawal_reason: endedReason });
+    }
+  });
+
+  it("期限同期のロック待ちの上限は1〜2000ミリ秒の整数だけを受け付ける", async () => {
+    const { withdrawRequestsOfEndedEvents } = await import("../../src/events/request-expiry");
+    const { db: database } = await import("../../src/db/client");
+    for (const lockTimeoutMs of [0, 2_001, 1.5]) {
+      await expect(withdrawRequestsOfEndedEvents(database, { eventId: randomUUID() }, { lockTimeoutMs })).rejects.toThrow();
+    }
+    expect(await withdrawRequestsOfEndedEvents(database, { eventId: randomUUID() }, { lockTimeoutMs: 100 })).toBe(0);
+  });
+
   it("審査一覧は承認待ちを受付の古い順に返し、取り下げ済みは status=all の履歴にだけ含める", async () => {
     const { requestIds: [first] } = await addEvent({ requests: [{ status: "pending" }] });
     await target.client.query("UPDATE event_requests SET submitted_at = submitted_at - interval '1 hour' WHERE id = $1", [first]);

@@ -85,12 +85,15 @@ END`;
  * 開催終了の期限同期（DB・ER設計書 §7）を、管理者の一覧・詳細の読み取りの前に確定する。
  * 本人向けの同期と同じ処理を、終了した公開本体に pending の編集申請が残るイベントごとに行う
  * （別のイベントのロック待ちで同期を見送らないよう、対象のイベントごとに分ける）。
+ *
+ * 一覧の取得では、表示対象外のイベントのロック待ちが応答に積み重ならないよう、同期全体の待ち時間を `budgetMs` に収める。
+ * 各イベントには残り時間の半分をロック1回の上限として渡し（本体と申請の2回で残り時間以内）、使い切ったら残りを見送る。
+ * 見送った申請は審査不可として表示され、審査・詳細の取得時にそのイベントの同期で取り下げられる。
  */
-export async function syncEndedEventRequests(database: Database & AccessReader, eventId?: string) {
-  if (eventId !== undefined) {
-    await withdrawRequestsOfEndedEvents(database, { eventId });
-    return;
-  }
+export async function syncEndedEventRequests(
+  database: Database & AccessReader, { budgetMs = listSyncBudgetMs, now = () => performance.now() } = {},
+) {
+  const deadline = now() + budgetMs;
   const candidates = await database.select({ id: events.id }).from(events)
     .innerJoin(eventRevisions, eq(eventRevisions.id, events.publicRevisionId))
     .where(and(isNull(events.cancelledAt), sql`now() >= ${eventEffectiveEndSql()}`, exists(
@@ -98,8 +101,22 @@ export async function syncEndedEventRequests(database: Database & AccessReader, 
         eq(eventRequests.eventId, events.id), eq(eventRequests.status, "pending"), eq(eventRequests.requestKind, "edit"),
       )),
     )));
-  for (const { id } of candidates) await withdrawRequestsOfEndedEvents(database, { eventId: id });
+  let skipped = 0;
+  for (const { id } of candidates) {
+    const lockTimeoutMs = Math.min(Math.floor((deadline - now()) / 2), 2_000);
+    if (lockTimeoutMs < minLockTimeoutMs) {
+      skipped += 1;
+      continue;
+    }
+    await withdrawRequestsOfEndedEvents(database, { eventId: id }, { lockTimeoutMs });
+  }
+  return { synced: candidates.length - skipped, skipped };
 }
+
+/** 一覧の取得1回で期限同期に使う待ち時間の合計の上限（ミリ秒）。 */
+const listSyncBudgetMs = 2_000;
+/** これより短いロック待ちでは同期を試みず、見送る。 */
+const minLockTimeoutMs = 20;
 
 /** 審査一覧の1行。API は `request` だけを返し、題名と操作可否は画面の表示に使う。 */
 export type AdminEventRequestRow = { request: RequestSummary; title: string; canReview: boolean };
