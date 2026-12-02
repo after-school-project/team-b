@@ -151,6 +151,40 @@ test("Issue #16 通報案件からプロフィールを非表示にすると、�
   }
 });
 
+test("Issue #15 通報案件から対象者の管理へ進み、学校管理者が本人確認情報を照会できる", async ({ page, baseURL }) => {
+  const userId = `e2e-report-identity-${randomUUID()}`;
+  const caseId = await createProfileReportCase(userId);
+  const identityPath = `/api/v1/admin/users/${encodeURIComponent(userId)}/identity`;
+  try {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await signIn(page, baseURL!, "poc_school");
+    await page.goto(`/admin/reports/${caseId}`);
+    await page.getByRole("link", { name: "対象者の管理を開く" }).press("Enter");
+    await expect(page).toHaveURL(`/admin/users/${encodeURIComponent(userId)}?sourceCaseId=${caseId}`);
+
+    // 並列実行で画面が操作を受け付ける（ハイドレーションが終わる）前に Enter を押すと何も起きない。
+    // 押し直すのは照会の要求が送られるまでに限り、照会の結果（失敗の表示を含む）は再試行せずに確認する。
+    const identityRegion = page.getByRole("region", { name: "本人確認情報" });
+    const showIdentity = identityRegion.getByRole("button", { name: "本人確認情報を照会する" });
+    let identityRequests = 0;
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname === identityPath) identityRequests++;
+    });
+    await expect(async () => {
+      if (identityRequests === 0) {
+        await showIdentity.focus();
+        await page.keyboard.press("Enter");
+      }
+      await expect.poll(() => identityRequests, { timeout: 1000 }).toBeGreaterThan(0);
+    }).toPass({ timeout: 10000 });
+    await expect(identityRegion.getByText(`${userId}@example.invalid`)).toBeVisible();
+    await expect(identityRegion.getByRole("alert")).toHaveCount(0);
+    expect(identityRequests).toBe(1);
+  } finally {
+    await removeProfileReportCase(userId);
+  }
+});
+
 test("停止中は通報画面に入れず、プロフィール非表示中は通報フォームを利用できる", async ({ page, browser, baseURL }) => {
   const profilePath = `/users/${encodeURIComponent(await userIdOf("poc_a001"))}`;
   await signIn(page, baseURL!, "poc_suspended");
