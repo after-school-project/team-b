@@ -252,6 +252,13 @@ async function counts() {
   return row;
 }
 
+/** 指定したセッション（ロックを持つ側）にブロックされて、ロックを待っているセッションの数。 */
+async function lockWaiters(holderPid: number) {
+  const { rows: [row] } = await target.client.query<{ waiters: number }>(
+    "SELECT count(*)::int AS waiters FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid))", [holderPid]);
+  return row.waiters;
+}
+
 function expectRejected(result: Awaited<ReturnType<typeof parse>>, status: number, code: string) {
   expect([result.status, result.body.error?.code]).toEqual([status, code]);
   expect(result.text).not.toContain(secret);
@@ -438,8 +445,9 @@ describe("開催終了による編集申請の自動取り下げ（期限同期�
     { label: "古い画面の版", stale: true, code: "VERSION_CONFLICT" },
   ])("中止がロックを待つ間に開催が終了したら、409 を返す前に編集申請を自動取り下げして記録する（ロック待ち中の終了・$label）", async ({ stale, code }) => {
     // 前処理の同期の時点では開催中で、ロックを待つ間に終了する本体。
+    const endsAt = Date.now() + 1_000;
     const { eventId, requestIds: [requestId] } = await addEvent({
-      published: { startsAt: jstDayStart(0), endsAt: new Date(Date.now() + 1_000).toISOString() }, requests: ["pending"],
+      published: { startsAt: jstDayStart(0), endsAt: new Date(endsAt).toISOString() }, requests: ["pending"],
     });
     // 古い画面からの要求は、表示後に本体の版が進んでいる（送る版は1のまま）。
     if (stale) await target.client.query("UPDATE events SET version = 2 WHERE id = $1", [eventId]);
@@ -448,8 +456,14 @@ describe("開催終了による編集申請の自動取り下げ（期限同期�
     try {
       await client.query("BEGIN");
       await client.query("SELECT 1 FROM events WHERE id = $1 FOR UPDATE", [eventId]);
+      const { rows: [{ pid: holderPid }] } = await client.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
       const pending = cancel("poc_s001", eventId, { expectedVersion: 1, confirmed: true });
-      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      // 終了時刻より前に、中止がこの本体の行ロックを待ち始めたことを確認する。終了前に待ち始めたなら、
+      // 前処理の同期はこの本体を候補にしておらず、待っているのは中止の処理（狙った経路）だけになる。
+      await expect.poll(() => lockWaiters(holderPid), { timeout: endsAt - Date.now(), interval: 20 }).toBe(1);
+      expect(Date.now()).toBeLessThan(endsAt);
+      // 待っている間に終了時刻を過ぎてから、ロック待ちの上限（2秒）より前に解放する。
+      await new Promise((resolve) => setTimeout(resolve, endsAt + 200 - Date.now()));
       await client.query("ROLLBACK");
       expectRejected(await pending, 409, code);
     } finally {
