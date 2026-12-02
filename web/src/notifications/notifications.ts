@@ -76,7 +76,7 @@ export async function listNotifications(reader: AccessReader, viewer: Viewer, qu
 }
 
 /** 画面向けの情報を取り除き、API設計書の NotificationView の項目だけにする。 */
-function toNotificationView(entry: NotificationListEntry): NotificationView {
+export function toNotificationView(entry: NotificationListEntry): NotificationView {
   const { id, kind, message, createdAt, readAt, targetState } = entry;
   return { id, kind, message, createdAt, readAt, targetState };
 }

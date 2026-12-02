@@ -12,7 +12,7 @@ test("未認証でホームを開くと、個人データを返さずにログ�
   await page.goto("/");
   await expect(page).toHaveURL("/login");
   await expect(page.getByLabel("ログインID")).toBeVisible();
-  await expect(page.getByText("ただいま準備中です。")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "最新のQ&A" })).toHaveCount(0);
 });
 
 test("未認証でホームを開くと、許可した戻り先だけを付けてログイン画面へ移動する", async ({ page }) => {
