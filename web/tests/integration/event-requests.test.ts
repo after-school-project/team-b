@@ -289,10 +289,14 @@ describe("申請中修正（API-EV-09）", () => {
 
     const ended = await addEvent({ published: { startsAt: jstDayStart(-2), endsAt: jstDayStart(-1) }, requests: [{ status: "pending" }] });
     const cancelled = await addEvent({ published: {}, cancelled: true, requests: [{ status: "pending" }] });
-    for (const { requestIds: [target] } of [ended, cancelled]) {
-      expectRejected(await modify("poc_s001", target, { expectedVersion: 1, content: content() }), 409, "STATE_CONFLICT");
-      expect((await requestDetail("poc_s001", target)).body.data?.capabilities).toMatchObject({ canEdit: false, canWithdraw: true });
-    }
+    // 終了した本体の編集申請は、修正の前の期限同期で自動取り下げされて版が進むため、旧版での修正は競合になる。
+    expectRejected(await modify("poc_s001", ended.requestIds[0], { expectedVersion: 1, content: content() }), 409, "VERSION_CONFLICT");
+    expect((await requestDetail("poc_s001", ended.requestIds[0])).body.data).toMatchObject({
+      status: "withdrawn", capabilities: { canEdit: false, canWithdraw: false },
+    });
+    expectRejected(await modify("poc_s001", cancelled.requestIds[0], { expectedVersion: 1, content: content() }), 409, "STATE_CONFLICT");
+    expect((await requestDetail("poc_s001", cancelled.requestIds[0])).body.data?.capabilities)
+      .toMatchObject({ canEdit: false, canWithdraw: false });
     // 修正できたのは1件目だけ（公開版・申請版・修正版の3版）。終了・中止の本体は2版ずつのまま。
     expect(await counts()).toMatchObject({ revisions: 7, requests: 3 });
   });

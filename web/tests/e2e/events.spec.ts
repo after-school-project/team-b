@@ -447,3 +447,59 @@ test("AC-04 審査中の申請を修正しても受付日時は変わらず、�
     await removeEvents(marker);
   }
 });
+
+test("AC-05 主催者はモバイル幅・キーボードで最終確認してイベントを中止でき、審査中の編集申請は自動で取り下げられる", async ({ page, baseURL }) => {
+  const marker = `e2e-event-cancel-${Date.now()}`;
+  const [eventId, endedId] = await createEvents(marker, [
+    { title: "中止するイベント", pendingEditTitle: "審査中の編集" },
+    { title: "終了したイベント", ended: true },
+  ]);
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signInForEventForms(page, baseURL!, "poc_s001");
+    await page.goto(`/me/events?event=${eventId}`);
+
+    // 確認ダイアログはキャンセルにフォーカスし、Escape で閉じられる。
+    const cancel = page.getByRole("button", { name: "開催を中止する" });
+    await cancel.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "開催を中止する" });
+    await expect(dialog.getByRole("button", { name: "キャンセル" })).toBeFocused();
+    await expect(dialog.getByText("審査中の編集申請は自動で取り下げられます。")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    expect((await eventRequestsOf(eventId)).map(({ status }) => status)).toEqual(["pending"]);
+
+    await cancel.press("Enter");
+    await page.keyboard.press("Shift+Tab");
+    await expect(dialog.getByRole("textbox", { name: "中止理由（任意）" })).toBeFocused();
+    await page.keyboard.type("雨天のため中止します。");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await expect(dialog.getByRole("button", { name: "中止する" })).toBeFocused();
+    await page.keyboard.press("Enter");
+
+    await expect(page.getByRole("heading", { name: "このイベントは開催中止になりました" })).toBeVisible();
+    await expect(page.getByText("中止理由：雨天のため中止します。")).toBeVisible();
+    await expect(page.getByRole("button", { name: "開催を中止する" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "編集する" })).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    expect((await eventRequestsOf(eventId)).map(({ status }) => status)).toEqual(["withdrawn"]);
+
+    // 自動で取り下げた編集申請は、理由付きで閲覧のみできる。
+    await page.getByRole("link", { name: /編集申請/ }).first().click();
+    await expect(page.getByText("開催中止に伴い、自動で取り下げました。")).toBeVisible();
+    await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
+
+    // 一般の詳細にも中止と理由を表示する。
+    await page.goto(`/events/${eventId}`);
+    await expect(page.getByRole("heading", { name: "このイベントは開催中止になりました" })).toBeVisible();
+    await expect(page.getByText("中止理由：雨天のため中止します。")).toBeVisible();
+
+    // 開催終了したイベントは中止・編集できない。
+    await page.goto(`/me/events?event=${endedId}`);
+    await expect(page.getByText("このイベントは開催終了しました。内容の編集や中止はできません。")).toBeVisible();
+    await expect(page.getByRole("button", { name: "開催を中止する" })).toHaveCount(0);
+  } finally {
+    await removeEvents(marker);
+  }
+});

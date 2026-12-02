@@ -8,6 +8,7 @@ import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAppScreen } from "@/components/app-shell/screen";
 import { readForScreen } from "@/db/screen-read";
 import { loadPublicEventForScreen } from "@/events/event-detail";
+import { withdrawRequestsOfEndedEvents } from "@/events/request-expiry";
 import { EventContentDetails } from "../event-content";
 import { formatLabels, holdingLabels, listQueryKeys, originLabels } from "../labels";
 import styles from "../page.module.css";
@@ -27,6 +28,8 @@ export default async function EventPage({ params, searchParams }: {
   let event;
   let authorProfilePublic;
   try {
+    // 一般に閲覧できる（強制非表示でない）イベントの期限同期を、表示の読み取りより先に別のトランザクションで確定する。
+    await readForScreen((db) => withdrawRequestsOfEndedEvents(db, { eventId: parsedId.data, publicOnly: true }));
     const referenceTime = new Date();
     ({ event, authorProfilePublic } = await readForScreen((db) => loadPublicEventForScreen(db, parsedId.data, referenceTime)));
   } catch (error) {

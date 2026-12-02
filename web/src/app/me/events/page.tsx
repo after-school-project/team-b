@@ -15,12 +15,14 @@ import {
   listMyEventRequests, loadMyEvent, loadMyEventRequest, myEventStates, parseEventRequestQuery, parseMyEventQuery,
   searchMyEvents, type ManagedEventListItem,
 } from "@/events/my-events";
+import { withdrawRequestsOfEndedEvents } from "@/events/request-expiry";
 import type { RequestSummary } from "@/notices/notices";
 import { EventContentDetails } from "@/app/events/event-content";
 import { formatEventDateTime, holdingLabels, htmlDateTime, originLabels } from "@/app/events/labels";
 import { myEventEditHref, myEventHref, myEventListPosition } from "@/app/events/my-event-links";
 import eventStyles from "@/app/events/page.module.css";
 import styles from "./page.module.css";
+import { CancelEvent } from "./cancel-event";
 import { WithdrawEventRequest } from "./withdraw-request";
 
 export const metadata: Metadata = { title: "自分のイベント" };
@@ -313,11 +315,24 @@ async function EventDetails({ viewer, params, position }: {
           {event.capabilities.canEdit ? (
             <Link className={eventStyles.primary} href={myEventEditHref(id, position)}>編集する</Link>
           ) : null}
+          {event.capabilities.canCancel ? (
+            <CancelEvent key={`${event.id}:${event.version}`} eventId={event.id} version={event.version}
+              subject={title} hasPendingEdit={event.pendingRequest?.kind === "edit"} />
+          ) : null}
         </div>
       </header>
 
       {event.publicationState === "hidden" ? (
         <p className={eventStyles.warning}>管理者により非表示になっています。一般の一覧・詳細には表示されません。</p>
+      ) : null}
+      {event.holdingState === "cancelled" ? (
+        <section aria-labelledby="event-cancelled" className={eventStyles.warning}>
+          <h2 id="event-cancelled" className={eventStyles.subheading}>このイベントは開催中止になりました</h2>
+          <p>中止したイベントは再開できず、内容と中止理由も変更できません。</p>
+          {event.cancellationReason ? <p className={eventStyles.preWrap}>中止理由：{event.cancellationReason}</p> : null}
+        </section>
+      ) : event.holdingState === "ended" ? (
+        <p className={eventStyles.notice}>このイベントは開催終了しました。内容の編集や中止はできません。</p>
       ) : null}
       {event.pendingRequest ? (
         <p className={eventStyles.notice}>
@@ -374,6 +389,12 @@ export default async function MyEventsPage({ searchParams }: { searchParams: Pro
   const params = await searchParams;
   const { viewer, shell } = await requireAppScreen("/me/events", params);
   const position = myEventListPosition(params);
+  // 開催終了の期限同期（pending 編集申請の自動取り下げ）を、表示の読み取りより先に別のトランザクションで確定する。
+  // 詳細ビューでは表示するイベントだけ、一覧では本人のイベントを同期する。
+  const eventId = uuid.safeParse(params.event);
+  await readForScreen((db) => withdrawRequestsOfEndedEvents(db, {
+    authorId: viewer.userId, eventId: eventId.success ? eventId.data : undefined,
+  }));
   return (
     <AppShell viewer={shell}>
       <div className={eventStyles.page}>

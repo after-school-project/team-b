@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { expectedVersion, isoDateTime, longText, shortText, title } from "@/api/request";
+import { confirmed, expectedVersion, isoDateTime, longText, optionalReason, shortText, title } from "@/api/request";
 import { ApiError } from "@/api/response";
 import { eventFormats, requiredPlaceFields } from "./event-format";
 import { jstDayNumber } from "./holding-state";
@@ -66,6 +66,8 @@ export const reviseEventInput = z.strictObject({ expectedVersion, content: event
 export const eventRequestContentInput = reviseEventInput;
 /** API-EV-10（取り下げ）。expectedVersion は申請の版。 */
 export const eventRequestWithdrawalInput = z.strictObject({ expectedVersion });
+/** API-EV-12（主催者による中止）。expectedVersion は本体の版。中止理由は任意で、省略・空白だけなら null。 */
+export const eventCancellationInput = z.strictObject({ expectedVersion, confirmed, reason: optionalReason });
 
 /**
  * 新規申請の開始日は当日（JST）以降。当日の開始時刻を過ぎていても許可する（API設計書 §9、機能要件 EV-04）。

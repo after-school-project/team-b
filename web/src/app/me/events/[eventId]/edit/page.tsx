@@ -10,6 +10,7 @@ import { requireAppScreen } from "@/components/app-shell/screen";
 import { readForScreen } from "@/db/screen-read";
 import { loadEditableEvent } from "@/events/event-edit";
 import { loadMyEvent, loadMyEventRequest, type EventReviewRequest, type ManagedEvent } from "@/events/my-events";
+import { withdrawRequestsOfEndedEvents } from "@/events/request-expiry";
 import { EventForm } from "@/app/events/event-form";
 import { myEventHref, myEventListPosition } from "@/app/events/my-event-links";
 import formStyles from "@/app/events/event-form.module.css";
@@ -108,6 +109,8 @@ export default async function EditEventPage({ params, searchParams }: {
   const position = myEventListPosition(query);
   const id = uuid.safeParse(eventId);
   if (!id.success) notFound();
+  // 開催終了の期限同期（pending 編集申請の自動取り下げ）を、表示の読み取りより先に別のトランザクションで確定する。
+  await readForScreen((db) => withdrawRequestsOfEndedEvents(db, { authorId: viewer.userId, eventId: id.data }));
 
   if (query.request !== undefined) {
     const requestId = uuid.safeParse(query.request);

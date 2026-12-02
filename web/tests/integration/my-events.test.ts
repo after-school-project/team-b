@@ -239,15 +239,16 @@ describe("API-EV-05 本人のイベント一覧", () => {
 
     // 公開後編集は公開済み・開催予定・審査中なし、取り下げは審査中の申請あり、
     // 再申請は審査中なし・本体が未終了・未中止で、本体に合う種類の却下済み申請があるとき（最新の申請に限らない）。
-    // 中止（API-EV-12）は未実装のため、どの本体でも false。
+    // 中止（API-EV-12）は公開済み・開催予定の本体（強制非表示中・編集審査中を含む）。
     const allowed = (name: string) => (body.data?.items ?? [])
       .filter((item) => item.capabilities?.[name]).map((item) => item.title).sort();
     expect(allowed("canEdit")).toEqual(["却下後に承認", "非表示中"].sort());
     expect(allowed("canWithdraw")).toEqual(["公開中で編集審査中", "未公開の新規申請"].sort());
     expect(allowed("canResubmit")).toEqual(["却下された新規申請", "却下後に承認"].sort());
+    expect(allowed("canCancel")).toEqual(["公開中で編集審査中", "却下後に承認", "非表示中"].sort());
     for (const item of body.data?.items ?? []) {
       expect(Object.entries(item.capabilities ?? {})
-        .filter(([name, value]) => !["canEdit", "canWithdraw", "canResubmit"].includes(name) && value)).toEqual([]);
+        .filter(([name, value]) => !["canEdit", "canWithdraw", "canResubmit", "canCancel"].includes(name) && value)).toEqual([]);
     }
   });
 
@@ -336,7 +337,8 @@ describe("API-EV-06 本人のイベント詳細", () => {
       publicContent: { title: "非表示中", startsAt: jstDayStart(2), endsAt: null, venue: "体育館" },
       pendingRequest: null, deletedContent: null, deletedAt: null, retentionExpiresAt: null,
       author: { userId: id("poc_s001") },
-      capabilities: { canEdit: true, canCancel: false, canWithdraw: false, canResubmit: false },
+      cancellationReason: null,
+      capabilities: { canEdit: true, canCancel: true, canWithdraw: false, canResubmit: false },
     });
 
     const pendingEdit = await detail("poc_s001", b.eventId);

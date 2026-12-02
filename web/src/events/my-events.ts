@@ -46,6 +46,8 @@ export type ManagedEvent = {
   deletedAt: null;
   retentionExpiresAt: null;
   holdingState: HoldingState | null;
+  /** 中止理由。中止済みで理由があるときだけ値を持つ（API設計書 §5 の ManagedContent にイベント用に追加）。 */
+  cancellationReason: string | null;
   capabilities: CapabilitySet;
 };
 
@@ -162,7 +164,8 @@ function fittingRequestKind(event: Pick<EventRow, "publicRevisionId">): EventReq
 
 /**
  * 本人向けの本体の操作可否。canEdit は公開後編集（API-EV-04）、canWithdraw は pending 申請の取り下げ（API-EV-10）、
- * canResubmit は再申請できる却下済み申請があること（API-EV-11）。中止（API-EV-12）は未実装のため false。
+ * canResubmit は再申請できる却下済み申請があること（API-EV-11）、canCancel は中止（API-EV-12）。
+ * 終了・中止した本体の pending 編集申請は自動取り下げの対象のため、本人の取り下げは false にする。
  * 実行時はAPIで再認可する。
  */
 function capabilitiesFor(
@@ -175,9 +178,10 @@ function capabilitiesFor(
   return {
     ...noCapabilities,
     canEdit: writable && event.publicRevisionId !== null && holdingState === "scheduled" && pending === null,
-    canWithdraw: writable && pending !== null,
+    canWithdraw: writable && pending !== null && acceptsRequestContent(event, holdingState),
     canResubmit: writable && pending === null && rejectedKinds.has(fittingRequestKind(event)) &&
       acceptsRequestContent(event, holdingState),
+    canCancel: writable && event.publicRevisionId !== null && holdingState === "scheduled",
   };
 }
 
@@ -197,7 +201,7 @@ function requestCapabilitiesFor(
   return {
     ...noCapabilities,
     canEdit: writable && request.status === "pending" && contentAllowed,
-    canWithdraw: writable && request.status === "pending",
+    canWithdraw: writable && request.status === "pending" && contentAllowed,
     canResubmit: writable && request.status === "rejected" && request.requestKind === fittingRequestKind(event) &&
       pending === null && contentAllowed,
   };
@@ -350,6 +354,7 @@ export async function loadMyEvent(
     deletedAt: null,
     retentionExpiresAt: null,
     holdingState,
+    cancellationReason: holdingState === "cancelled" ? event.cancellationReason : null,
     capabilities: capabilitiesFor(viewer, event, holdingState, requestSet),
   };
 }

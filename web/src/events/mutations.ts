@@ -8,10 +8,11 @@ import type { Viewer } from "@/auth/access";
 import type { db } from "@/db/client";
 import { eventRequests, eventRevisions, events } from "@/db/content-schema";
 import {
-  assertStartsTodayOrLater, type EventContentInput, type eventRequestContentInput, type eventRequestWithdrawalInput,
-  type reviseEventInput,
+  assertStartsTodayOrLater, type eventCancellationInput, type EventContentInput, type eventRequestContentInput,
+  type eventRequestWithdrawalInput, type reviseEventInput,
 } from "./event-input";
 import { eventExactEndsAt, resolveEventHoldingState } from "./holding-state";
+import { cancelledWithdrawalReason, withEndedEventSync } from "./request-expiry";
 
 type Database = Pick<typeof db, "transaction">;
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -246,7 +247,7 @@ export async function reviseEvent(
   input: ReviseInput,
   request: MutationRequest,
 ) {
-  return commitMutation(database, {
+  return withEndedEventSync(database, { authorId: viewer.userId, eventId }, () => commitMutation(database, {
     actorId: viewer.userId,
     request,
     body: input,
@@ -297,7 +298,7 @@ export async function reviseEvent(
       await notifyReviewers(tx, requireLockedUsers, viewer.userId, reviewRequest.id, now);
       return { status: 200, resource: { type: "event_request", id: reviewRequest.id }, version: 1, state: "pending" };
     },
-  });
+  }));
 }
 
 type RequestContentInput = typeof eventRequestContentInput._output;
@@ -315,7 +316,7 @@ export async function modifyEventRequest(
   input: RequestContentInput,
   request: MutationRequest,
 ) {
-  return commitMutation(database, {
+  return withEndedEventSync(database, { authorId: viewer.userId, requestId }, () => commitMutation(database, {
     actorId: viewer.userId,
     request,
     body: input,
@@ -340,7 +341,7 @@ export async function modifyEventRequest(
       await tx.update(events).set({ version: event.version + 1, updatedAt: now }).where(eq(events.id, event.id));
       return { status: 200, resource: { type: "event_request", id: requestId }, version, state: "pending" };
     },
-  });
+  }));
 }
 
 /**
@@ -354,7 +355,7 @@ export async function withdrawEventRequest(
   input: WithdrawalInput,
   request: MutationRequest,
 ) {
-  return commitMutation(database, {
+  return withEndedEventSync(database, { authorId: viewer.userId, requestId }, () => commitMutation(database, {
     actorId: viewer.userId,
     request,
     body: input,
@@ -368,12 +369,16 @@ export async function withdrawEventRequest(
       const { request: target, event } = await ensureOwnedRequest(tx, viewer.userId, requestId);
       assertExpectedVersion(target.version, input.expectedVersion);
       if (target.status !== "pending") throw new ApiError("STATE_CONFLICT");
+      // 終了・中止した本体の編集申請は自動取り下げの対象で、本人の取り下げとしては確定しない。
+      if (event.publicRevisionId !== null && await publicHoldingState(tx, event, now) !== "scheduled") {
+        throw new ApiError("STATE_CONFLICT");
+      }
       const version = target.version + 1;
       await tx.update(eventRequests).set({ status: "withdrawn", version }).where(eq(eventRequests.id, requestId));
       await tx.update(events).set({ version: event.version + 1, updatedAt: now }).where(eq(events.id, event.id));
       return { status: 200, resource: { type: "event_request", id: requestId }, version, state: "withdrawn" };
     },
-  });
+  }));
 }
 
 /**
@@ -389,7 +394,7 @@ export async function resubmitEventRequest(
   input: RequestContentInput,
   request: MutationRequest,
 ) {
-  return commitMutation(database, {
+  return withEndedEventSync(database, { authorId: viewer.userId, requestId }, () => commitMutation(database, {
     actorId: viewer.userId,
     request,
     body: input,
@@ -425,5 +430,68 @@ export async function resubmitEventRequest(
       await notifyReviewers(tx, requireLockedUsers, viewer.userId, newRequest.id, now);
       return { status: 201, resource: { type: "event_request", id: newRequest.id }, version: 1, state: "pending" };
     },
-  });
+  }));
+}
+
+type CancellationInput = typeof eventCancellationInput._output;
+
+/**
+ * API-EV-12。本人・プロフィール公開中・公開済み・未終了・未中止のイベントを、最終確認のうえ中止する。
+ * 強制非表示中も終了前なら中止でき、強制非表示は解除しない（SEC-11）。中止理由は任意で、確定後の中止状態・理由は変更できない。
+ * 同じトランザクションで pending の編集申請を自動取り下げする（共通認可条件表 §3）。中止・取り下げは通知しない（DB・ER設計書 §5）。
+ */
+export async function cancelEvent(
+  database: Database,
+  viewer: Viewer,
+  eventId: string,
+  input: CancellationInput,
+  request: MutationRequest,
+) {
+  return withEndedEventSync(database, { authorId: viewer.userId, eventId }, () => commitMutation(database, {
+    actorId: viewer.userId,
+    request,
+    body: input,
+    authorizeEntry: authorizeActiveEntry(viewer.userId, { profileWritable: true }),
+    async targets(tx) {
+      // 本人のイベントだけをロックし、他人のイベントはロックを待たずに存在しないイベントと同じ404にする。
+      // 再送の照合はパスを含むため、再送時も対象はパスのイベントと同じ。
+      const [owned] = await tx.select({ id: events.id }).from(events)
+        .where(and(eq(events.id, eventId), eq(events.authorId, viewer.userId)));
+      if (!owned) return [];
+      const pending = await tx.select({ id: eventRequests.id }).from(eventRequests)
+        .where(and(eq(eventRequests.eventId, eventId), eq(eventRequests.status, "pending")));
+      return [
+        { stage: "resource", table: events, idColumn: events.id, ids: [eventId] },
+        { stage: "application", table: eventRequests, idColumn: eventRequests.id, ids: pending.map(({ id }) => id) },
+      ];
+    },
+    async authorizeReplay({ tx }, original) {
+      await authorizeEventReplay(tx, viewer.userId, original.resource);
+    },
+    async execute({ tx, now }) {
+      requireProfileWritable(await activeActor(tx, viewer.userId));
+      const event = await ensureOwnedEvent(tx, viewer.userId, eventId);
+      if (event.publicRevisionId === null) throw new ApiError("NOT_FOUND");
+      assertExpectedVersion(event.version, input.expectedVersion);
+      if (await publicHoldingState(tx, event, now) !== "scheduled") throw new ApiError("STATE_CONFLICT");
+
+      const version = event.version + 1;
+      await tx.update(events).set({
+        cancelledAt: now,
+        cancellationReason: input.reason,
+        version,
+        updatedAt: now,
+      }).where(eq(events.id, eventId));
+      await tx.update(eventRequests).set({
+        status: "withdrawn",
+        version: sql`${eventRequests.version} + 1`,
+        withdrawalReason: cancelledWithdrawalReason,
+      }).where(and(
+        eq(eventRequests.eventId, eventId),
+        eq(eventRequests.status, "pending"),
+        eq(eventRequests.requestKind, "edit"),
+      ));
+      return { status: 200, resource: { type: "event", id: eventId }, version, state: "cancelled" };
+    },
+  }));
 }
