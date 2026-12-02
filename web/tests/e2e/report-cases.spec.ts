@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import {
-  createAnswer, createProfileReportCase, createQuestions, removeProfileReportCase, removeQuestionReports, removeQuestions, userIdOf,
+  createAnswer, createProfileReportCase, createQuestions, removeProfileReportCase, removeQuestionReports, removeQuestions, reportCaseIdOf,
+  userIdOf,
 } from "./database";
 import { canonicalOrigin, signIn } from "./session";
 
@@ -182,6 +183,71 @@ test("Issue #15 通報案件から対象者の管理へ進み、学校管理者�
     expect(identityRequests).toBe(1);
   } finally {
     await removeProfileReportCase(userId);
+  }
+});
+
+test("Issue #15 削除済み対象の証拠パネル（AD-17）から対象者の管理へ進み、学校管理者が本人確認情報を照会できる", async ({ page, browser, baseURL }) => {
+  const marker = `e2e-report-evidence-identity-${randomUUID()}`;
+  const title = "削除済み証拠の検証用質問";
+  const [questionId] = await createQuestions(marker, [{ title }]);
+  const origin = canonicalOrigin ?? new URL(baseURL!).origin;
+  const authorId = await userIdOf("poc_s001");
+  const identityPath = `/api/v1/admin/users/${encodeURIComponent(authorId)}/identity`;
+  try {
+    // 通報の受付（証拠の保全）と、投稿者本人による削除を実 API で行い、削除済み対象の案件を用意する。
+    const steps = [
+      { username: "poc_s002", path: "/api/v1/reports",
+        data: { target: { type: "question", id: questionId }, reason: "spam", detail: "削除済み証拠の確認用です。", confirmed: true } },
+      { username: "poc_s001", path: `/api/v1/questions/${questionId}/deletion`, data: { expectedVersion: 1, confirmed: true } },
+    ];
+    for (const { username, path, data } of steps) {
+      const context = await browser.newContext({ baseURL });
+      try {
+        await signIn(await context.newPage(), baseURL!, username);
+        const response = await context.request.post(path, { headers: { Origin: origin, "Idempotency-Key": randomUUID() }, data });
+        expect(response.ok()).toBe(true);
+      } finally {
+        await context.close();
+      }
+    }
+    const caseId = await reportCaseIdOf(questionId);
+
+    await page.setViewportSize({ width: 375, height: 812 });
+    await signIn(page, baseURL!, "poc_school");
+    await page.goto(`/admin/reports/${caseId}`);
+    const overview = page.getByRole("region", { name: "案件概要" });
+    await expect(overview.getByText("削除済み", { exact: true })).toBeVisible();
+    await expect(overview.getByRole("link", { name: "対象を開く" })).toHaveCount(0);
+
+    // 学校専用の証拠パネルで、削除済みの対象の保全済み証拠を開く。
+    await page.getByRole("link", { name: /取得日時.*の証拠/ }).press("Enter");
+    await expect(page).toHaveURL(/[?&]evidenceId=/);
+    await expect(page.locator("#evidence-content").getByRole("heading", { name: title })).toBeVisible();
+
+    // 証拠を開いた案件から対象者（投稿者）の管理へ進み、本人確認情報を照会する。
+    await overview.getByRole("link", { name: "対象者の管理を開く" }).press("Enter");
+    await expect(page).toHaveURL(`/admin/users/${encodeURIComponent(authorId)}?sourceCaseId=${caseId}`);
+    // 並列実行で画面が操作を受け付ける（ハイドレーションが終わる）前に Enter を押すと何も起きない。
+    // 押し直すのは照会の要求が送られるまでに限り、照会の結果（失敗の表示を含む）は再試行せずに確認する。
+    const identityRegion = page.getByRole("region", { name: "本人確認情報" });
+    const showIdentity = identityRegion.getByRole("button", { name: "本人確認情報を照会する" });
+    let identityRequests = 0;
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname === identityPath) identityRequests++;
+    });
+    await expect(async () => {
+      if (identityRequests === 0) {
+        await showIdentity.focus();
+        await page.keyboard.press("Enter");
+      }
+      await expect.poll(() => identityRequests, { timeout: 1000 }).toBeGreaterThan(0);
+    }).toPass({ timeout: 10000 });
+    await expect(identityRegion.getByText("poc_s001@example.invalid")).toBeVisible();
+    await expect(identityRegion.getByRole("alert")).toHaveCount(0);
+    expect(identityRequests).toBe(1);
+  } finally {
+    await removeQuestionReports(questionId);
+    await removeQuestions(marker);
   }
 });
 
