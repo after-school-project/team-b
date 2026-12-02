@@ -334,7 +334,7 @@ type NewEventRequest = { title: string; status: "pending" | "rejected" | "withdr
 /**
  * 未公開のイベントと、その新規申請（審査中・却下・取り下げ済み）を poc_s001 で作り、`{ eventId, requestId }` を渡した順に返す。
  * `reason` は却下では却下理由、取り下げでは取り下げ理由。
- * 管理者の審査画面は未実装のため、審査結果は直接作る。終わったら `removeEvents` で消す。
+ * 審査結果は直接作る。終わったら `removeEvents` で消す。
  */
 export async function createEventRequests(marker: string, items: NewEventRequest[]) {
   const [authorId, reviewerId] = await Promise.all([userIdOf("poc_s001"), userIdOf("poc_school")]);

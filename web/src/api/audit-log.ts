@@ -41,6 +41,9 @@ export const auditOperations = {
   /** お知らせの強制非表示・復元（API-AN-06）。 */
   "notice.hidden": { targetType: "notice", fields: visibilityFields },
   "notice.restored": { targetType: "notice", fields: visibilityFields },
+  /** イベントの強制非表示・復元（API-AE-06）。理由は任意で、publicReason に記録する。 */
+  "event.hidden": { targetType: "event", fields: visibilityFields },
+  "event.restored": { targetType: "event", fields: visibilityFields },
   /**
    * 開催終了によるイベント編集申請の自動取り下げ（DB・ER設計書 §7 の期限同期）。システム処理（actorId は null）として
    * 申請ごとに1件記録し、publicReason に契機（開催終了）を本人向けの文言で記録する。

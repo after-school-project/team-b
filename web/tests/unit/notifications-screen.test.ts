@@ -129,9 +129,12 @@ describe("通知の一覧", () => {
       expect(html).toContain(pendingScreenNote);
       expect(html).not.toContain("対象を表示する");
       expect(html).toContain("既読にする");
-      // サーバーが available を返した場合も、画面がなければ遷移させない。
-      expect(canOpenTarget(kind, "available")).toBe(false);
     });
+
+  it("イベントの審査依頼は、遷移先の AD-07 があるため available なら対象を開ける", () => {
+    expect(canOpenTarget("event_review_requested", "available")).toBe(true);
+    expect(canOpenTarget("event_review_requested", "not_available")).toBe(false);
+  });
 
   it.each(["notice_review_requested", "event_review_requested", "event_review_decided"] as const)(
     "同じ %s でも、資格を失った通知には汎用の案内文だけを表示し、準備中と案内しない", (kind) => {

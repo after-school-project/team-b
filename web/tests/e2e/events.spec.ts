@@ -503,3 +503,54 @@ test("AC-05 主催者はモバイル幅・キーボードで最終確認して�
     await removeEvents(marker);
   }
 });
+
+test("管理者はモバイル幅・キーボードでイベント申請を審査し、強制非表示・復元できる。却下には理由が必要", async ({ page, baseURL }) => {
+  const marker = `e2e-event-moderation-${Date.now()}`;
+  const origin = canonicalOrigin ?? new URL(baseURL!).origin;
+  try {
+    const [approve, reject] = await createEventRequests(marker, [
+      { title: "承認する説明会", status: "pending" }, { title: "却下する説明会", status: "pending" },
+    ]);
+    await signIn(page, baseURL!, "poc_school");
+    await page.route("**/api/v1/admin/**", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      await route.fulfill({ response: await route.fetch({ headers: { ...await route.request().allHeaders(), origin } }) });
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    // 却下は理由がなければ送信せず、入力欄に案内する。
+    await page.goto(`/admin/events/${reject.eventId}?request=${reject.requestId}`);
+    await page.getByRole("button", { name: "却下する" }).press("Enter");
+    const reason = page.getByRole("textbox", { name: /却下の理由/ });
+    await expect(reason).toBeFocused();
+    await expect(reason).toHaveAccessibleDescription(/却下の理由を入力してください。/);
+    await reason.fill("開催場所を明記してください。");
+    await page.getByRole("button", { name: "却下する" }).press("Enter");
+    await expect(page.getByText("イベントの申請を却下しました。")).toBeFocused();
+    await expect(page.getByText("却下済み", { exact: true })).toBeVisible();
+
+    await page.goto("/admin");
+    await page.getByRole("link", { name: /イベントの審査/ }).press("Enter");
+    await page.getByRole("link", { name: "新規申請", exact: true }).press("Enter");
+    await page.getByRole("link", { name: `${marker} 承認する説明会` }).press("Enter");
+    await expect(page).toHaveURL(new RegExp(`/admin/events/${approve.eventId}\\?request=${approve.requestId}$`));
+    await expect(page.getByRole("heading", { name: `${marker} 承認する説明会` })).toBeVisible();
+    await expect(page.getByText("e2eの申請本文")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+    await page.getByRole("button", { name: "承認する" }).press("Enter");
+    await expect(page.getByText("イベントの申請を承認しました。")).toBeFocused();
+    await page.getByRole("link", { name: "公開管理の詳細へ" }).press("Enter");
+    await expect(page.getByText("公開中", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "強制非表示にする" }).press("Enter");
+    await expect(page.getByText("イベントを強制非表示にしました。")).toBeFocused();
+    await expect(page.getByText("強制非表示", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "公開状態に戻す" }).press("Enter");
+    await expect(page.getByText("イベントを公開状態に戻しました。")).toBeFocused();
+    await page.getByRole("link", { name: "公開管理一覧へ" }).press("Enter");
+    await expect(page.getByRole("heading", { name: /公開管理一覧/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: `${marker} 承認する説明会` })).toBeVisible();
+  } finally {
+    await removeEvents(marker);
+  }
+});

@@ -580,8 +580,10 @@ describe("AC-05：閲覧資格を失った場合は本文やリンクを返さ�
     const noticeNotification = await addTargetNotification("poc_school", "notice_review_requested", "notice_request_id", noticeRequestId);
     const eventNotification = await addTargetNotification("poc_school", "event_review_requested", "event_request_id", eventRequestId);
     try {
-      // 遷移先の AD-07 は未実装のため、審査中の申請でもパスを返さない。
-      expect((await navigationTarget("poc_school", eventNotification)).body.data).toEqual({ state: "not_available", path: null });
+      // 審査中の申請は、審査できる管理者に AD-07 のパスを返す。
+      expect((await navigationTarget("poc_school", eventNotification)).body.data).toEqual({
+        state: "available", path: expect.stringMatching(new RegExp(`^/admin/events/[0-9a-f-]+\\?request=${eventRequestId}$`)),
+      });
       await target.client.query("UPDATE notice_requests SET status = 'withdrawn' WHERE id = $1", [noticeRequestId]);
       await target.client.query("UPDATE event_requests SET status = 'withdrawn' WHERE id = $1", [eventRequestId]);
       for (const notificationId of [noticeNotification, eventNotification]) {
