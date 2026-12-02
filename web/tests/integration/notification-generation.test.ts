@@ -289,9 +289,11 @@ const scenarios: Scenario[] = [
     name: "卒業生（アプリ管理者兼任）がお知らせを申請すると、申請者を除く審査可能な管理者全員へ審査依頼を通知する",
     kind: "notice_review_requested",
     async prepare() {
+      // 再送・再試行では初回と同じ本文を送る。
+      const content = noticeContent();
       const prepared: Prepared = {
         act: async (key) => {
-          const result = await post(routes.notices, "/api/v1/notices", "poc_a_mgr", noticeContent(), key, {});
+          const result = await post(routes.notices, "/api/v1/notices", "poc_a_mgr", content, key, {});
           if (result.body.data?.resource) prepared.targetId = result.body.data.resource.id;
           return result;
         },
@@ -320,9 +322,11 @@ const scenarios: Scenario[] = [
     name: "在校生がイベントを申請すると、申請者を除く審査可能な管理者全員へ審査依頼を通知する",
     kind: "event_review_requested",
     async prepare() {
+      // 開始日時は生成時刻から決まるため、本文は一度だけ作る。再送・再試行で日付の境界をまたいでも同じ入力を送る。
+      const content = eventContent();
       const prepared: Prepared = {
         act: async (key) => {
-          const result = await post(routes.events, "/api/v1/events", "poc_s001", eventContent(), key, {});
+          const result = await post(routes.events, "/api/v1/events", "poc_s001", content, key, {});
           if (result.body.data?.resource) prepared.targetId = result.body.data.resource.id;
           return result;
         },
