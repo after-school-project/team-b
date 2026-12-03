@@ -8,6 +8,17 @@ test("本番ビルドで日本語のログイン画面を表示できる", async
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
 });
 
+test("画面・認証API・業務APIの応答にセキュリティヘッダーを付け、X-Powered-By を付けない", async ({ request }) => {
+  for (const path of ["/", "/login", "/not-a-real-route", "/api/auth/get-session", "/api/v1/me"]) {
+    const response = await request.get(path, { maxRedirects: 0 });
+    const headers = response.headers();
+    expect(headers["x-content-type-options"], path).toBe("nosniff");
+    expect(headers["referrer-policy"], path).toBe("strict-origin-when-cross-origin");
+    expect(headers["x-frame-options"], path).toBe("DENY");
+    expect(headers["x-powered-by"], path).toBeUndefined();
+  }
+});
+
 test("未認証でホームを開くと、個人データを返さずにログイン画面へ移動する", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL("/login");
