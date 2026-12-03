@@ -52,10 +52,12 @@ test("AC-03・AC-04 モバイルで質問を投稿・編集し、競合時に入
     await body.fill("<div>HTML</div>");
     await page.getByRole("button", { name: "投稿する" }).click();
     await expect(body).toHaveAccessibleDescription(/HTMLのタグは使えません/);
-    await body.fill(`**質問本文**\n\n${marker}`);
+    await body.fill(`**質問本文** 👨‍👩‍👧\n2行目\n\n${marker}`);
     await page.getByRole("button", { name: "投稿する" }).click();
     await expect(page.getByRole("heading", { name: "新規質問" })).toBeVisible();
     await expect(page.getByText("質問本文", { exact: true })).toBeVisible();
+    const paragraph = page.locator("article p").filter({ hasText: "👨‍👩‍👧" });
+    await expect.poll(() => paragraph.innerText()).toBe("質問本文 👨‍👩‍👧\n2行目");
     await page.getByRole("link", { name: "質問を編集" }).click();
     await expect(page.getByRole("heading", { name: "質問の編集" })).toBeVisible();
     const title = page.getByRole("textbox", { name: "タイトル" });

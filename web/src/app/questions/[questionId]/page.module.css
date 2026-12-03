@@ -55,6 +55,11 @@
   background: var(--color-surface);
 }
 
+.card p {
+  /* 質問本文の段落内に入力された改行を表示する。 */
+  white-space: pre-line;
+}
+
 @media (min-width: 768px) {
   .card,
   .notice {
