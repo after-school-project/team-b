@@ -44,7 +44,7 @@ export function QuestionDetail({ question }: { question: QuestionView }) {
           <p>この質問は管理者により非表示になっています。内容は本人と権限のある管理者だけに表示されます。</p>
         </div>
       ) : null}
-      <div className={styles.card}><RestrictedMarkdown source={bodyMarkdown} headingLevel={2} /></div>
+      <div className={styles.card}><RestrictedMarkdown source={bodyMarkdown} headingLevel={2} preserveParagraphLineBreaks /></div>
     </article>
   );
 }
