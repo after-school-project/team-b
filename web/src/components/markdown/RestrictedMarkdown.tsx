@@ -11,6 +11,8 @@ export type RestrictedMarkdownProps = {
   source: string;
   /** 本文の `#` を表示する見出しの階層。画面の見出し階層に合わせる。 */
   headingLevel?: HeadingLevel;
+  /** 段落内の通常の改行も表示する。 */
+  preserveParagraphLineBreaks?: boolean;
 };
 
 /** 表示を許可する要素。画像・水平線・生HTMLなど、ここにない要素は取り除く。 */
@@ -35,7 +37,19 @@ const components: Components = {
     : <>{children}</>,
 };
 
-function checkAndAdjust(headingLevel: HeadingLevel) {
+function preserveLineBreaks(paragraph: MarkdownNode) {
+  for (const { node } of walkMarkdown(paragraph)) {
+    if (!node.children) continue;
+    node.children = node.children.flatMap((child) => {
+      if (child.type !== "text" || !child.value?.includes("\n")) return [child];
+      // Markdown がすでに解析した明示改行は break ノードなので、そのまま残す。
+      return child.value.split("\n").flatMap((value, index): MarkdownNode[] =>
+        index === 0 ? [{ type: "text", value }] : [{ type: "break" }, { type: "text", value }]);
+    });
+  }
+}
+
+function checkAndAdjust(headingLevel: HeadingLevel, preserveParagraphLineBreaks: boolean) {
   return () => (root: MarkdownNode) => {
     if (exceedsTreeLimits(root)) throw new RangeError("制限Markdownの上限を超えています。");
     const definitions = new Map<string, string>();
@@ -46,6 +60,7 @@ function checkAndAdjust(headingLevel: HeadingLevel) {
     }
     for (const { node } of walkMarkdown(root)) {
       if (node.type === "heading") node.depth = Math.min(6, node.depth! + headingLevel - 1);
+      if (preserveParagraphLineBreaks && node.type === "paragraph") preserveLineBreaks(node);
       const url = node.type === "link" ? node.url
         : node.type === "linkReference" ? definitions.get(node.identifier!.toUpperCase()) : undefined;
       // 描画の処理がURLを書き換えた後のhrefを、検証と同じURLで置き換える。許可しないURLは空にしてリンクにしない。
@@ -55,7 +70,7 @@ function checkAndAdjust(headingLevel: HeadingLevel) {
 }
 
 /** 上限を超える本文では null を返す。 */
-function renderMarkdown(value: string, headingLevel: HeadingLevel): ReactElement | null {
+function renderMarkdown(value: string, headingLevel: HeadingLevel, preserveParagraphLineBreaks: boolean): ReactElement | null {
   try {
     if (exceedsParseLimits(value)) return null;
     // 解析中の失敗をここで受け止めるため、要素ではなく関数として呼ぶ（Markdown はフックを使わない同期の関数）。
@@ -64,7 +79,7 @@ function renderMarkdown(value: string, headingLevel: HeadingLevel): ReactElement
       allowedElements,
       components,
       rehypePlugins: [[rehypeSanitize, schema]],
-      remarkPlugins: [checkAndAdjust(headingLevel)] as unknown as Options["remarkPlugins"],
+      remarkPlugins: [checkAndAdjust(headingLevel, preserveParagraphLineBreaks)] as unknown as Options["remarkPlugins"],
       skipHtml: true,
       urlTransform: (url, key) => key === "href" ? linkHref(url) : undefined,
     });
@@ -78,7 +93,7 @@ function renderMarkdown(value: string, headingLevel: HeadingLevel): ReactElement
  * Q&Aの本文の表示（画面遷移・状態遷移設計書 §3）。保存時に検証済みの本文でも、許可外の要素とURLをここで取り除く。
  * 上限を超える本文は、解析せずに文字のまま表示する。
  */
-export function RestrictedMarkdown({ source, headingLevel = 3 }: RestrictedMarkdownProps) {
-  const body = renderMarkdown(source, headingLevel);
+export function RestrictedMarkdown({ source, headingLevel = 3, preserveParagraphLineBreaks = false }: RestrictedMarkdownProps) {
+  const body = renderMarkdown(source, headingLevel, preserveParagraphLineBreaks);
   return body ? <div className={styles.body}>{body}</div> : <div className={styles.plain}>{source}</div>;
 }
