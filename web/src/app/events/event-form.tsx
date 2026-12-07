@@ -179,7 +179,7 @@ export function EventForm(props: FormProps) {
 
   function errorFor(name: FieldName) {
     return fieldErrors[name]
-      ? <FieldError id={`event-${name}-error`}>{fieldErrors[name]}</FieldError>
+      ? <FieldError id={`event-${name}-error`} scalable>{fieldErrors[name]}</FieldError>
       : null;
   }
 
@@ -222,7 +222,7 @@ export function EventForm(props: FormProps) {
           <TextInput id="event-title" value={title} required readOnly={locked}
             aria-invalid={fieldErrors.title ? true : undefined} aria-describedby={describedBy("title", "event-title-help")}
             onChange={(event) => setTitle(event.target.value)} />
-          <FieldHint id="event-title-help">100文字まで</FieldHint>
+          <FieldHint id="event-title-help" scalable>100文字まで</FieldHint>
           {errorFor("title")}
         </Field>
         <Field relaxed>
@@ -231,7 +231,7 @@ export function EventForm(props: FormProps) {
             aria-invalid={fieldErrors.description ? true : undefined}
             aria-describedby={describedBy("description", "event-description-help")}
             onChange={(event) => setDescription(event.target.value)} />
-          <FieldHint id="event-description-help">プレーンテキストで10,000文字まで</FieldHint>
+          <FieldHint id="event-description-help" scalable>プレーンテキストで10,000文字まで</FieldHint>
           {errorFor("description")}
         </Field>
         <div className={styles.dates}>
@@ -241,7 +241,7 @@ export function EventForm(props: FormProps) {
               min={minStartsAt}
               aria-invalid={fieldErrors.startsAt ? true : undefined} aria-describedby={describedBy("startsAt", "event-starts-at-help")}
               onChange={(event) => setStartsAt(event.target.value)} />
-            <FieldHint id="event-starts-at-help">
+            <FieldHint id="event-starts-at-help" scalable>
               日本時間{minStartsAt ? "。開始日は今日以降（今日の開始時刻を過ぎていても登録できます）" : ""}
             </FieldHint>
             {errorFor("startsAt")}
@@ -252,7 +252,7 @@ export function EventForm(props: FormProps) {
               min={startsAt || undefined}
               aria-invalid={fieldErrors.endsAt ? true : undefined} aria-describedby={describedBy("endsAt", "event-ends-at-help")}
               onChange={(event) => setEndsAt(event.target.value)} />
-            <FieldHint id="event-ends-at-help">日本時間。開始日時より後。未入力の場合は開始日の翌日0時に終了します</FieldHint>
+            <FieldHint id="event-ends-at-help" scalable>日本時間。開始日時より後。未入力の場合は開始日の翌日0時に終了します</FieldHint>
             {errorFor("endsAt")}
           </Field>
         </div>
@@ -275,7 +275,7 @@ export function EventForm(props: FormProps) {
             <TextArea id="event-venue" className={styles.shortTextarea} value={venue} required rows={2} readOnly={locked}
               aria-invalid={fieldErrors.venue ? true : undefined} aria-describedby={describedBy("venue", "event-venue-help")}
               onChange={(event) => setVenue(event.target.value)} />
-            <FieldHint id="event-venue-help">2,000文字まで</FieldHint>
+            <FieldHint id="event-venue-help" scalable>2,000文字まで</FieldHint>
             {errorFor("venue")}
           </Field>
         ) : null}
@@ -286,7 +286,7 @@ export function EventForm(props: FormProps) {
               readOnly={locked} aria-invalid={fieldErrors.participationInfo ? true : undefined}
               aria-describedby={describedBy("participationInfo", "event-participation-help")}
               onChange={(event) => setParticipationInfo(event.target.value)} />
-            <FieldHint id="event-participation-help">オンラインでの参加方法など。2,000文字まで</FieldHint>
+            <FieldHint id="event-participation-help" scalable>オンラインでの参加方法など。2,000文字まで</FieldHint>
             {errorFor("participationInfo")}
           </Field>
         ) : null}
@@ -296,7 +296,7 @@ export function EventForm(props: FormProps) {
             aria-invalid={fieldErrors.externalUrl ? true : undefined}
             aria-describedby={describedBy("externalUrl", "event-external-url-help")}
             onChange={(event) => setExternalUrl(event.target.value)} />
-          <FieldHint id="event-external-url-help">申込先など。http:// または https:// で始まるURL</FieldHint>
+          <FieldHint id="event-external-url-help" scalable>申込先など。http:// または https:// で始まるURL</FieldHint>
           {errorFor("externalUrl")}
         </Field>
         {completed ? null : (
