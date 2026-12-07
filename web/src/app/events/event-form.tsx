@@ -219,7 +219,7 @@ export function EventForm(props: FormProps) {
         {error ? <p className={styles.formError} role="alert">{error}</p> : null}
         <Field relaxed>
           <FieldLabel compact htmlFor="event-title">タイトル<span className={styles.required}>必須</span></FieldLabel>
-          <TextInput id="event-title" value={title} required readOnly={locked}
+          <TextInput id="event-title" markLocked value={title} required readOnly={locked}
             aria-invalid={fieldErrors.title ? true : undefined} aria-describedby={describedBy("title", "event-title-help")}
             onChange={(event) => setTitle(event.target.value)} />
           <FieldHint id="event-title-help" scalable>100文字まで</FieldHint>
@@ -227,7 +227,7 @@ export function EventForm(props: FormProps) {
         </Field>
         <Field relaxed>
           <FieldLabel compact htmlFor="event-description">概要<span className={styles.required}>必須</span></FieldLabel>
-          <TextArea id="event-description" className={styles.descriptionInput} value={description} required rows={8} readOnly={locked}
+          <TextArea id="event-description" markLocked className={styles.descriptionInput} value={description} required rows={8} readOnly={locked}
             aria-invalid={fieldErrors.description ? true : undefined}
             aria-describedby={describedBy("description", "event-description-help")}
             onChange={(event) => setDescription(event.target.value)} />
@@ -237,7 +237,7 @@ export function EventForm(props: FormProps) {
         <div className={styles.dates}>
           <Field relaxed>
             <FieldLabel compact htmlFor="event-starts-at">開始日時<span className={styles.required}>必須</span></FieldLabel>
-            <TextInput id="event-starts-at" type="datetime-local" value={startsAt} required readOnly={locked}
+            <TextInput id="event-starts-at" markLocked type="datetime-local" value={startsAt} required readOnly={locked}
               min={minStartsAt}
               aria-invalid={fieldErrors.startsAt ? true : undefined} aria-describedby={describedBy("startsAt", "event-starts-at-help")}
               onChange={(event) => setStartsAt(event.target.value)} />
@@ -248,7 +248,7 @@ export function EventForm(props: FormProps) {
           </Field>
           <Field relaxed>
             <FieldLabel compact htmlFor="event-ends-at">終了日時<span className={styles.optional}>任意</span></FieldLabel>
-            <TextInput id="event-ends-at" type="datetime-local" value={endsAt} readOnly={locked}
+            <TextInput id="event-ends-at" markLocked type="datetime-local" value={endsAt} readOnly={locked}
               min={startsAt || undefined}
               aria-invalid={fieldErrors.endsAt ? true : undefined} aria-describedby={describedBy("endsAt", "event-ends-at-help")}
               onChange={(event) => setEndsAt(event.target.value)} />
@@ -272,7 +272,7 @@ export function EventForm(props: FormProps) {
         {placeFields.includes("venue") ? (
           <Field relaxed>
             <FieldLabel compact htmlFor="event-venue">開催場所<span className={styles.required}>必須</span></FieldLabel>
-            <TextArea id="event-venue" className={styles.shortTextarea} value={venue} required rows={2} readOnly={locked}
+            <TextArea id="event-venue" markLocked className={styles.shortTextarea} value={venue} required rows={2} readOnly={locked}
               aria-invalid={fieldErrors.venue ? true : undefined} aria-describedby={describedBy("venue", "event-venue-help")}
               onChange={(event) => setVenue(event.target.value)} />
             <FieldHint id="event-venue-help" scalable>2,000文字まで</FieldHint>
@@ -282,7 +282,7 @@ export function EventForm(props: FormProps) {
         {placeFields.includes("participationInfo") ? (
           <Field relaxed>
             <FieldLabel compact htmlFor="event-participation">参加方法<span className={styles.required}>必須</span></FieldLabel>
-            <TextArea id="event-participation" className={styles.shortTextarea} value={participationInfo} required rows={3}
+            <TextArea id="event-participation" markLocked className={styles.shortTextarea} value={participationInfo} required rows={3}
               readOnly={locked} aria-invalid={fieldErrors.participationInfo ? true : undefined}
               aria-describedby={describedBy("participationInfo", "event-participation-help")}
               onChange={(event) => setParticipationInfo(event.target.value)} />
@@ -292,7 +292,7 @@ export function EventForm(props: FormProps) {
         ) : null}
         <Field relaxed>
           <FieldLabel compact htmlFor="event-external-url">外部URL<span className={styles.optional}>任意</span></FieldLabel>
-          <TextInput id="event-external-url" type="url" inputMode="url" value={externalUrl} readOnly={locked}
+          <TextInput id="event-external-url" markLocked type="url" inputMode="url" value={externalUrl} readOnly={locked}
             aria-invalid={fieldErrors.externalUrl ? true : undefined}
             aria-describedby={describedBy("externalUrl", "event-external-url-help")}
             onChange={(event) => setExternalUrl(event.target.value)} />

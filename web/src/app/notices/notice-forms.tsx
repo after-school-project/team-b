@@ -137,14 +137,14 @@ export function NoticeForm(props: FormProps) {
         {error ? <p className={styles.formError} role="alert">{error}</p> : null}
         <Field relaxed>
           <FieldLabel compact htmlFor="notice-title">タイトル</FieldLabel>
-          <TextInput id="notice-title" value={title} required
+          <TextInput id="notice-title" markLocked value={title} required
             readOnly={busy || Boolean(acceptedRequest)}
             aria-describedby="notice-title-help" onChange={(event) => setTitle(event.target.value)} />
           <FieldHint id="notice-title-help" scalable>100文字まで</FieldHint>
         </Field>
         <Field relaxed>
           <FieldLabel compact htmlFor="notice-body">本文</FieldLabel>
-          <TextArea id="notice-body" className={styles.bodyInput} value={body} required rows={11}
+          <TextArea id="notice-body" markLocked className={styles.bodyInput} value={body} required rows={11}
             readOnly={busy || Boolean(acceptedRequest)}
             aria-describedby="notice-body-help" onChange={(event) => setBody(event.target.value)} />
           <FieldHint id="notice-body-help" scalable>プレーンテキストで10,000文字まで</FieldHint>

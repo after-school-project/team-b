@@ -291,7 +291,7 @@ font-family:
 | `Field` | ラベル・入力欄・補足説明・エラーをまとめる枠 | `relaxed`：項目内の間隔を広く取る |
 | `FieldLabel`・`FieldLegend` | 入力欄のラベル、`<fieldset>` の見出し | `required`（「必須」）・`optional`（「任意」）。`compact`：文字を小さくし見出しの色にする（絞り込み・投稿フォームなど） |
 | `FieldHint`・`FieldError` | 補足説明、項目のエラー | 入力欄の `aria-describedby` から `id` で参照する。文字は 14px で固定。`scalable`：ブラウザーの文字サイズの設定に追従させる（置き換え前に rem で指定していた画面。どちらにそろえるかはフェーズ2で決める） |
-| `TextInput`・`TextArea`・`Select` | 入力欄・複数行入力・選択肢 | エラー時は `aria-invalid` を付ける。複数行入力の高さはページ側で指定してよい |
+| `TextInput`・`TextArea`・`Select` | 入力欄・複数行入力・選択肢 | エラー時は `aria-invalid` を付ける。複数行入力の高さはページ側で指定してよい。`markLocked`：読み取り専用・操作できない間に背景色を変える（置き換え前に背景色を変えていた画面。ほかの画面にそろえるかはフェーズ2で決める） |
 | `StatusBadge` | 状態ラベル | `tone`：`info`（案内）・`success`（成功）・`warning`（注意）・`danger`（エラー）・`neutral`（終了） |
 | `Card` | 白背景・薄い境界線のカード | `as`：`section`・`article` など。`stack`：中身を縦に並べる |
 | `PageHeader` | ページの見出し | `title`（`<h1>`）・`description`・`actions`（主要操作） |

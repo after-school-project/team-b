@@ -87,22 +87,31 @@ export function FieldError({ scalable = false, className, ...props }: FieldMessa
   return <p {...props} className={cx(styles.error, scalable && styles.scalable, className)} />;
 }
 
+export type ControlOptions = {
+  /**
+   * 読み取り専用（readOnly）の間は薄い背景色、操作できない（disabled）間は灰色の背景にする。
+   * 既定では背景色を変えない。置き換え前に背景色を変えていた画面（ログイン、お知らせ・イベントの投稿フォーム）で使う。
+   * ほかの画面にそろえるかはデザイン改修のフェーズ2で決める。
+   */
+  markLocked?: boolean;
+};
+
 /** 入力欄・複数行入力・選択肢に共通のクラス名を返す。 */
-export function controlClassName(className?: string) {
-  return cx(styles.control, className);
+export function controlClassName(className?: string, { markLocked = false }: ControlOptions = {}) {
+  return cx(styles.control, markLocked && styles.markLocked, className);
 }
 
 /** 1行の入力欄。 */
-export function TextInput({ className, ...props }: ComponentPropsWithRef<"input">) {
-  return <input {...props} className={controlClassName(className)} />;
+export function TextInput({ markLocked, className, ...props }: ComponentPropsWithRef<"input"> & ControlOptions) {
+  return <input {...props} className={controlClassName(className, { markLocked })} />;
 }
 
 /** 複数行の入力欄。高さはページ側で `className` から指定できる。 */
-export function TextArea({ className, ...props }: ComponentPropsWithRef<"textarea">) {
-  return <textarea {...props} className={controlClassName(className)} />;
+export function TextArea({ markLocked, className, ...props }: ComponentPropsWithRef<"textarea"> & ControlOptions) {
+  return <textarea {...props} className={controlClassName(className, { markLocked })} />;
 }
 
 /** 選択肢。 */
-export function Select({ className, ...props }: ComponentPropsWithRef<"select">) {
-  return <select {...props} className={controlClassName(className)} />;
+export function Select({ markLocked, className, ...props }: ComponentPropsWithRef<"select"> & ControlOptions) {
+  return <select {...props} className={controlClassName(className, { markLocked })} />;
 }

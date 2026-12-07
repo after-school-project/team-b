@@ -59,6 +59,14 @@ describe("入力項目", () => {
     expect(render(createElement(FieldLabel, { htmlFor: "a" }, "状態"))).not.toContain("compact");
   });
 
+  it("変更できない状態の背景色は markLocked を指定したときだけクラス名で付け、属性として渡さない", () => {
+    const marked = render(createElement(TextInput, { id: "t", readOnly: true, markLocked: true }));
+    expect(marked).toMatch(/class="[^"]*markLocked[^"]*"/);
+    expect(marked).not.toMatch(/marklocked=/i);
+    expect(render(createElement(TextArea, { id: "b", readOnly: true }))).not.toContain("markLocked");
+    expect(render(createElement(Select, { id: "s", disabled: true, markLocked: true }))).toMatch(/class="[^"]*markLocked[^"]*"/);
+  });
+
   it("入力欄の id・aria 属性・値をそのまま渡す", () => {
     const input = render(createElement(TextInput, {
       id: "q", name: "q", defaultValue: "x", "aria-invalid": true, "aria-describedby": "q-help q-error",
