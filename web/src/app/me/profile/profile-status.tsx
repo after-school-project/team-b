@@ -1,3 +1,4 @@
+import { Card, SectionHeading, StatusBadge } from "@/components/ui";
 import type { MyProfile } from "@/profile/my-profile";
 import styles from "./page.module.css";
 
@@ -23,10 +24,10 @@ export function ProfileStatus({ profile, headingId }: { profile: MyProfile; head
   const decided = review && review.status !== "pending" ? { ...review, status: review.status } : null;
 
   return (
-    <section className={styles.card} aria-labelledby={headingId}>
-      <h2 id={headingId} className={styles.sectionTitle}>公開状態</h2>
+    <Card as="section" stack aria-labelledby={headingId}>
+      <SectionHeading id={headingId}>公開状態</SectionHeading>
       <p className={styles.stateRow}>
-        <span className={hidden ? styles.badgeWarning : styles.badgeSuccess}>{hidden ? "非表示" : "公開中"}</span>
+        <StatusBadge tone={hidden ? "warning" : "success"}>{hidden ? "非表示" : "公開中"}</StatusBadge>
         {hidden
           ? "プロフィールは管理者により非表示になっています。ほかの利用者には表示されません。"
           : "ほかの利用者に、公開を許可した項目が表示されます。"}
@@ -39,7 +40,7 @@ export function ProfileStatus({ profile, headingId }: { profile: MyProfile; head
             <dl className={styles.details}>
               <div>
                 <dt>審査中の申請</dt>
-                <dd><span className={styles.badgeWarning}>承認待ち</span></dd>
+                <dd><StatusBadge tone="warning">承認待ち</StatusBadge></dd>
               </div>
               <div>
                 <dt>申請日時</dt>
@@ -60,9 +61,9 @@ export function ProfileStatus({ profile, headingId }: { profile: MyProfile; head
               <div>
                 <dt>前回の審査結果</dt>
                 <dd>
-                  <span className={decided.status === "approved" ? styles.badgeSuccess : styles.badgeDanger}>
+                  <StatusBadge tone={decided.status === "approved" ? "success" : "danger"}>
                     {decisionLabels[decided.status]}
-                  </span>
+                  </StatusBadge>
                 </dd>
               </div>
               {decided.decidedAt ? (
@@ -81,6 +82,6 @@ export function ProfileStatus({ profile, headingId }: { profile: MyProfile; head
           ) : null}
         </div>
       ) : null}
-    </section>
+    </Card>
   );
 }

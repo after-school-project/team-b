@@ -289,7 +289,7 @@ font-family:
 | `Button` | `<button>` のボタン | `variant`：`primary`（主要）・`secondary`（副次）・`danger`（危険）・`text`（文字。下線付き）・`quiet`（控えめ）・`dangerQuiet`（控えめな危険操作）。`wide`：横の余白を広く取る。`pending`：送信中 |
 | `buttonClassName()` | リンク（`<Link>`）などをボタンと同じ見た目にする | `Button` と同じ `variant`・`wide` |
 | `Field` | ラベル・入力欄・補足説明・エラーをまとめる枠 | `relaxed`：項目内の間隔を広く取る |
-| `FieldLabel`・`FieldLegend` | 入力欄のラベル、`<fieldset>` の見出し | `required`（「必須」）・`optional`（「任意」） |
+| `FieldLabel`・`FieldLegend` | 入力欄のラベル、`<fieldset>` の見出し | `required`（「必須」）・`optional`（「任意」）。`compact`：文字を小さくし見出しの色にする（絞り込み・投稿フォームなど） |
 | `FieldHint`・`FieldError` | 補足説明、項目のエラー | 入力欄の `aria-describedby` から `id` で参照する |
 | `TextInput`・`TextArea`・`Select` | 入力欄・複数行入力・選択肢 | エラー時は `aria-invalid` を付ける。複数行入力の高さはページ側で指定してよい |
 | `StatusBadge` | 状態ラベル | `tone`：`info`（案内）・`success`（成功）・`warning`（注意）・`danger`（エラー）・`neutral`（終了） |
@@ -300,7 +300,8 @@ font-family:
 - 部品は見た目だけを受け持つ。要素の `id`、`aria-*` 属性、`type`、アクセシブルな名前は呼び出し側で指定し、そのまま要素に渡る。
 - `Button` は `type` を補わない。フォーム内のボタンには必ず `type` を指定する。
 - 送信中は `pending` を指定し、「保存中…」などの文言を表示する。`pending` は操作できない状態にして二重送信を防ぐ。フォーカスを保つため `disabled` にしない場合は、`aria-disabled` を付けると同じ見た目になる。
-- ページの `className` では、配置・幅・高さなどページ固有の指定だけを追加し、部品の色・境界線・文字の指定を上書きしない。
+- ページの `className` では、配置・幅・高さ・余白などページ固有の指定だけを追加し、部品の色・境界線・文字の指定を上書きしない。
+- 部品と同じ CSS プロパティをページ側で指定する場合は、要素名や親要素を付けて詳細度を上げる（例：`textarea.bodyInput`）。CSS の読み込み順に頼らない。
 
 ## 9. 最初に実装する画面
 

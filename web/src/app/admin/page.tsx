@@ -8,6 +8,7 @@ import { AdminAccessDenied } from "@/components/app-shell/AdminAccessDenied";
 import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAdminScreen } from "@/components/app-shell/screen";
 import { readForScreen } from "@/db/screen-read";
+import { statusBadgeClassName } from "@/components/ui";
 import styles from "./admin.module.css";
 import dashboardStyles from "./user-administration.module.css";
 
@@ -48,7 +49,7 @@ export default async function AdminDashboardPage() {
             {cards.filter(({ enabled }) => enabled).map(({ href, label, count }) => (
               <li key={href} className={styles.card}>
                 {matchesScreenRoute(href) ? <Link className={styles.itemLink} href={href}>{label}</Link>
-                  : <p className={styles.text}>{label}<span className={styles.badgeInfo}>準備中</span></p>}
+                  : <p className={styles.text}>{label}<span className={statusBadgeClassName("info")}>準備中</span></p>}
                 <p className={dashboardStyles.total}>{count}件</p>
               </li>
             ))}

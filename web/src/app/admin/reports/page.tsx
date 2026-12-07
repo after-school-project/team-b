@@ -8,6 +8,7 @@ import { requireAdminScreen } from "@/components/app-shell/screen";
 import { readForScreen } from "@/db/screen-read";
 import { listCases, parseCaseList, readCases } from "@/reports/case-reads";
 import { casePriorities, casePriorityLabels, caseStatuses, caseStatusLabels, reportTargetLabels, reportTargetTypes } from "@/reports/labels";
+import { buttonClassName, controlClassName, fieldClassName, statusBadgeClassName } from "@/components/ui";
 import styles from "../admin.module.css";
 import { formatDateTime } from "../labels";
 import reportStyles from "./reports.module.css";
@@ -63,29 +64,29 @@ export default async function ReportCasesPage({ searchParams }: { searchParams: 
           </h2>
           <form action={path} className={reportStyles.filters} aria-label="通報案件の絞り込み">
             {handoffs ? <input type="hidden" name="tab" value="handoff" /> : null}
-            <label className={styles.field}>対応状態
-              <select className={reportStyles.input} name="status" defaultValue={filters.get("status") ?? (handoffs ? "all" : "unhandled")}>
+            <label className={fieldClassName({ relaxed: true })}>対応状態
+              <select className={controlClassName()} name="status" defaultValue={filters.get("status") ?? (handoffs ? "all" : "unhandled")}>
                 <option value="all">すべて</option>
                 {caseStatuses.filter((status) => !handoffs || status !== "closed")
                   .map((status) => <option key={status} value={status}>{caseStatusLabels[status]}</option>)}
               </select>
             </label>
-            <label className={styles.field}>優先度
-              <select className={reportStyles.input} name="priority" defaultValue={filters.get("priority") ?? ""}>
+            <label className={fieldClassName({ relaxed: true })}>優先度
+              <select className={controlClassName()} name="priority" defaultValue={filters.get("priority") ?? ""}>
                 <option value="">すべて</option>
                 {casePriorities.map((priority) => <option key={priority} value={priority}>{casePriorityLabels[priority]}</option>)}
               </select>
             </label>
-            <label className={styles.field}>対象種別
-              <select className={reportStyles.input} name="targetType" defaultValue={filters.get("targetType") ?? ""}>
+            <label className={fieldClassName({ relaxed: true })}>対象種別
+              <select className={controlClassName()} name="targetType" defaultValue={filters.get("targetType") ?? ""}>
                 <option value="">すべて</option>
                 {reportTargetTypes.map((type) => <option key={type} value={type}>{reportTargetLabels[type]}</option>)}
               </select>
             </label>
-            {!handoffs ? <label className={styles.field}>担当者の利用者ID
-              <input className={reportStyles.input} name="assigneeId" defaultValue={filters.get("assigneeId") ?? ""} />
+            {!handoffs ? <label className={fieldClassName({ relaxed: true })}>担当者の利用者ID
+              <input className={controlClassName()} name="assigneeId" defaultValue={filters.get("assigneeId") ?? ""} />
             </label> : null}
-            <button className={styles.secondaryButton} type="submit">絞り込む</button>
+            <button className={buttonClassName({ variant: "secondary", wide: true })} type="submit">絞り込む</button>
           </form>
           {!result ? <div className={styles.formError} role="alert"><p>一覧の条件を確認してください。</p><Link href={tabPath}>条件を解除する</Link></div>
             : result.data.items.length === 0 ? <p className={styles.text}>条件に一致する案件はありません。</p>
@@ -93,9 +94,9 @@ export default async function ReportCasesPage({ searchParams }: { searchParams: 
                 {result.data.items.map((item) => (
                   <li className={reportStyles.caseRow} key={item.id}>
                     <div className={reportStyles.inlineList}>
-                      <span className={item.status === "closed" ? styles.badgeSuccess : styles.badgeInfo}>{caseStatusLabels[item.status]}</span>
-                      {item.handoffPending ? <span className={styles.badgeWarning}>引継ぎ待ち</span> : null}
-                      {item.schoolOnly ? <span className={styles.badgeInfo}>学校専用</span> : null}
+                      <span className={item.status === "closed" ? statusBadgeClassName("success") : statusBadgeClassName("info")}>{caseStatusLabels[item.status]}</span>
+                      {item.handoffPending ? <span className={statusBadgeClassName("warning")}>引継ぎ待ち</span> : null}
+                      {item.schoolOnly ? <span className={statusBadgeClassName("info")}>学校専用</span> : null}
                     </div>
                     <Link className={styles.itemLink} href={`${path}/${item.id}${handoffs ? "?tab=handoff" : ""}`}>
                       {reportTargetLabels[item.target.type]} · {item.target.label ?? (item.target.sourceState === "deleted" ? "削除済み" : item.target.subjectUserId)}

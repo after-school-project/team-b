@@ -12,6 +12,7 @@ import { readForScreen } from "@/db/screen-read";
 import {
   listAdminEventRequests, listAdminEvents, parseAdminEventQuery, parseAdminEventRequestQuery, syncEndedEventRequests,
 } from "@/events/admin";
+import { statusBadgeClassName } from "@/components/ui";
 import styles from "../admin.module.css";
 import { formatDateTime } from "../labels";
 import {
@@ -148,7 +149,7 @@ export default async function AdminEventsPage({ searchParams }: { searchParams: 
           {items.map(({ request, title, canReview }) => (
             <li className={styles.listItem} key={request.id}>
               <span className={reviewBadge[request.status]}>{reviewLabels[request.status]}</span>
-              {request.needsDateCorrection ? <span className={styles.badgeDanger}>要開催日修正</span> : null}
+              {request.needsDateCorrection ? <span className={statusBadgeClassName("danger")}>要開催日修正</span> : null}
               <Link className={styles.itemLink} href={`${listPath}/${request.resourceId}?request=${request.id}`}>{title}</Link>
               <span className={styles.meta}>{requestKindLabels[request.kind]} · {formatDateTime(request.submittedAt)}
                 {request.status === "pending" && !canReview ? " · 審査不可" : ""}</span>

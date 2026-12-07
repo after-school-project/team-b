@@ -2,7 +2,7 @@
 
 import { countCharacters } from "@/profile/limits";
 import { reasonMaxLength } from "@/api/input-limits";
-import styles from "./admin.module.css";
+import { Field, FieldError, FieldHint, FieldLabel, TextArea } from "@/components/ui";
 
 /** 理由の入力の案内。空白だけの入力と、コードポイントで上限を超える入力を送信前に示す（API設計書 §3 Reason）。 */
 export function reasonError(reason: string, label: string): string | null {
@@ -25,12 +25,11 @@ export function ReasonField({ id, label, required, help, value, error, disabled,
   onChange: (value: string) => void;
 }) {
   return (
-    <div className={styles.field}>
-      <label className={styles.label} htmlFor={id}>{label}<span className={styles.required}>{required}</span></label>
+    <Field relaxed>
+      <FieldLabel htmlFor={id} required={required}>{label}</FieldLabel>
       {/* maxLength はUTF-16単位で切り詰めるため付けない。文字数はサーバーと同じコードポイントで確認する。 */}
-      <textarea
+      <TextArea
         id={id}
-        className={styles.textarea}
         rows={4}
         value={value}
         disabled={disabled}
@@ -38,8 +37,8 @@ export function ReasonField({ id, label, required, help, value, error, disabled,
         aria-invalid={error ? true : undefined}
         aria-describedby={[error ? `${id}-error` : "", `${id}-help`].filter(Boolean).join(" ")}
       />
-      {error ? <p id={`${id}-error`} className={styles.fieldError}>{error}</p> : null}
-      <p id={`${id}-help`} className={styles.help}>{help}{reasonMaxLength}文字以内（{countCharacters(value)}文字）</p>
-    </div>
+      {error ? <FieldError id={`${id}-error`}>{error}</FieldError> : null}
+      <FieldHint id={`${id}-help`}>{help}{reasonMaxLength}文字以内（{countCharacters(value)}文字）</FieldHint>
+    </Field>
   );
 }

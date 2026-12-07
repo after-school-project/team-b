@@ -13,6 +13,7 @@ import { loadAdminEvent, loadAdminEventRequest } from "@/events/admin";
 import type { EventReviewRequest, ManagedEvent } from "@/events/my-events";
 import { withdrawRequestsOfEndedEvents } from "@/events/request-expiry";
 import { EventContentDetails } from "../../../events/event-content";
+import { statusBadgeClassName } from "@/components/ui";
 import styles from "../../admin.module.css";
 import { formatDateTime } from "../../labels";
 import { EventAction } from "../event-action";
@@ -40,7 +41,7 @@ function Review({ request, viewerId }: { request: EventReviewRequest; viewerId: 
       <h2 className={styles.sectionTitle}>{request.content.title}</h2>
       <p className={styles.badges}>
         <span className={reviewBadge[request.status]}>{reviewLabels[request.status]}</span>
-        {request.needsDateCorrection ? <span className={styles.badgeDanger}>要開催日修正</span> : null}
+        {request.needsDateCorrection ? <span className={statusBadgeClassName("danger")}>要開催日修正</span> : null}
       </p>
       <dl className={styles.details}>
         <div><dt>申請種別</dt><dd>{requestKindLabels[request.kind]}</dd></div>

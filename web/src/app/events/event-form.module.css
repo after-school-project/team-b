@@ -1,7 +1,6 @@
 .formPage,
 .header,
 .form,
-.field,
 .fieldset,
 .completed {
   display: grid;
@@ -15,7 +14,6 @@
 }
 
 .header,
-.field,
 .fieldset {
   gap: var(--space-2);
 }
@@ -31,13 +29,8 @@
   line-height: 1.4;
 }
 
-.lead,
-.help {
+.lead {
   color: var(--color-text-muted);
-}
-
-.help {
-  font-size: 0.875rem;
 }
 
 .form {
@@ -60,17 +53,6 @@
   border: 0;
 }
 
-.label {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 0;
-  color: var(--color-heading);
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
 .required,
 .optional {
   padding-inline: var(--space-2);
@@ -89,36 +71,13 @@
   background: var(--color-neutral-bg);
 }
 
-.input,
-.textarea,
-.shortTextarea {
-  width: 100%;
-  min-width: 0;
-  min-height: var(--control-min-size);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-control-border);
-  border-radius: var(--radius-control);
-  color: var(--color-text);
-  background: var(--color-surface);
-  font: inherit;
-}
-
-.textarea {
+/* 複数行入力の最小の高さ。共通の入力欄より優先させるため要素名を付ける。 */
+textarea.descriptionInput {
   min-height: 12rem;
-  resize: vertical;
 }
 
-.shortTextarea {
+textarea.shortTextarea {
   min-height: 4.5rem;
-  resize: vertical;
-}
-
-:is(.input, .textarea, .shortTextarea)[aria-invalid] {
-  border-color: var(--color-danger);
-}
-
-:is(.input, .textarea, .shortTextarea)[readonly] {
-  background: var(--color-bg);
 }
 
 .choices {
@@ -141,19 +100,11 @@
   margin: 0;
 }
 
-.fieldError,
-.formError {
-  color: var(--color-danger);
-}
-
-.fieldError {
-  font-size: 0.875rem;
-}
-
 .formError {
   padding: var(--space-3);
   border: 1px solid var(--color-danger);
   border-radius: var(--radius-card);
+  color: var(--color-danger);
   background: var(--color-danger-bg);
 }
 
@@ -173,50 +124,9 @@
   gap: var(--space-3);
 }
 
-.primaryButton,
-.secondaryButton,
-.textButton {
-  display: inline-flex;
+/* 共通のボタンを縦並び（grid）の中でも内容の幅に保つ。 */
+.fitContent {
   width: fit-content;
-  max-width: 100%;
-  min-height: var(--control-min-size);
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-2) var(--space-4);
-  border: 1px solid var(--color-primary);
-  border-radius: var(--radius-control);
-  color: var(--color-on-primary);
-  background: var(--color-primary);
-  font: inherit;
-  font-weight: 600;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.primaryButton:hover {
-  background: var(--color-primary-hover);
-}
-
-.primaryButton:disabled {
-  cursor: wait;
-  opacity: 0.7;
-}
-
-.secondaryButton {
-  border-color: var(--color-control-border);
-  color: var(--color-heading);
-  background: var(--color-surface);
-}
-
-.textButton {
-  border-color: transparent;
-  color: var(--color-link);
-  background: transparent;
-}
-
-.secondaryButton:hover,
-.textButton:hover {
-  background: var(--color-surface-subtle);
 }
 
 @media (min-width: 768px) {

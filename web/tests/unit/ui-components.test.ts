@@ -52,6 +52,13 @@ describe("入力項目", () => {
     expect(render(createElement(FieldLabel, { htmlFor: "a" }, "キーワード"))).not.toContain("<span");
   });
 
+  it("控えめなラベルはクラス名で切り替え、compact を属性として渡さない", () => {
+    const compact = render(createElement(FieldLabel, { htmlFor: "a", compact: true }, "状態"));
+    expect(compact).toMatch(/^<label for="a" class="[^"]*compact[^"]*">状態<\/label>$/);
+    expect(render(createElement(FieldLegend, { compact: true }, "開催形式"))).toMatch(/^<legend class="[^"]*compact[^"]*">開催形式<\/legend>$/);
+    expect(render(createElement(FieldLabel, { htmlFor: "a" }, "状態"))).not.toContain("compact");
+  });
+
   it("入力欄の id・aria 属性・値をそのまま渡す", () => {
     const input = render(createElement(TextInput, {
       id: "q", name: "q", defaultValue: "x", "aria-invalid": true, "aria-describedby": "q-help q-error",

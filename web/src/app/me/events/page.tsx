@@ -9,6 +9,7 @@ import type { ScreenSearchParams } from "@/auth/screen";
 import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAppScreen } from "@/components/app-shell/screen";
 import { EmptyState } from "@/components/feedback/StateMessage";
+import { fieldClassName, Select } from "@/components/ui";
 import { readForScreen } from "@/db/screen-read";
 import type { HoldingState } from "@/events/holding-state";
 import {
@@ -137,16 +138,16 @@ async function EventList({ viewer, params, position }: {
       </div>
       <form key={firstPage.toString()} action="/me/events" method="get" aria-label="自分のイベントの絞り込み" className={eventStyles.panel}>
         <div className={eventStyles.selects}>
-          <label className={eventStyles.field}>状態
-            <select name="state" defaultValue={position.get("state") ?? "all"}>
+          <label className={fieldClassName({ className: eventStyles.filterLabel })}>状態
+            <Select name="state" defaultValue={position.get("state") ?? "all"}>
               {myEventStates.map((state) => <option key={state} value={state}>{stateLabels[state]}</option>)}
-            </select>
+            </Select>
           </label>
-          <label className={eventStyles.field}>並び順
-            <select name="sort" defaultValue={position.get("sort") ?? "created_desc"}>
+          <label className={fieldClassName({ className: eventStyles.filterLabel })}>並び順
+            <Select name="sort" defaultValue={position.get("sort") ?? "created_desc"}>
               <option value="created_desc">登録日時が新しい順</option>
               <option value="starts_asc">開催日時が近い順</option>
-            </select>
+            </Select>
           </label>
         </div>
         <div className={eventStyles.actions}>

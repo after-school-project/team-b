@@ -9,6 +9,7 @@ import { deletedNoticeRetentionDays } from "@/auth/visibility";
 import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAppScreen } from "@/components/app-shell/screen";
 import { readForScreen } from "@/db/screen-read";
+import { buttonClassName } from "@/components/ui";
 import {
   listMyNoticeRequests, loadMyNotice, loadMyNoticeRequest, parseMyNoticeQuery, parseRequestQuery, searchMyNotices,
   type ManagedNoticeListItem,
@@ -57,7 +58,7 @@ async function NoticeList({ viewer, params, position }: {
       <NoticeSectionNav current="mine" />
       <header className={styles.pageHeading}>
         <h1 className={styles.title}>自分のお知らせ</h1>
-        {canCreate ? <Link className={styles.primaryButton} href={withNoticeQuery("/notices/new", new URLSearchParams({ from: "mine", ...Object.fromEntries(position) }))}>お知らせを作成</Link> : null}
+        {canCreate ? <Link className={buttonClassName({ className: styles.fitContent })} href={withNoticeQuery("/notices/new", new URLSearchParams({ from: "mine", ...Object.fromEntries(position) }))}>お知らせを作成</Link> : null}
       </header>
       <MyNoticeFilter state={position.get("state") ?? "all"} sort={position.get("sort") ?? "created_desc"} />
       {invalid ? (
@@ -100,7 +101,7 @@ async function NoticeDetails({ viewer, params, position }: {
         <>
           <NoticeBreadcrumbs items={[listCrumb, detailCrumb, { label: kind, href: requestHref }, { label: "再申請" }]} />
           <h1 className={styles.title}>再申請できません</h1>
-          <Link className={styles.secondaryButton} href={requestHref}>申請詳細へ戻る</Link>
+          <Link className={buttonClassName({ variant: "secondary", className: styles.fitContent })} href={requestHref}>申請詳細へ戻る</Link>
         </>
       );
       return (

@@ -5,6 +5,9 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import type { EventContent } from "@/events/event-detail";
 import { requiredPlaceFields, type EventFormat } from "@/events/event-format";
+import {
+  Button, buttonClassName, Field, FieldError, FieldHint, FieldLabel, FieldLegend, TextArea, TextInput,
+} from "@/components/ui";
 import { formatLabels } from "./labels";
 import {
   sendMutation, SubmitError, type ApiEnvelope, type FieldErrors, type FieldName, type PendingMutation,
@@ -176,7 +179,7 @@ export function EventForm(props: FormProps) {
 
   function errorFor(name: FieldName) {
     return fieldErrors[name]
-      ? <p id={`event-${name}-error`} className={styles.fieldError}>{fieldErrors[name]}</p>
+      ? <FieldError id={`event-${name}-error`}>{fieldErrors[name]}</FieldError>
       : null;
   }
 
@@ -208,53 +211,53 @@ export function EventForm(props: FormProps) {
         <div className={styles.completed} role="status">
           <p>{completed}</p>
           <div className={styles.actions}>
-            <Link className={styles.secondaryButton} href="/me/events">自分のイベントへ</Link>
+            <Link className={buttonClassName({ variant: "secondary", className: styles.fitContent })} href="/me/events">自分のイベントへ</Link>
           </div>
         </div>
       ) : null}
       <form className={styles.form} onSubmit={submit}>
         {error ? <p className={styles.formError} role="alert">{error}</p> : null}
-        <div className={styles.field}>
-          <label className={styles.label} htmlFor="event-title">タイトル<span className={styles.required}>必須</span></label>
-          <input id="event-title" className={styles.input} value={title} required readOnly={locked}
+        <Field relaxed>
+          <FieldLabel compact htmlFor="event-title">タイトル<span className={styles.required}>必須</span></FieldLabel>
+          <TextInput id="event-title" value={title} required readOnly={locked}
             aria-invalid={fieldErrors.title ? true : undefined} aria-describedby={describedBy("title", "event-title-help")}
             onChange={(event) => setTitle(event.target.value)} />
-          <p id="event-title-help" className={styles.help}>100文字まで</p>
+          <FieldHint id="event-title-help">100文字まで</FieldHint>
           {errorFor("title")}
-        </div>
-        <div className={styles.field}>
-          <label className={styles.label} htmlFor="event-description">概要<span className={styles.required}>必須</span></label>
-          <textarea id="event-description" className={styles.textarea} value={description} required rows={8} readOnly={locked}
+        </Field>
+        <Field relaxed>
+          <FieldLabel compact htmlFor="event-description">概要<span className={styles.required}>必須</span></FieldLabel>
+          <TextArea id="event-description" className={styles.descriptionInput} value={description} required rows={8} readOnly={locked}
             aria-invalid={fieldErrors.description ? true : undefined}
             aria-describedby={describedBy("description", "event-description-help")}
             onChange={(event) => setDescription(event.target.value)} />
-          <p id="event-description-help" className={styles.help}>プレーンテキストで10,000文字まで</p>
+          <FieldHint id="event-description-help">プレーンテキストで10,000文字まで</FieldHint>
           {errorFor("description")}
-        </div>
+        </Field>
         <div className={styles.dates}>
-          <div className={styles.field}>
-            <label className={styles.label} htmlFor="event-starts-at">開始日時<span className={styles.required}>必須</span></label>
-            <input id="event-starts-at" className={styles.input} type="datetime-local" value={startsAt} required readOnly={locked}
+          <Field relaxed>
+            <FieldLabel compact htmlFor="event-starts-at">開始日時<span className={styles.required}>必須</span></FieldLabel>
+            <TextInput id="event-starts-at" type="datetime-local" value={startsAt} required readOnly={locked}
               min={minStartsAt}
               aria-invalid={fieldErrors.startsAt ? true : undefined} aria-describedby={describedBy("startsAt", "event-starts-at-help")}
               onChange={(event) => setStartsAt(event.target.value)} />
-            <p id="event-starts-at-help" className={styles.help}>
+            <FieldHint id="event-starts-at-help">
               日本時間{minStartsAt ? "。開始日は今日以降（今日の開始時刻を過ぎていても登録できます）" : ""}
-            </p>
+            </FieldHint>
             {errorFor("startsAt")}
-          </div>
-          <div className={styles.field}>
-            <label className={styles.label} htmlFor="event-ends-at">終了日時<span className={styles.optional}>任意</span></label>
-            <input id="event-ends-at" className={styles.input} type="datetime-local" value={endsAt} readOnly={locked}
+          </Field>
+          <Field relaxed>
+            <FieldLabel compact htmlFor="event-ends-at">終了日時<span className={styles.optional}>任意</span></FieldLabel>
+            <TextInput id="event-ends-at" type="datetime-local" value={endsAt} readOnly={locked}
               min={startsAt || undefined}
               aria-invalid={fieldErrors.endsAt ? true : undefined} aria-describedby={describedBy("endsAt", "event-ends-at-help")}
               onChange={(event) => setEndsAt(event.target.value)} />
-            <p id="event-ends-at-help" className={styles.help}>日本時間。開始日時より後。未入力の場合は開始日の翌日0時に終了します</p>
+            <FieldHint id="event-ends-at-help">日本時間。開始日時より後。未入力の場合は開始日の翌日0時に終了します</FieldHint>
             {errorFor("endsAt")}
-          </div>
+          </Field>
         </div>
         <fieldset className={styles.fieldset} aria-describedby={fieldErrors.format ? "event-format-error" : undefined}>
-          <legend className={styles.label}>開催形式<span className={styles.required}>必須</span></legend>
+          <FieldLegend compact>開催形式<span className={styles.required}>必須</span></FieldLegend>
           <div className={styles.choices}>
             {(Object.keys(formatLabels) as EventFormat[]).map((value) => (
               <label key={value} className={styles.choice}>
@@ -267,42 +270,42 @@ export function EventForm(props: FormProps) {
           {errorFor("format")}
         </fieldset>
         {placeFields.includes("venue") ? (
-          <div className={styles.field}>
-            <label className={styles.label} htmlFor="event-venue">開催場所<span className={styles.required}>必須</span></label>
-            <textarea id="event-venue" className={styles.shortTextarea} value={venue} required rows={2} readOnly={locked}
+          <Field relaxed>
+            <FieldLabel compact htmlFor="event-venue">開催場所<span className={styles.required}>必須</span></FieldLabel>
+            <TextArea id="event-venue" className={styles.shortTextarea} value={venue} required rows={2} readOnly={locked}
               aria-invalid={fieldErrors.venue ? true : undefined} aria-describedby={describedBy("venue", "event-venue-help")}
               onChange={(event) => setVenue(event.target.value)} />
-            <p id="event-venue-help" className={styles.help}>2,000文字まで</p>
+            <FieldHint id="event-venue-help">2,000文字まで</FieldHint>
             {errorFor("venue")}
-          </div>
+          </Field>
         ) : null}
         {placeFields.includes("participationInfo") ? (
-          <div className={styles.field}>
-            <label className={styles.label} htmlFor="event-participation">参加方法<span className={styles.required}>必須</span></label>
-            <textarea id="event-participation" className={styles.shortTextarea} value={participationInfo} required rows={3}
+          <Field relaxed>
+            <FieldLabel compact htmlFor="event-participation">参加方法<span className={styles.required}>必須</span></FieldLabel>
+            <TextArea id="event-participation" className={styles.shortTextarea} value={participationInfo} required rows={3}
               readOnly={locked} aria-invalid={fieldErrors.participationInfo ? true : undefined}
               aria-describedby={describedBy("participationInfo", "event-participation-help")}
               onChange={(event) => setParticipationInfo(event.target.value)} />
-            <p id="event-participation-help" className={styles.help}>オンラインでの参加方法など。2,000文字まで</p>
+            <FieldHint id="event-participation-help">オンラインでの参加方法など。2,000文字まで</FieldHint>
             {errorFor("participationInfo")}
-          </div>
+          </Field>
         ) : null}
-        <div className={styles.field}>
-          <label className={styles.label} htmlFor="event-external-url">外部URL<span className={styles.optional}>任意</span></label>
-          <input id="event-external-url" className={styles.input} type="url" inputMode="url" value={externalUrl} readOnly={locked}
+        <Field relaxed>
+          <FieldLabel compact htmlFor="event-external-url">外部URL<span className={styles.optional}>任意</span></FieldLabel>
+          <TextInput id="event-external-url" type="url" inputMode="url" value={externalUrl} readOnly={locked}
             aria-invalid={fieldErrors.externalUrl ? true : undefined}
             aria-describedby={describedBy("externalUrl", "event-external-url-help")}
             onChange={(event) => setExternalUrl(event.target.value)} />
-          <p id="event-external-url-help" className={styles.help}>申込先など。http:// または https:// で始まるURL</p>
+          <FieldHint id="event-external-url-help">申込先など。http:// または https:// で始まるURL</FieldHint>
           {errorFor("externalUrl")}
-        </div>
+        </Field>
         {completed ? null : (
           <div className={styles.actions}>
-            <button className={styles.primaryButton} type="submit" disabled={busy}>
+            <Button className={styles.fitContent} type="submit" pending={busy}>
               {busy ? "処理中…"
                 : mode === "modify" ? "修正を保存する" : mode === "resubmit" ? "再申請する" : submitLabels[submission]}
-            </button>
-            <Link className={styles.textButton} href={cancelHref}>キャンセル</Link>
+            </Button>
+            <Link className={buttonClassName({ variant: "quiet", className: styles.fitContent })} href={cancelHref}>キャンセル</Link>
           </div>
         )}
       </form>

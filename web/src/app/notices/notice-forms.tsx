@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import type { NoticeContent } from "@/notices/notices";
 import { NOTICE_CATEGORY } from "@/notices/category";
+import { Button, buttonClassName, Field, FieldHint, FieldLabel, TextArea, TextInput } from "@/components/ui";
 import { myNoticeHref } from "./notice-links";
 import styles from "./notices.module.css";
 
@@ -134,26 +135,26 @@ export function NoticeForm(props: FormProps) {
       </header>
       <form className={styles.form} onSubmit={submit}>
         {error ? <p className={styles.formError} role="alert">{error}</p> : null}
-        <div className={styles.field}>
-          <label className={styles.label} htmlFor="notice-title">タイトル</label>
-          <input id="notice-title" className={styles.input} value={title} required
+        <Field relaxed>
+          <FieldLabel compact htmlFor="notice-title">タイトル</FieldLabel>
+          <TextInput id="notice-title" value={title} required
             readOnly={busy || Boolean(acceptedRequest)}
             aria-describedby="notice-title-help" onChange={(event) => setTitle(event.target.value)} />
-          <p id="notice-title-help" className={styles.help}>100文字まで</p>
-        </div>
-        <div className={styles.field}>
-          <label className={styles.label} htmlFor="notice-body">本文</label>
-          <textarea id="notice-body" className={styles.textarea} value={body} required rows={11}
+          <FieldHint id="notice-title-help">100文字まで</FieldHint>
+        </Field>
+        <Field relaxed>
+          <FieldLabel compact htmlFor="notice-body">本文</FieldLabel>
+          <TextArea id="notice-body" className={styles.bodyInput} value={body} required rows={11}
             readOnly={busy || Boolean(acceptedRequest)}
             aria-describedby="notice-body-help" onChange={(event) => setBody(event.target.value)} />
-          <p id="notice-body-help" className={styles.help}>プレーンテキストで10,000文字まで</p>
-        </div>
+          <FieldHint id="notice-body-help">プレーンテキストで10,000文字まで</FieldHint>
+        </Field>
         <p className={styles.meta}>カテゴリー　{NOTICE_CATEGORY.name}</p>
         <div className={styles.actions}>
-          <button className={styles.primaryButton} type="submit" disabled={busy}>
+          <Button className={styles.fitContent} type="submit" pending={busy}>
             {busy ? "処理中…" : acceptedRequest ? "申請詳細を開く" : mode === "resubmit" ? "再申請する" : label}
-          </button>
-          <Link className={styles.textButton} href={acceptedRequest ? myNoticeHref({}, new URLSearchParams(props.listSearch)) : cancelHref}>
+          </Button>
+          <Link className={buttonClassName({ variant: "quiet", className: styles.fitContent })} href={acceptedRequest ? myNoticeHref({}, new URLSearchParams(props.listSearch)) : cancelHref}>
             {acceptedRequest ? "自分のお知らせへ" : "キャンセル"}
           </Link>
         </div>
@@ -199,9 +200,9 @@ export function ConfirmNoticeAction({ operation, subject, target, version, hasPe
 
   return (
     <>
-      <button type="button" className={styles.dangerQuiet} disabled={busy} onClick={() => dialog.current?.showModal()}>
+      <Button type="button" variant="dangerQuiet" className={styles.fitContent} pending={busy} onClick={() => dialog.current?.showModal()}>
         {label}
-      </button>
+      </Button>
       <dialog ref={dialog} className={styles.confirmDialog} aria-labelledby={`notice-${operation}-heading`}
         aria-describedby={`notice-${operation}-description`} onCancel={(event) => { if (busy) event.preventDefault(); }}>
         <form onSubmit={confirm} className={styles.dialogContent}>
@@ -214,11 +215,11 @@ export function ConfirmNoticeAction({ operation, subject, target, version, hasPe
           </p>
           {error ? <p className={styles.formError} role="alert">{error}</p> : null}
           <div className={styles.actions}>
-            <button autoFocus type="button" className={styles.secondaryButton} disabled={busy}
-              onClick={() => dialog.current?.close()}>キャンセル</button>
-            <button type="submit" className={styles.dangerButton} disabled={busy}>
+            <Button autoFocus type="button" variant="secondary" className={styles.fitContent} pending={busy}
+              onClick={() => dialog.current?.close()}>キャンセル</Button>
+            <Button type="submit" variant="danger" className={styles.fitContent} pending={busy}>
               {busy ? "処理中…" : deleting ? "削除する" : "取り下げる"}
-            </button>
+            </Button>
           </div>
         </form>
       </dialog>

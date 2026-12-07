@@ -4,13 +4,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { ProfileReview } from "@/profile/profile-reviews";
+import { buttonClassName, statusBadgeClassName } from "@/components/ui";
 import styles from "../admin.module.css";
 import { formatDateTime, reviewStatusLabels } from "../labels";
 import { ReasonField, reasonError } from "../reason-field";
 import { outcomeMessage } from "../submit-outcome";
 import { useSubmission } from "../use-submission";
 
-const statusBadges = { pending: styles.badgeWarning, approved: styles.badgeSuccess, rejected: styles.badgeDanger } as const;
+const statusBadges = { pending: statusBadgeClassName("warning"), approved: statusBadgeClassName("success"), rejected: statusBadgeClassName("danger") } as const;
 const optionalFieldLabels = { bio: "自己紹介", occupation: "職種", interests: "関心分野" } as const;
 const optionalFieldOrder = ["bio", "occupation", "interests"] as const;
 const doneMessages = {
@@ -111,14 +112,14 @@ export function ReviewDetail({ review, closeHref }: { review: ProfileReview; clo
             <div ref={alertBox} className={styles.formError} role="alert" tabIndex={-1}>
               <p>{alert.message}</p>
               {alert.reload ? (
-                <button type="button" className={styles.secondaryButton} onClick={() => window.location.reload()}>
+                <button type="button" className={buttonClassName({ variant: "secondary", wide: true })} onClick={() => window.location.reload()}>
                   最新の内容を読み込む
                 </button>
               ) : null}
             </div>
           ) : null}
           <div className={styles.actions}>
-            <button type="button" className={styles.primaryButton} disabled={sending} onClick={() => decide("approve")}>
+            <button type="button" className={buttonClassName({ wide: true })} disabled={sending} onClick={() => decide("approve")}>
               {action === "approve" ? "承認中…" : "承認する"}
             </button>
           </div>
@@ -128,7 +129,7 @@ export function ReviewDetail({ review, closeHref }: { review: ProfileReview; clo
               value={reason} error={error} disabled={sending} onChange={setReason}
             />
             <div className={styles.actions}>
-              <button type="button" className={styles.dangerButton} disabled={sending} onClick={() => decide("reject")}>
+              <button type="button" className={buttonClassName({ variant: "danger", wide: true })} disabled={sending} onClick={() => decide("reject")}>
                 {action === "reject" ? "却下中…" : "却下する"}
               </button>
             </div>

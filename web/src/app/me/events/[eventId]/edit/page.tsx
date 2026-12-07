@@ -8,6 +8,7 @@ import type { ScreenSearchParams } from "@/auth/screen";
 import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAppScreen } from "@/components/app-shell/screen";
 import { readForScreen } from "@/db/screen-read";
+import { buttonClassName } from "@/components/ui";
 import { loadEditableEvent } from "@/events/event-edit";
 import { loadMyEvent, loadMyEventRequest, type EventReviewRequest, type ManagedEvent } from "@/events/my-events";
 import { withdrawRequestsOfEndedEvents } from "@/events/request-expiry";
@@ -87,7 +88,7 @@ async function RequestEditor({ viewer, eventId, requestId, position }: {
         <>
           <h1 className={formStyles.title}>{mode === "modify" ? "申請を修正できません" : "再申請できません"}</h1>
           <p className={formStyles.lead}>{requestBlockedReason(request, event, viewer.profileState === "public")}</p>
-          <Link className={formStyles.secondaryButton} href={requestHref}>申請詳細へ戻る</Link>
+          <Link className={buttonClassName({ variant: "secondary", className: formStyles.fitContent })} href={requestHref}>申請詳細へ戻る</Link>
         </>
       )}
     </div>
@@ -154,7 +155,7 @@ export default async function EditEventPage({ params, searchParams }: {
           <>
             <h1 className={formStyles.title}>編集できません</h1>
             <p className={formStyles.lead}>{blockedReason(event, viewer.profileState === "public")}</p>
-            <Link className={formStyles.secondaryButton} href={cancelHref}>戻る</Link>
+            <Link className={buttonClassName({ variant: "secondary", className: formStyles.fitContent })} href={cancelHref}>戻る</Link>
           </>
         )}
       </div>

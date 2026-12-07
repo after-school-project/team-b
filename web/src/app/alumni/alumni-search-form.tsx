@@ -1,8 +1,9 @@
 import type { InputHTMLAttributes } from "react";
+import { Button, Field, FieldError, FieldHint, FieldLabel, TextInput } from "@/components/ui";
 import type { AlumniFieldErrors, AlumniFilterName, AlumniFilterValues } from "./field-errors";
 import styles from "./page.module.css";
 
-type FieldProps = {
+type AlumniFieldProps = {
   id: string;
   name: AlumniFilterName;
   label: string;
@@ -16,24 +17,23 @@ type FieldProps = {
 };
 
 /** 入力欄。補足とエラーを欄の近くに表示し、`aria-describedby` で関連付ける（docs/DESIGN.md §8.2）。 */
-function Field({ id, name, label, value, error, help, sharedHelpId, input }: FieldProps) {
+function AlumniField({ id, name, label, value, error, help, sharedHelpId, input }: AlumniFieldProps) {
   const helpId = help ? `${id}-help` : sharedHelpId;
   const errorId = error ? `${id}-error` : undefined;
   return (
-    <div className={styles.field}>
-      <label className={styles.label} htmlFor={id}>{label}</label>
-      <input
+    <Field>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <TextInput
         {...input}
         id={id}
-        className={styles.input}
         name={name}
         defaultValue={value}
         aria-invalid={error ? true : undefined}
         aria-describedby={[errorId, helpId].filter(Boolean).join(" ") || undefined}
       />
-      {error ? <p id={errorId} className={styles.fieldError}>{error}</p> : null}
-      {help ? <p id={helpId} className={styles.help}>{help}</p> : null}
-    </div>
+      {error ? <FieldError id={errorId}>{error}</FieldError> : null}
+      {help ? <FieldHint id={helpId}>{help}</FieldHint> : null}
+    </Field>
   );
 }
 
@@ -52,19 +52,19 @@ export function AlumniSearchForm({ values, errors }: { values: AlumniFilterValue
           <p className={styles.formError} role="alert">検索条件を確認してください。（{errorCount}件）</p>
         ) : null}
         {/* キーワードと学科に maxLength は付けない。UTF-16単位で切り詰められ、サーバーのコードポイントの検証（API設計書 §3）と合わない。 */}
-        <Field id="alumni-q" name="q" label="キーワード" value={values.q} error={errors.q}
+        <AlumniField id="alumni-q" name="q" label="キーワード" value={values.q} error={errors.q}
           help="公開表示名・学科と、公開されている自己紹介・職種・関心分野から探します。" />
-        <Field id="alumni-department" name="department" label="学科" value={values.department} error={errors.department} />
+        <AlumniField id="alumni-department" name="department" label="学科" value={values.department} error={errors.department} />
         <div className={styles.years}>
-          <Field id="alumni-entry" name="entryYear" label="入学年度" value={values.entryYear} error={errors.entryYear}
+          <AlumniField id="alumni-entry" name="entryYear" label="入学年度" value={values.entryYear} error={errors.entryYear}
             sharedHelpId="alumni-year-help" input={yearInput} />
-          <Field id="alumni-graduation" name="graduationYear" label="卒業年度" value={values.graduationYear}
+          <AlumniField id="alumni-graduation" name="graduationYear" label="卒業年度" value={values.graduationYear}
             error={errors.graduationYear} sharedHelpId="alumni-year-help" input={yearInput} />
         </div>
-        <p id="alumni-year-help" className={styles.help}>年度は4桁の数字（例：2026）で入力します。</p>
+        <FieldHint id="alumni-year-help">年度は4桁の数字（例：2026）で入力します。</FieldHint>
         <div className={styles.actions}>
-          <button type="submit" className={styles.primaryButton}>検索する</button>
-          <button type="submit" form="alumni-clear" className={styles.textButton}>条件をクリア</button>
+          <Button type="submit" wide>検索する</Button>
+          <Button type="submit" variant="text" form="alumni-clear">条件をクリア</Button>
         </div>
       </form>
       {/* 条件のクリアは項目のない別のフォームで送信する。検索前（同じURL）でもページを読み直し、未送信の入力も消す。 */}

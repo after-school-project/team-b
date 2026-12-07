@@ -12,6 +12,7 @@ import { AdminAccessDenied } from "@/components/app-shell/AdminAccessDenied";
 import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAdminScreen } from "@/components/app-shell/screen";
 import { readForScreen } from "@/db/screen-read";
+import { statusBadgeClassName } from "@/components/ui";
 import admin from "../admin.module.css";
 import { formatDateTime } from "../labels";
 import { candidateFilterErrors, candidateFilterNames, type CandidateFilterValues } from "./candidate-filters";
@@ -163,7 +164,7 @@ async function CorrectionView({ viewer, params }: ViewProps) {
           <ul className={admin.list}>
             {result.items.map((item) => (
               <li key={item.userId} className={admin.listItem}>
-                <span className={admin.badgeInfo}>{stateLabel(item)}</span>
+                <span className={statusBadgeClassName("info")}>{stateLabel(item)}</span>
                 <Link
                   className={admin.itemLink}
                   href={graduationPath("correction", { ...values, cursor, user: item.userId })}
@@ -213,7 +214,7 @@ async function HistoryView({ viewer, params }: ViewProps) {
           {result.items.map(({ change, displayName }) => (
             <li key={change.id} className={styles.change}>
               <p>
-                <span className={change.changeKind === "graduation" ? admin.badgeInfo : admin.badgeWarning}>
+                <span className={statusBadgeClassName(change.changeKind === "graduation" ? "info" : "warning")}>
                   {change.changeKind === "graduation" ? "一括変更" : "修正"}
                 </span>{" "}
                 <Link href={graduationPath("history", { userId: change.userId })}>{nameLabel(displayName)}</Link>

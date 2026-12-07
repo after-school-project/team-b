@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ScreenSearchParams } from "@/auth/screen";
 import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAppScreen } from "@/components/app-shell/screen";
+import { buttonClassName } from "@/components/ui";
 import { EventForm } from "../event-form";
 import formStyles from "../event-form.module.css";
 import styles from "../page.module.css";
@@ -31,7 +32,7 @@ export default async function NewEventPage({ searchParams }: { searchParams: Pro
           <>
             <h1 className={formStyles.title}>イベントを作成できません</h1>
             <p className={formStyles.lead}>プロフィールが非表示の間は、新しいイベントを作成できません。</p>
-            <Link className={formStyles.secondaryButton} href="/events">一覧へ戻る</Link>
+            <Link className={buttonClassName({ variant: "secondary", className: formStyles.fitContent })} href="/events">一覧へ戻る</Link>
           </>
         )}
       </div>

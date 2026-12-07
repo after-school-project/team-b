@@ -4,6 +4,7 @@ import { ApiError, type PageInfo } from "@/api/response";
 import type { ScreenSearchParams } from "@/auth/screen";
 import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAppScreen } from "@/components/app-shell/screen";
+import { PageHeader, SectionHeading } from "@/components/ui";
 import { EmptyState } from "@/components/feedback/StateMessage";
 import { readForScreen } from "@/db/screen-read";
 import { listNotificationEntries, parseNotificationQuery, type NotificationListEntry } from "@/notifications/notifications";
@@ -55,10 +56,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
   return (
     <AppShell viewer={shell}>
       <div className={styles.page}>
-        <header className={styles.header}>
-          <h1 className={styles.title}>通知</h1>
-          <p className={styles.lead}>あなた宛ての通知を新しい順に表示します。一覧を開いただけでは既読になりません。</p>
-        </header>
+        <PageHeader title="通知" description="あなた宛ての通知を新しい順に表示します。一覧を開いただけでは既読になりません。" />
 
         <nav aria-label="表示する通知">
           <ul className={styles.filters}>
@@ -80,9 +78,9 @@ export default async function NotificationsPage({ searchParams }: { searchParams
           </div>
         ) : (
           <section className={styles.results} aria-labelledby={headingId}>
-            <h2 id={headingId} className={styles.sectionTitle} tabIndex={-1}>
+            <SectionHeading id={headingId} tabIndex={-1}>
               {state === "unread" ? "未読の通知" : "通知"} <span className={styles.count}>{result.page.totalCount}件</span>
-            </h2>
+            </SectionHeading>
             {result.items.length === 0 && continued && result.page.totalCount > 0 ? (
               <div className={styles.notice} role="status">
                 <p>一覧が変わったため、この続きに表示できる通知はありません。最初のページから確認してください。</p>

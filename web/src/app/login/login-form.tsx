@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { requestSignOut, signOutError as logoutError } from "@/auth/sign-out";
+import { Button, Field, FieldError, FieldLabel, TextInput } from "@/components/ui";
 import styles from "./page.module.css";
 
 const authenticationError =
@@ -274,9 +275,9 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
             {formError}
           </p>
         )}
-        <button className={styles.secondaryButton} type="button" onClick={signOut} disabled={loggingOut}>
+        <Button variant="secondary" type="button" onClick={signOut} disabled={loggingOut}>
           {loggingOut ? "ログアウト中..." : "ログアウト"}
-        </button>
+        </Button>
       </section>
     );
   }
@@ -318,14 +319,14 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
                 <p className={styles.reason}>
                   ログイン中のアカウントがある場合は、ログアウトしてからもう一度お試しください。
                 </p>
-                <button
-                  className={styles.secondaryButton}
+                <Button
+                  variant="secondary"
                   type="button"
                   onClick={signOut}
                   disabled={loggingOut || checking}
                 >
                   {loggingOut ? "ログアウト中..." : "ログアウト"}
-                </button>
+                </Button>
               </section>
             )}
             {/* method="post": JavaScript が動く前に送信されても、認証情報を URL に含めない。 */}
@@ -336,12 +337,11 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
                 </p>
               )}
   
-              <div className={styles.field}>
-                <label className={styles.label} htmlFor="username">
-                  ログインID<span className={styles.required}>必須</span>
-                </label>
-                <input
-                  className={styles.input}
+              <Field>
+                <FieldLabel htmlFor="username" required>
+                  ログインID
+                </FieldLabel>
+                <TextInput
                   autoComplete="username"
                   autoCapitalize="none"
                   spellCheck={false}
@@ -358,19 +358,19 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
                   }}
                 />
                 {fieldErrors.username && (
-                  <p className={styles.fieldError} id="username-error">
+                  <FieldError id="username-error">
                     {fieldErrors.username}
-                  </p>
+                  </FieldError>
                 )}
-              </div>
+              </Field>
   
-              <div className={styles.field}>
-                <label className={styles.label} htmlFor="password">
-                  パスワード<span className={styles.required}>必須</span>
-                </label>
+              <Field>
+                <FieldLabel htmlFor="password" required>
+                  パスワード
+                </FieldLabel>
                 <div className={styles.passwordRow}>
-                  <input
-                    className={styles.input}
+                  <TextInput
+                    className={styles.passwordInput}
                     autoComplete="current-password"
                     id="password"
                     name="password"
@@ -384,7 +384,8 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
                       setFieldErrors((current) => ({ ...current, password: undefined }));
                     }}
                   />
-                  <button
+                  <Button
+                    variant="secondary"
                     className={styles.toggleButton}
                     type="button"
                     aria-controls="password"
@@ -392,14 +393,14 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
                     onClick={() => setPasswordVisible((visible) => !visible)}
                   >
                     {passwordVisible ? "非表示" : "表示"}
-                  </button>
+                  </Button>
                 </div>
                 {fieldErrors.password && (
-                  <p className={styles.fieldError} id="password-error">
+                  <FieldError id="password-error">
                     {fieldErrors.password}
-                  </p>
+                  </FieldError>
                 )}
-              </div>
+              </Field>
   
               {formError && (
                 <p className={styles.formError} role="alert">
@@ -407,9 +408,9 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
                 </p>
               )}
   
-              <button className={styles.primaryButton} type="submit" disabled={formLocked}>
+              <Button type="submit" disabled={formLocked}>
                 {checking ? "確認中..." : "ログイン"}
-              </button>
+              </Button>
             </form>
           </>
         )}

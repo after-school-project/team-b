@@ -29,6 +29,11 @@ export function fieldClassName({ relaxed = false, className }: { relaxed?: boole
   return cx(styles.field, relaxed && styles.relaxed, className);
 }
 
+type LabelOptions = {
+  /** 文字を小さくし、見出しの色にする。絞り込みや投稿フォームなど、項目名を控えめに示す画面で使う。 */
+  compact?: boolean;
+};
+
 type MarkerProps = {
   /** 「必須」を表示する。文字列を渡すと、その文言で表示する。 */
   required?: boolean | string;
@@ -42,23 +47,23 @@ function marker({ required, optional }: MarkerProps): ReactNode {
   return null;
 }
 
-export type FieldLabelProps = ComponentPropsWithRef<"label"> & MarkerProps;
+export type FieldLabelProps = ComponentPropsWithRef<"label"> & LabelOptions & MarkerProps;
 
 /** 入力欄のラベル。「必須」「任意」はラベルの末尾に表示し、アクセシブルな名前にも含める。 */
-export function FieldLabel({ required, optional, className, children, ...props }: FieldLabelProps) {
+export function FieldLabel({ compact = false, required, optional, className, children, ...props }: FieldLabelProps) {
   return (
-    <label {...props} className={cx(styles.label, className)}>
+    <label {...props} className={cx(styles.label, compact && styles.compact, className)}>
       {children}{marker({ required, optional })}
     </label>
   );
 }
 
-export type FieldLegendProps = ComponentPropsWithRef<"legend"> & MarkerProps;
+export type FieldLegendProps = ComponentPropsWithRef<"legend"> & LabelOptions & MarkerProps;
 
 /** `<fieldset>` の見出し。FieldLabel と同じ見た目にする。 */
-export function FieldLegend({ required, optional, className, children, ...props }: FieldLegendProps) {
+export function FieldLegend({ compact = false, required, optional, className, children, ...props }: FieldLegendProps) {
   return (
-    <legend {...props} className={cx(styles.label, className)}>
+    <legend {...props} className={cx(styles.label, compact && styles.compact, className)}>
       {children}{marker({ required, optional })}
     </legend>
   );

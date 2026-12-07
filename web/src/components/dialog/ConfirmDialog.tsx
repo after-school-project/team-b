@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { Button } from "@/components/ui";
 import styles from "./ConfirmDialog.module.css";
 
 export type ConfirmDialogProps = {
@@ -48,8 +49,8 @@ export function ConfirmDialog({ open, title, children, confirmLabel, tone = "dan
       <h2 id={`${id}-title`} className={styles.title}>{title}</h2>
       <div id={`${id}-body`} className={styles.body}>{children}</div>
       <div className={styles.actions}>
-        <button type="button" className={styles.cancelButton} onClick={onClose}>キャンセル</button>
-        <button type="button" className={tone === "danger" ? styles.dangerButton : styles.primaryButton} onClick={onConfirm}>{confirmLabel}</button>
+        <Button type="button" variant="secondary" wide onClick={onClose}>キャンセル</Button>
+        <Button type="button" variant={tone === "danger" ? "danger" : "primary"} wide onClick={onConfirm}>{confirmLabel}</Button>
       </div>
     </dialog>
   );
