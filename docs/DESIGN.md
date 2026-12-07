@@ -290,7 +290,7 @@ font-family:
 | `buttonClassName()` | リンク（`<Link>`）などをボタンと同じ見た目にする | `Button` と同じ `variant`・`wide` |
 | `Field` | ラベル・入力欄・補足説明・エラーをまとめる枠 | `relaxed`：項目内の間隔を広く取る |
 | `FieldLabel`・`FieldLegend` | 入力欄のラベル、`<fieldset>` の見出し | `required`（「必須」）・`optional`（「任意」） |
-| `FieldHint`・`FieldError` | 補足説明、項目のエラー | 入力欄の `aria-describedby` から `id` で参照する |
+| `FieldHint`・`FieldError` | 補足説明、項目のエラー | 入力欄の `aria-describedby` から `id` で参照する。文字は 14px で固定。`scalable`：ブラウザーの文字サイズの設定に追従させる（置き換え前に rem で指定していた画面。どちらにそろえるかはフェーズ2で決める） |
 | `TextInput`・`TextArea`・`Select` | 入力欄・複数行入力・選択肢 | エラー時は `aria-invalid` を付ける。複数行入力の高さはページ側で指定してよい |
 | `StatusBadge` | 状態ラベル | `tone`：`info`（案内）・`success`（成功）・`warning`（注意）・`danger`（エラー）・`neutral`（終了） |
 | `Card` | 白背景・薄い境界線のカード | `as`：`section`・`article` など。`stack`：中身を縦に並べる |

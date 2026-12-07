@@ -64,14 +64,22 @@ export function FieldLegend({ required, optional, className, children, ...props 
   );
 }
 
+export type FieldMessageProps = ComponentPropsWithRef<"p"> & {
+  /**
+   * 文字サイズをブラウザーの文字サイズの設定に追従させる（rem で指定）。既定は 14px で固定する。
+   * 置き換え前に rem で指定していた画面（通報フォームなど）で使う。どちらにそろえるかはデザイン改修のフェーズ2で決める。
+   */
+  scalable?: boolean;
+};
+
 /** 入力欄の補足説明。入力欄の `aria-describedby` から id で参照する。 */
-export function FieldHint({ className, ...props }: ComponentPropsWithRef<"p">) {
-  return <p {...props} className={cx(styles.hint, className)} />;
+export function FieldHint({ scalable = false, className, ...props }: FieldMessageProps) {
+  return <p {...props} className={cx(styles.hint, scalable && styles.scalable, className)} />;
 }
 
 /** 項目のエラー。入力欄の `aria-describedby` から id で参照し、入力欄には `aria-invalid` を付ける。 */
-export function FieldError({ className, ...props }: ComponentPropsWithRef<"p">) {
-  return <p {...props} className={cx(styles.error, className)} />;
+export function FieldError({ scalable = false, className, ...props }: FieldMessageProps) {
+  return <p {...props} className={cx(styles.error, scalable && styles.scalable, className)} />;
 }
 
 /** 入力欄・複数行入力・選択肢に共通のクラス名を返す。 */

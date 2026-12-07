@@ -42,16 +42,23 @@
   background: var(--color-neutral-bg);
 }
 
-/* 補足説明とエラーの文字は、ブラウザーの文字サイズの設定に追従させるため rem で指定する（既定の 16px で 14px）。 */
 .hint {
   margin: 0;
   color: var(--color-text-muted);
-  font-size: 0.875rem;
+  font-size: 14px;
 }
 
 .error {
   margin: 0;
   color: var(--color-danger);
+  font-size: 14px;
+}
+
+/*
+ * 文字サイズを rem で指定し、ブラウザーの文字サイズの設定に追従させる（既定の 16px で 14px）。
+ * 置き換え前に rem で指定していた画面の挙動を保つための指定。.hint・.error より後に置いて優先させる。
+ */
+.scalable {
   font-size: 0.875rem;
 }
 

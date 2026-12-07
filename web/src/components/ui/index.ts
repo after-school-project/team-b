@@ -18,7 +18,7 @@ export {
   TextArea,
   TextInput,
 } from "./Field";
-export type { FieldLabelProps, FieldLegendProps, FieldProps } from "./Field";
+export type { FieldLabelProps, FieldLegendProps, FieldMessageProps, FieldProps } from "./Field";
 export { PageHeader, pageTitleClassName, SectionHeading } from "./Heading";
 export type { PageHeaderProps, SectionHeadingProps } from "./Heading";
 export { StatusBadge, statusBadgeClassName } from "./StatusBadge";

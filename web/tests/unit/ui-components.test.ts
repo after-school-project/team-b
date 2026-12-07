@@ -72,6 +72,12 @@ describe("入力項目", () => {
     expect(render(createElement(FieldError, { id: "e" }, "入力してください。"))).toMatch(/^<p id="e" class="[^"]+">入力してください。<\/p>$/);
     expect(render(createElement(Field, { relaxed: true }, "x"))).toMatch(/^<div class="[^"]*relaxed[^"]*">x<\/div>$/);
   });
+
+  it("文字サイズの追従はクラス名で切り替え、scalable を属性として渡さない", () => {
+    expect(render(createElement(FieldHint, { id: "h", scalable: true }, "500文字以内"))).toMatch(/^<p id="h" class="[^"]*scalable[^"]*">500文字以内<\/p>$/);
+    expect(render(createElement(FieldError, { id: "e", scalable: true }, "入力してください。"))).toMatch(/^<p id="e" class="[^"]*scalable[^"]*">入力してください。<\/p>$/);
+    expect(render(createElement(FieldHint, { id: "h" }, "100文字以内"))).not.toContain("scalable");
+  });
 });
 
 describe("状態ラベル・カード・見出し", () => {
