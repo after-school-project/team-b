@@ -22,4 +22,4 @@ export type { ControlOptions, FieldLabelProps, FieldLegendProps, FieldMessagePro
 export { PageHeader, pageTitleClassName, SectionHeading } from "./Heading";
 export type { PageHeaderProps, SectionHeadingProps } from "./Heading";
 export { StatusBadge, statusBadgeClassName } from "./StatusBadge";
-export type { StatusBadgeProps, StatusTone } from "./StatusBadge";
+export type { StatusBadgeOptions, StatusBadgeProps, StatusTone } from "./StatusBadge";

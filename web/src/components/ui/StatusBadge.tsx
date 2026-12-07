@@ -9,19 +9,25 @@ import styles from "./StatusBadge.module.css";
  * - warning：注意（未解決、審査中など）
  * - danger：エラー（停止中、却下など）
  * - neutral：終了（非表示、削除済みなど）
+ * - emphasis：強調（通知の未読など）。濃い背景に白い文字で示す。
  */
-export type StatusTone = "info" | "success" | "warning" | "danger" | "neutral";
+export type StatusTone = "info" | "success" | "warning" | "danger" | "neutral" | "emphasis";
+
+export type StatusBadgeOptions = {
+  /** 背景を塗らず、白い背景にする。通知の種別で使う。ほかの表示と統一するかはデザイン改修のフェーズ2で決める。 */
+  plain?: boolean;
+};
 
 /** 状態ラベルのクラス名を返す。 */
-export function statusBadgeClassName(tone: StatusTone, className?: string) {
-  return cx(styles.badge, styles[tone], className);
+export function statusBadgeClassName(tone: StatusTone, className?: string, { plain = false }: StatusBadgeOptions = {}) {
+  return cx(styles.badge, styles[tone], plain && styles.plain, className);
 }
 
-export type StatusBadgeProps = ComponentPropsWithRef<"span"> & {
+export type StatusBadgeProps = ComponentPropsWithRef<"span"> & StatusBadgeOptions & {
   tone: StatusTone;
 };
 
 /** 状態ラベル。状態は必ず文字で示し、色は補助として使う。 */
-export function StatusBadge({ tone, className, ...props }: StatusBadgeProps) {
-  return <span {...props} className={statusBadgeClassName(tone, className)} />;
+export function StatusBadge({ tone, plain, className, ...props }: StatusBadgeProps) {
+  return <span {...props} className={statusBadgeClassName(tone, className, { plain })} />;
 }

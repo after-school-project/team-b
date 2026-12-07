@@ -9,8 +9,9 @@ import styles from "./Button.module.css";
  * - danger：危険。削除・停止などの確定。
  * - text：文字。下線付きのリンク色の補助操作（条件をクリアなど）。
  * - quiet / dangerQuiet：控えめ。枠と背景のない補助操作。dangerQuiet は確認ダイアログを開く危険な操作に使う。
+ * - secondaryLink：文字がリンク色の副次。通知の一覧で使う。secondary と統一するかはデザイン改修のフェーズ2で決める。
  */
-export type ButtonVariant = "primary" | "secondary" | "danger" | "text" | "quiet" | "dangerQuiet";
+export type ButtonVariant = "primary" | "secondary" | "secondaryLink" | "danger" | "text" | "quiet" | "dangerQuiet";
 
 export type ButtonStyleOptions = {
   /** 既定は primary。 */

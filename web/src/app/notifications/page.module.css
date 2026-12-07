@@ -125,57 +125,12 @@
   margin: 0;
 }
 
-.badgeUnread,
-.badgeInfo {
-  display: inline-block;
-  padding: 0 var(--space-2);
-  border: 1px solid currentcolor;
-  border-radius: var(--radius-card);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.8;
-  white-space: nowrap;
-}
-
-.badgeUnread {
-  color: var(--color-on-primary);
-  border-color: var(--color-primary);
-  background: var(--color-primary);
-}
-
-
-.badgeInfo {
-  color: var(--color-info);
-  background: var(--color-surface);
-}
-
 .itemActions {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-2);
   margin-top: var(--space-2);
-}
-
-.secondaryButton {
-  min-height: var(--control-min-size);
-  padding: var(--space-2) var(--space-4);
-  border: 1px solid var(--color-control-border);
-  border-radius: var(--radius-control);
-  color: var(--color-link);
-  background: var(--color-surface);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.secondaryButton:hover {
-  background: var(--color-surface-subtle);
-}
-
-.secondaryButton:disabled {
-  color: var(--color-text-muted);
-  cursor: progress;
 }
 
 .itemError,
@@ -212,21 +167,4 @@
   flex-wrap: wrap;
   gap: var(--space-3);
   margin: 0;
-}
-
-.secondaryLink {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--control-min-size);
-  padding: var(--space-2) var(--space-4);
-  border: 1px solid var(--color-control-border);
-  border-radius: var(--radius-control);
-  color: var(--color-link);
-  background: var(--color-surface);
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.secondaryLink:hover {
-  background: var(--color-surface-subtle);
 }

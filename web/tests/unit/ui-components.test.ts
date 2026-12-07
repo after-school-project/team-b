@@ -40,6 +40,9 @@ describe("Button", () => {
     expect(wideDanger).toMatch(/wide/);
     expect(wideDanger.split(" ")).toContain("page");
     expect(wideDanger).not.toMatch(/primary/);
+    const secondaryLink = buttonClassName({ variant: "secondaryLink" });
+    expect(secondaryLink).toMatch(/secondaryLink/);
+    expect(secondaryLink.split(" ").some((name) => /secondary(?!Link)/.test(name))).toBe(false);
   });
 });
 
@@ -97,9 +100,15 @@ describe("入力項目", () => {
 
 describe("状態ラベル・カード・見出し", () => {
   it("状態ラベルは文字で状態を示し、種類をクラス名で切り替える", () => {
-    for (const tone of ["info", "success", "warning", "danger", "neutral"] as const) {
+    for (const tone of ["info", "success", "warning", "danger", "neutral", "emphasis"] as const) {
       expect(render(createElement(StatusBadge, { tone }, "公開中"))).toMatch(new RegExp(`^<span class="[^"]*${tone}[^"]*">公開中</span>$`));
     }
+  });
+
+  it("白い背景の指定はクラス名で切り替え、plain を属性として渡さない", () => {
+    const plain = render(createElement(StatusBadge, { tone: "info", plain: true }, "Q&A"));
+    expect(plain).toMatch(/^<span class="[^"]*info[^"]*plain[^"]*">Q&amp;A<\/span>$/);
+    expect(render(createElement(StatusBadge, { tone: "info" }, "Q&A"))).not.toMatch(/plain/);
   });
 
   it("カードは指定した要素で描画し、属性を渡す", () => {

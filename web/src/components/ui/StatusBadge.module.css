@@ -37,3 +37,14 @@
   color: var(--color-neutral);
   background: var(--color-neutral-bg);
 }
+
+.emphasis {
+  border-color: var(--color-primary);
+  color: var(--color-on-primary);
+  background: var(--color-primary);
+}
+
+/* 白い背景にする。種類の背景より後に置いて優先させる。 */
+.plain {
+  background: var(--color-surface);
+}

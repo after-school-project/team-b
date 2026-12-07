@@ -37,13 +37,19 @@
 }
 
 /* 副次：白背景・ネイビー文字・境界線。 */
-.secondary {
+.secondary,
+.secondaryLink {
   border-color: var(--color-control-border);
   color: var(--color-primary);
   background: var(--color-surface);
 }
 
-.secondary:hover:not(:disabled) {
+.secondaryLink {
+  color: var(--color-link);
+}
+
+.secondary:hover:not(:disabled),
+.secondaryLink:hover:not(:disabled) {
   background: var(--color-surface-subtle);
 }
 
@@ -101,6 +107,17 @@
 .button[aria-disabled="true"]:not(.text) {
   cursor: wait;
   opacity: 0.65;
+}
+
+/*
+ * secondaryLink は置き換え前の通知の見た目を保つ。操作できない間・送信中は不透明度を変えず、
+ * 文字を控えめな色にして送信中の文言を読めるようにする。ほかの種類にそろえるかはフェーズ2で決める。
+ */
+.button.secondaryLink:disabled:not(.text),
+.button.secondaryLink[aria-disabled="true"]:not(.text) {
+  color: var(--color-text-muted);
+  cursor: progress;
+  opacity: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {
