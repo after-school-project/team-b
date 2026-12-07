@@ -102,40 +102,12 @@
   composes: card;
 }
 
-.field {
-  composes: field from "../page.module.css";
-}
-
-.label {
-  composes: label from "../page.module.css";
-}
-
-.textarea {
-  composes: questionBody from "../page.module.css";
-}
-
-.help {
-  composes: help from "../page.module.css";
-}
-
-.fieldError {
-  composes: fieldError from "../page.module.css";
-}
-
 .formError {
   composes: formError from "../page.module.css";
 }
 
 .formActions {
   composes: actions from "../page.module.css";
-}
-
-.primaryButton {
-  composes: primaryButton from "../page.module.css";
-}
-
-.textButton {
-  composes: textButton from "../page.module.css";
 }
 
 .sectionTitle {

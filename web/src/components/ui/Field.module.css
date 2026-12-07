@@ -1,0 +1,75 @@
+/*
+ * 入力項目（docs/DESIGN.md §8.2）。ラベル・必須/任意の表示・補足説明・項目のエラー・入力欄をまとめる。
+ */
+
+/* ラベル・入力欄・補足説明を縦に並べる。 */
+.field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* 項目内の間隔を広く取る。 */
+.relaxed {
+  gap: var(--space-2);
+}
+
+.label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 600;
+}
+
+/* 「必須」「任意」の表示。色だけに頼らず文字で示す。 */
+.marker {
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-card);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.required {
+  color: var(--color-danger);
+  background: var(--color-danger-bg);
+}
+
+.optional {
+  color: var(--color-neutral);
+  background: var(--color-neutral-bg);
+}
+
+.hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+
+.error {
+  margin: 0;
+  color: var(--color-danger);
+  font-size: 14px;
+}
+
+/* 入力欄・複数行入力・選択肢。 */
+.control {
+  width: 100%;
+  min-height: var(--control-min-size);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-control);
+  color: var(--color-text);
+  background: var(--color-surface);
+  font: inherit;
+}
+
+.control[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+
+textarea.control {
+  resize: vertical;
+}

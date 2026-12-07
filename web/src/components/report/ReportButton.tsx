@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { reportDetailMaxLength, reportReasonLabels, reportReasons, reportTargetLabels, reportTargetTypes } from "@/reports/labels";
+import { Button, Field, FieldHint, FieldLabel, Select, TextArea } from "@/components/ui";
 import styles from "./ReportButton.module.css";
 
 type ReportReason = (typeof reportReasons)[number];
@@ -97,7 +98,7 @@ export function ReportButton({ type, id, label, kind = reportTargetLabels[type] 
 
   return (
     <>
-      <button type="button" className={styles.secondary} aria-haspopup="dialog" onClick={open}>{kind}を通報</button>
+      <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={open}>{kind}を通報</Button>
       <dialog ref={dialog} className={styles.dialog} aria-labelledby={`${fieldId}-heading`}
         onCancel={(event) => {
           event.preventDefault();
@@ -110,27 +111,27 @@ export function ReportButton({ type, id, label, kind = reportTargetLabels[type] 
           {step === "input" ? (
             <form className={styles.content} onSubmit={confirm} noValidate>
               <p className={styles.text}>{kind} · {label}</p>
-              <div className={styles.field}>
-                <label htmlFor={`${fieldId}-reason`}>通報理由（必須）</label>
-                <select ref={reasonField} id={`${fieldId}-reason`} className={styles.input} required value={reason}
+              <Field relaxed>
+                <FieldLabel htmlFor={`${fieldId}-reason`}>通報理由（必須）</FieldLabel>
+                <Select ref={reasonField} id={`${fieldId}-reason`} required value={reason}
                   aria-invalid={error?.field === "reason" || undefined} aria-describedby={error?.field === "reason" ? `${fieldId}-error` : undefined}
                   onChange={(event) => { setReason(event.target.value as ReportReason | ""); setError(null); }}>
                   <option value="">理由を選択</option>
                   {reportReasons.map((code) => <option key={code} value={code}>{reportReasonLabels[code]}</option>)}
-                </select>
-              </div>
-              <div className={styles.field}>
-                <label htmlFor={`${fieldId}-detail`}>詳細（{reason === "other" ? "必須" : "任意"}）</label>
-                <textarea ref={detailField} id={`${fieldId}-detail`} className={styles.input} rows={4} value={detail}
+                </Select>
+              </Field>
+              <Field relaxed>
+                <FieldLabel htmlFor={`${fieldId}-detail`}>詳細（{reason === "other" ? "必須" : "任意"}）</FieldLabel>
+                <TextArea ref={detailField} id={`${fieldId}-detail`} rows={4} value={detail}
                   required={reason === "other"} aria-invalid={error?.field === "detail" || undefined}
                   aria-describedby={`${fieldId}-length${error?.field === "detail" ? ` ${fieldId}-error` : ""}`}
                   onChange={(event) => { setDetail(event.target.value); setError(null); }} />
-                <p id={`${fieldId}-length`} className={styles.help}>{reportDetailMaxLength}文字以内（{length}文字）</p>
-              </div>
+                <FieldHint id={`${fieldId}-length`}>{reportDetailMaxLength}文字以内（{length}文字）</FieldHint>
+              </Field>
               {error ? <p id={`${fieldId}-error`} className={styles.error} role="alert">{error.message}</p> : null}
               <div className={styles.actions}>
-                <button type="button" className={styles.secondary} onClick={close}>キャンセル</button>
-                <button className={styles.primary} type="submit">送信前の確認へ</button>
+                <Button type="button" variant="secondary" onClick={close}>キャンセル</Button>
+                <Button type="submit">送信前の確認へ</Button>
               </div>
             </form>
           ) : step === "confirm" ? (
@@ -143,16 +144,16 @@ export function ReportButton({ type, id, label, kind = reportTargetLabels[type] 
               <p className={styles.help}>送信後は内容を変更したり、取り下げたりできません。</p>
               {error ? <p className={styles.error} role="alert">{error.message}</p> : null}
               <div className={styles.actions}>
-                <button className={styles.secondary} type="button" disabled={sending}
-                  onClick={() => { setError(null); setStep("input"); }}>入力に戻る</button>
-                <button className={styles.primary} type="button" disabled={sending} onClick={() => void send()}>
+                <Button variant="secondary" type="button" pending={sending}
+                  onClick={() => { setError(null); setStep("input"); }}>入力に戻る</Button>
+                <Button type="button" pending={sending} onClick={() => void send()}>
                   {sending ? "送信中…" : "通報を送信"}
-                </button>
+                </Button>
               </div>
             </div>
           ) : (
             <div className={styles.actions}>
-              <button type="button" className={styles.primary} onClick={close}>閉じる</button>
+              <Button type="button" onClick={close}>閉じる</Button>
             </div>
           )}
         </div> : null}

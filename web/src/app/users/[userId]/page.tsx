@@ -7,6 +7,7 @@ import type { ScreenSearchParams } from "@/auth/screen";
 import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAppScreen } from "@/components/app-shell/screen";
 import { ReportButton } from "@/components/report/ReportButton";
+import { buttonClassName, Card, PageHeader, pageTitleClassName, SectionHeading, StatusBadge } from "@/components/ui";
 import { readForScreen } from "@/db/screen-read";
 import { loadUserProfile, type HiddenProfile, type PublicProfile } from "@/profile/public-profile";
 import { findReportableUser } from "@/reports/target-access";
@@ -48,24 +49,23 @@ export default async function UserProfilePage({ params, searchParams }: {
         <p className={styles.back}><Link href="/alumni">卒業生検索へ</Link></p>
         {profile.state === "hidden" ? (
           <>
-            <h1 className={styles.title}>プロフィール</h1>
+            <h1 className={pageTitleClassName()}>プロフィール</h1>
             <section className={styles.notice}>
-              <span className={styles.badgeNeutral}>非表示</span>
+              <StatusBadge tone="neutral">非表示</StatusBadge>
               <p>このプロフィールは現在表示できません。</p>
             </section>
           </>
         ) : (
           <>
-            <header className={styles.header}>
-              <h1 className={styles.title}>{profile.fields.displayName}</h1>
+            <PageHeader title={profile.fields.displayName}>
               <p className={styles.badges}>
-                <span className={styles.badgeInfo}>{baseRoleLabels[profile.baseRole]}</span>
-                {profile.isGraduating ? <span className={styles.badgeInfo}>卒業予定</span> : null}
+                <StatusBadge tone="info">{baseRoleLabels[profile.baseRole]}</StatusBadge>
+                {profile.isGraduating ? <StatusBadge tone="info">卒業予定</StatusBadge> : null}
               </p>
-            </header>
+            </PageHeader>
 
-            <section className={styles.card} aria-labelledby="affiliation">
-              <h2 id="affiliation" className={styles.sectionTitle}>所属</h2>
+            <Card as="section" stack aria-labelledby="affiliation">
+              <SectionHeading id="affiliation">所属</SectionHeading>
               <dl className={styles.details}>
                 {profile.fields.department ? <div><dt>学科</dt><dd>{profile.fields.department}</dd></div> : null}
                 {profile.fields.entryYear ? <div><dt>入学年度</dt><dd>{profile.fields.entryYear}</dd></div> : null}
@@ -74,10 +74,10 @@ export default async function UserProfilePage({ params, searchParams }: {
                 {!profile.fields.department && !profile.fields.entryYear && !profile.fields.graduationYear
                   ? <div><dt>学科・年度</dt><dd>登録されていません</dd></div> : null}
               </dl>
-            </section>
+            </Card>
 
-            <section className={styles.card} aria-labelledby="introduction">
-              <h2 id="introduction" className={styles.sectionTitle}>自己紹介など</h2>
+            <Card as="section" stack aria-labelledby="introduction">
+              <SectionHeading id="introduction">自己紹介など</SectionHeading>
               {optionalFieldOrder.some((field) => profile.fields.optionalFields[field]?.value) ? (
                 <dl className={styles.details}>
                   {optionalFieldOrder.map((field) => {
@@ -93,7 +93,7 @@ export default async function UserProfilePage({ params, searchParams }: {
               ) : (
                 <p className={styles.empty}>公開されている項目はありません。</p>
               )}
-            </section>
+            </Card>
           </>
         )}
 
@@ -111,7 +111,7 @@ export default async function UserProfilePage({ params, searchParams }: {
                 ? "あなたのプロフィールです。ほかの利用者には、この内容が表示されます。"
                 : "あなたのプロフィールです。非表示の間は、ほかの利用者に内容は表示されません。"}
             </p>
-            <Link className={styles.secondaryLink} href="/me/profile">マイプロフィールを編集</Link>
+            <Link className={buttonClassName({ variant: "secondary" })} href="/me/profile">マイプロフィールを編集</Link>
           </section>
         ) : null}
       </div>

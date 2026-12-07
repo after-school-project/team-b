@@ -5,6 +5,7 @@ import { ApiError } from "@/api/response";
 import type { ScreenSearchParams } from "@/auth/screen";
 import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAppScreen } from "@/components/app-shell/screen";
+import { pageTitleClassName } from "@/components/ui";
 import { readForScreen } from "@/db/screen-read";
 import { listQuestionCategories, loadQuestion } from "@/qa/questions";
 import styles from "../../page.module.css";
@@ -30,7 +31,7 @@ export default async function EditQuestionPage({ params, searchParams }: {
   return (
     <AppShell viewer={shell}>
       <div className={styles.formPage}>
-        <h1 className={styles.title}>質問の編集</h1>
+        <h1 className={pageTitleClassName()}>質問の編集</h1>
         <QuestionForm categories={categories} cancelHref={`/questions/${id.data}`}
           edit={{ id: id.data, version: question.version, values: { title, bodyMarkdown, categoryCode: category.code } }} />
       </div>

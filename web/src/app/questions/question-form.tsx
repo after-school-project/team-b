@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
+import { Button, Field, FieldError, FieldHint, FieldLabel, Select, TextArea, TextInput } from "@/components/ui";
 import type { Category } from "@/qa/questions";
 import styles from "./page.module.css";
 
@@ -101,42 +102,42 @@ export function QuestionForm({ categories, cancelHref, edit }: {
   return (
     <form className={styles.filters} method="post" onSubmit={submit} noValidate aria-busy={sending}>
       {notice ? <p className={styles.formError} role="alert">{notice}</p> : null}
-      <div className={styles.field}>
-        <label className={styles.label} htmlFor="question-title">タイトル</label>
-        <input className={styles.input} id="question-title" name="title" required readOnly={sending}
+      <Field>
+        <FieldLabel htmlFor="question-title">タイトル</FieldLabel>
+        <TextInput id="question-title" name="title" required readOnly={sending}
           defaultValue={edit?.values.title} aria-invalid={Boolean(errors.title)}
           aria-describedby={errors.title ? "question-title-help question-title-error" : "question-title-help"} />
-        <p className={styles.help} id="question-title-help">100文字以内</p>
-        {errors.title ? <p className={styles.fieldError} id="question-title-error">{errors.title}</p> : null}
-      </div>
-      <div className={styles.field}>
-        <label className={styles.label} htmlFor="question-category">カテゴリー</label>
-        <select className={styles.input} id="question-category" name="categoryCode" required disabled={sending}
+        <FieldHint id="question-title-help">100文字以内</FieldHint>
+        {errors.title ? <FieldError id="question-title-error">{errors.title}</FieldError> : null}
+      </Field>
+      <Field>
+        <FieldLabel htmlFor="question-category">カテゴリー</FieldLabel>
+        <Select id="question-category" name="categoryCode" required disabled={sending}
           defaultValue={edit?.values.categoryCode ?? ""} aria-invalid={Boolean(errors.categoryCode)}
           aria-describedby={errors.categoryCode ? "question-category-error" : undefined}>
           <option value="">選択してください</option>
           {categories.map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
-        </select>
-        {errors.categoryCode ? <p className={styles.fieldError} id="question-category-error">{errors.categoryCode}</p> : null}
-      </div>
-      <div className={styles.field}>
-        <label className={styles.label} htmlFor="question-body">本文</label>
-        <textarea className={styles.questionBody} id="question-body" name="bodyMarkdown" required readOnly={sending}
+        </Select>
+        {errors.categoryCode ? <FieldError id="question-category-error">{errors.categoryCode}</FieldError> : null}
+      </Field>
+      <Field>
+        <FieldLabel htmlFor="question-body">本文</FieldLabel>
+        <TextArea id="question-body" name="bodyMarkdown" required readOnly={sending}
           rows={10} defaultValue={edit?.values.bodyMarkdown} aria-invalid={Boolean(errors.bodyMarkdown)}
           aria-describedby={errors.bodyMarkdown ? "question-body-help question-body-error" : "question-body-help"} />
-        <p className={styles.help} id="question-body-help">
+        <FieldHint id="question-body-help">
           10,000文字以内。Markdownが使えます。HTML、脚注、HTTP・HTTPS以外のリンクは使えません。
           山かっこを文字として書くときはコード（`）で囲んでください。
-        </p>
-        {errors.bodyMarkdown ? <p className={styles.fieldError} id="question-body-error">{errors.bodyMarkdown}</p> : null}
-      </div>
+        </FieldHint>
+        {errors.bodyMarkdown ? <FieldError id="question-body-error">{errors.bodyMarkdown}</FieldError> : null}
+      </Field>
       <div className={styles.actions}>
-        <button className={styles.primaryButton} type="submit" disabled={sending || conflict}>
+        <Button type="submit" wide pending={sending} disabled={conflict}>
           {sending ? "送信中…" : edit ? "保存する" : "投稿する"}
-        </button>
-        {conflict ? <button className={styles.textButton} type="button" onClick={() => window.location.reload()}>
+        </Button>
+        {conflict ? <Button variant="text" type="button" onClick={() => window.location.reload()}>
           最新の内容を読み込む
-        </button> : null}
+        </Button> : null}
         <Link className={styles.formLink} href={cancelHref}>キャンセル</Link>
       </div>
     </form>

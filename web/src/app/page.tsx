@@ -4,6 +4,7 @@ import type { ScreenSearchParams } from "@/auth/screen";
 import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAppScreen } from "@/components/app-shell/screen";
 import { EmptyState } from "@/components/feedback/StateMessage";
+import { StatusBadge } from "@/components/ui";
 import { readForScreen } from "@/db/screen-read";
 import { readHomeEntries } from "@/home/home";
 import { formatEventDateTime, formatLabels, holdingLabels, htmlDateTime } from "./events/labels";
@@ -44,10 +45,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<Scr
                 {home.questions.map((question) => (
                   <li key={question.id} className={styles.item}>
                     <p className={styles.badges}>
-                      <span className={styles.badgeInfo}>{question.category.name}</span>
-                      <span className={question.resolution === "resolved" ? styles.badgeSuccess : styles.badgeWarning}>
+                      <StatusBadge tone="info">{question.category.name}</StatusBadge>
+                      <StatusBadge tone={question.resolution === "resolved" ? "success" : "warning"}>
                         {resolutionLabels[question.resolution]}
-                      </span>
+                      </StatusBadge>
                     </p>
                     <h3 className={styles.itemTitle}><Link href={`/questions/${question.id}`}>{question.title}</Link></h3>
                     <p className={styles.meta}>
@@ -66,7 +67,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Scr
                 {home.notices.map((notice) => (
                   <li key={notice.id} className={styles.item}>
                     <p className={styles.badges}>
-                      <span className={styles.badgeInfo}>{noticeOriginLabels[notice.originKind]}</span>
+                      <StatusBadge tone="info">{noticeOriginLabels[notice.originKind]}</StatusBadge>
                     </p>
                     <h3 className={styles.itemTitle}><Link href={`/notices/${notice.id}`}>{notice.title}</Link></h3>
                     <p className={styles.meta}>
@@ -85,8 +86,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<Scr
                 {home.events.map((event) => (
                   <li key={event.id} className={styles.item}>
                     <p className={styles.badges}>
-                      <span className={styles.badgeInfo}>{holdingLabels[event.holdingState]}</span>
-                      <span className={styles.badgeNeutral}>{formatLabels[event.format]}</span>
+                      <StatusBadge tone="info">{holdingLabels[event.holdingState]}</StatusBadge>
+                      <StatusBadge tone="neutral">{formatLabels[event.format]}</StatusBadge>
                     </p>
                     <h3 className={styles.itemTitle}><Link href={`/events/${event.id}`}>{event.title}</Link></h3>
                     <p className={styles.meta}>

@@ -6,10 +6,10 @@ import { noCapabilities } from "@/auth/capabilities";
 import { VisibilityAction } from "./visibility-action";
 import { RestrictedMarkdown } from "@/components/markdown/RestrictedMarkdown";
 import { ReportButton } from "@/components/report/ReportButton";
+import { Button, Field, FieldError, FieldHint, FieldLabel, StatusBadge, TextArea } from "@/components/ui";
 import type { ResponseKind, ResponseView } from "@/qa/responses";
 import { formatDateTime } from "../labels";
 import { DeleteConfirm } from "./delete-confirm";
-import pageStyles from "./page.module.css";
 import styles from "./response-thread.module.css";
 
 /**
@@ -150,27 +150,27 @@ function ResponseForm({ questionId, create, edit, label, onSaved, onCancel, onRe
   return (
     <form className={styles.form} method="post" onSubmit={submit} noValidate aria-busy={sending}>
       {notice ? <p className={styles.formError} role="alert">{notice}</p> : null}
-      <div className={styles.field}>
-        <label className={styles.label} htmlFor={fieldId}>{label}</label>
-        <textarea className={styles.textarea} id={fieldId} name="bodyMarkdown" required readOnly={sending}
+      <Field>
+        <FieldLabel htmlFor={fieldId}>{label}</FieldLabel>
+        <TextArea id={fieldId} name="bodyMarkdown" required readOnly={sending}
           rows={kind === "answer" ? 8 : 4} defaultValue={edit?.content?.bodyMarkdown} aria-invalid={Boolean(error)}
           aria-describedby={error ? `${fieldId}-help ${fieldId}-error` : `${fieldId}-help`} />
-        <p className={styles.help} id={`${fieldId}-help`}>
+        <FieldHint id={`${fieldId}-help`}>
           {limit.toLocaleString("ja-JP")}文字以内。Markdownが使えます。HTML、脚注、HTTP・HTTPS以外のリンクは使えません。
           山かっこを文字として書くときはコード（`）で囲んでください。
-        </p>
-        {error ? <p className={styles.fieldError} id={`${fieldId}-error`}>{error}</p> : null}
-      </div>
+        </FieldHint>
+        {error ? <FieldError id={`${fieldId}-error`}>{error}</FieldError> : null}
+      </Field>
       <div className={styles.formActions}>
-        <button className={styles.primaryButton} type="submit" disabled={sending || conflict}>
+        <Button type="submit" wide pending={sending} disabled={conflict}>
           {sending ? "送信中…" : edit ? "保存する" : "投稿する"}
-        </button>
-        {conflict && onReload ? <button className={styles.textButton} type="button" onClick={onReload}>
+        </Button>
+        {conflict && onReload ? <Button variant="text" type="button" onClick={onReload}>
           最新の内容を読み込む
-        </button> : null}
-        {onCancel ? <button className={styles.textButton} type="button" onClick={onCancel} disabled={sending}>
+        </Button> : null}
+        {onCancel ? <Button variant="text" type="button" onClick={onCancel} disabled={sending}>
           キャンセル
-        </button> : null}
+        </Button> : null}
       </div>
     </form>
   );
@@ -219,9 +219,9 @@ function ResponseItem({ response, childrenOf, depth, questionId, forms, onSaved,
     <li className={styles.item}>
       {response.content === null ? (
         <article className={styles.withheld} id={`response-${response.id}`} tabIndex={-1} aria-label={kind}>
-          <p className={styles.header}><span className={pageStyles.badgeNeutral}>
+          <p className={styles.header}><StatusBadge tone="neutral">
             {response.publicationState === "deleted" ? "削除済み" : "非表示"}
-          </span></p>
+          </StatusBadge></p>
           <p>{response.publicationState === "deleted"
             ? `この${kind}は削除されました。`
             : `この${kind}は現在表示できません。`}</p>
@@ -230,8 +230,8 @@ function ResponseItem({ response, childrenOf, depth, questionId, forms, onSaved,
         <article className={styles.card} id={`response-${response.id}`} tabIndex={-1}
           aria-label={`${response.author.displayName}さんの${kind}`}>
           <p className={styles.header}>
-            <span className={response.kind === "answer" ? pageStyles.badgeInfo : pageStyles.badgeNeutral}>{kind}</span>
-            {response.publicationState === "hidden" ? <span className={pageStyles.badgeNeutral}>非表示</span> : null}
+            <StatusBadge tone={response.kind === "answer" ? "info" : "neutral"}>{kind}</StatusBadge>
+            {response.publicationState === "hidden" ? <StatusBadge tone="neutral">非表示</StatusBadge> : null}
             <span className={styles.meta}>
               <Link href={`/users/${encodeURIComponent(response.author.userId)}`}>{response.author.displayName}</Link>・
               <time dateTime={response.createdAt}>{formatDateTime(response.createdAt)}</time>
@@ -250,15 +250,15 @@ function ResponseItem({ response, childrenOf, depth, questionId, forms, onSaved,
             || response.capabilities.canDelete || response.capabilities.canHide || response.capabilities.canRestore || response.capabilities.canReport) ? (
             <div className={styles.actions}>
               {response.capabilities.canRespond ? (
-                <button className={styles.textButton} type="button" aria-expanded={responding}
+                <Button variant="text" type="button" aria-expanded={responding}
                   onClick={() => (responding ? closeForm() : openForm("respond", response.id))}>
                   {child.label}
-                </button>
+                </Button>
               ) : null}
               {response.capabilities.canEdit ? (
-                <button className={styles.textButton} type="button" onClick={() => openForm("edit", response.id)}>
+                <Button variant="text" type="button" onClick={() => openForm("edit", response.id)}>
                   {kind}を編集
-                </button>
+                </Button>
               ) : null}
               {response.capabilities.canDelete && response.version !== null ? (
                 <DeleteConfirm target="response" id={response.id} version={response.version} label={`${kind}を削除`}
@@ -479,9 +479,9 @@ export function ResponseThread({ questionId, initial, canAnswer, unavailableReas
       ) : <p className={styles.empty}>まだ回答・コメントはありません。</p>}
       {loadError ? <p className={styles.formError} role="alert">{loadError}</p> : null}
       {nextCursor ? (
-        <p><button className={styles.textButton} type="button" onClick={loadMore} disabled={loading}>
+        <p><Button variant="text" type="button" onClick={loadMore} disabled={loading}>
           {loading ? "読み込み中…" : "さらに表示"}
-        </button></p>
+        </Button></p>
       ) : null}
       {canAnswer ? (
         <>
@@ -500,8 +500,8 @@ export function ResponseThread({ questionId, initial, canAnswer, unavailableReas
                 }} onCancel={() => setCommenting(false)} />
             </section>
           ) : (
-            <p><button className={styles.textButton} type="button" aria-expanded={false}
-              onClick={() => setCommenting(true)}>質問にコメントする</button></p>
+            <p><Button variant="text" type="button" aria-expanded={false}
+              onClick={() => setCommenting(true)}>質問にコメントする</Button></p>
           )}
         </>
       ) : unavailableReason ? <p className={styles.note}>{unavailableReason}</p> : null}

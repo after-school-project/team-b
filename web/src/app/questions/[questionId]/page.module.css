@@ -25,13 +25,6 @@
   gap: var(--space-2);
 }
 
-.title {
-  margin: 0;
-  font-size: clamp(1.5rem, 4vw, 2rem);
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-
 .badges {
   display: flex;
   flex-wrap: wrap;
@@ -46,7 +39,6 @@
   overflow-wrap: anywhere;
 }
 
-.card,
 .notice {
   min-width: 0;
   padding: var(--space-4);
@@ -56,7 +48,6 @@
 }
 
 @media (min-width: 768px) {
-  .card,
   .notice {
     padding: var(--space-6);
   }
@@ -80,47 +71,6 @@
   gap: var(--space-4);
 }
 
-.sectionTitle {
-  margin: 0;
-  font-size: 20px;
-  line-height: 1.5;
-}
-
-
-.badgeInfo,
-.badgeNeutral,
-.badgeSuccess,
-.badgeWarning {
-  display: inline-block;
-  padding: 0 var(--space-2);
-  border: 1px solid currentcolor;
-  border-radius: var(--radius-card);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.8;
-  white-space: nowrap;
-}
-
-.badgeInfo {
-  color: var(--color-info);
-  background: var(--color-info-bg);
-}
-
-.badgeNeutral {
-  color: var(--color-neutral);
-  background: var(--color-neutral-bg);
-}
-
-.badgeSuccess {
-  color: var(--color-success);
-  background: var(--color-success-bg);
-}
-
-.badgeWarning {
-  color: var(--color-warning);
-  background: var(--color-warning-bg);
-}
-
 /* 質問者本人の操作（編集・削除）。狭い画面では折り返す。 */
 .ownerActions {
   display: flex;
@@ -140,28 +90,6 @@
 
 .questionArea:focus-visible {
   outline-offset: 4px;
-}
-
-/* 解決状態の変更（QA-02）。質問者本人の操作として、編集・削除と並べる。 */
-.resolutionButton {
-  min-height: var(--control-min-size);
-  padding: var(--space-2) var(--space-4);
-  border: 1px solid var(--color-control-border);
-  border-radius: var(--radius-control);
-  color: var(--color-heading);
-  background: var(--color-surface);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.resolutionButton:hover {
-  background: var(--color-surface-subtle);
-}
-
-.resolutionButton[aria-disabled="true"] {
-  opacity: 0.65;
-  cursor: wait;
 }
 
 .ownerStatus {

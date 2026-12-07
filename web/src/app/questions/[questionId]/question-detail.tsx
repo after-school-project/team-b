@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { RestrictedMarkdown } from "@/components/markdown/RestrictedMarkdown";
+import { Card, pageTitleClassName, StatusBadge } from "@/components/ui";
 import type { QuestionView } from "@/qa/questions";
 import { formatDateTime, resolutionLabels } from "../labels";
 import styles from "./page.module.css";
@@ -13,9 +14,9 @@ export function QuestionDetail({ question }: { question: QuestionView }) {
     const deleted = question.publicationState === "deleted";
     return (
       <>
-        <h1 className={styles.title}>質問</h1>
+        <h1 className={pageTitleClassName()}>質問</h1>
         <section className={styles.notice}>
-          <span className={styles.badgeNeutral}>{deleted ? "削除済み" : "非表示"}</span>
+          <StatusBadge tone="neutral">{deleted ? "削除済み" : "非表示"}</StatusBadge>
           <p>{deleted ? "この質問は削除されました。" : "この質問は現在表示できません。"}</p>
         </section>
       </>
@@ -27,13 +28,13 @@ export function QuestionDetail({ question }: { question: QuestionView }) {
     <article className={styles.question}>
       <header className={styles.header}>
         <p className={styles.badges}>
-          <span className={styles.badgeInfo}>{category.name}</span>
-          <span className={question.resolution === "resolved" ? styles.badgeSuccess : styles.badgeWarning}>
+          <StatusBadge tone="info">{category.name}</StatusBadge>
+          <StatusBadge tone={question.resolution === "resolved" ? "success" : "warning"}>
             {resolutionLabels[question.resolution]}
-          </span>
-          {question.publicationState === "hidden" ? <span className={styles.badgeNeutral}>非表示</span> : null}
+          </StatusBadge>
+          {question.publicationState === "hidden" ? <StatusBadge tone="neutral">非表示</StatusBadge> : null}
         </p>
-        <h1 className={styles.title}>{title}</h1>
+        <h1 className={pageTitleClassName()}>{title}</h1>
         <p className={styles.meta}>
           <Link href={`/users/${encodeURIComponent(question.author.userId)}`}>{question.author.displayName}</Link>・
           <time dateTime={question.createdAt}>{formatDateTime(question.createdAt)}</time>
@@ -44,7 +45,7 @@ export function QuestionDetail({ question }: { question: QuestionView }) {
           <p>この質問は管理者により非表示になっています。内容は本人と権限のある管理者だけに表示されます。</p>
         </div>
       ) : null}
-      <div className={styles.card}><RestrictedMarkdown source={bodyMarkdown} headingLevel={2} preserveParagraphLineBreaks /></div>
+      <Card><RestrictedMarkdown source={bodyMarkdown} headingLevel={2} preserveParagraphLineBreaks /></Card>
     </article>
   );
 }

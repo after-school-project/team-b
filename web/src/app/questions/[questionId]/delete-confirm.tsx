@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { Button } from "@/components/ui";
 import styles from "./delete-confirm.module.css";
 
 /**
@@ -80,7 +81,7 @@ export function DeleteConfirm({ target, id, version, label, subject, description
 
   return (
     <>
-      <button type="button" className={styles.dangerQuiet} onClick={show}>{label}</button>
+      <Button type="button" variant="dangerQuiet" onClick={show}>{label}</Button>
       <dialog ref={dialog} className={styles.dialog} aria-labelledby={headingId} aria-describedby={descriptionId}
         onCancel={(event) => { if (busy) event.preventDefault(); }} onClose={() => setShown(false)}>
         {shown ? <form className={styles.content} method="dialog" onSubmit={confirm} aria-busy={busy}>
@@ -89,11 +90,11 @@ export function DeleteConfirm({ target, id, version, label, subject, description
           <p className={styles.lead} id={descriptionId}>{description}</p>
           {error ? <p className={styles.error} role="alert">{error}</p> : null}
           <div className={styles.actions}>
-            <button autoFocus type="button" className={styles.secondaryButton} disabled={busy}
-              onClick={() => dialog.current?.close()}>キャンセル</button>
-            <button type="submit" className={styles.dangerButton} disabled={busy}>
+            <Button autoFocus type="button" variant="secondary" pending={busy}
+              onClick={() => dialog.current?.close()}>キャンセル</Button>
+            <Button type="submit" variant="danger" pending={busy}>
               {busy ? "削除中…" : "削除する"}
-            </button>
+            </Button>
           </div>
         </form> : null}
       </dialog>
