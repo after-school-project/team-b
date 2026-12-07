@@ -5,6 +5,7 @@ import { resolveReturnTo } from "@/auth/return-to";
 import type { ScreenSearchParams } from "@/auth/screen";
 import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAppScreen } from "@/components/app-shell/screen";
+import { pageTitleClassName } from "@/components/ui";
 import { readForScreen } from "@/db/screen-read";
 import { listQuestionCategories } from "@/qa/questions";
 import styles from "../page.module.css";
@@ -22,7 +23,7 @@ export default async function NewQuestionPage({ searchParams }: { searchParams: 
   return (
     <AppShell viewer={shell}>
       <div className={styles.formPage}>
-        <h1 className={styles.title}>質問の新規作成</h1>
+        <h1 className={pageTitleClassName()}>質問の新規作成</h1>
         {writable ? (
           <QuestionForm categories={await readForScreen(listQuestionCategories)} cancelHref={cancelHref} />
         ) : (

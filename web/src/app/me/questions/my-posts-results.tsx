@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { PageInfo } from "@/api/response";
 import { EmptyState } from "@/components/feedback/StateMessage";
+import { buttonClassName, SectionHeading, StatusBadge } from "@/components/ui";
 import type { MyQaItem, MyQaKind } from "@/qa/my-posts";
 import { formatDateTime } from "../../questions/labels";
 import listStyles from "../../questions/page.module.css";
@@ -33,9 +34,9 @@ export function MyPostsResults({ items, page, kind, continued, firstPageHref, ne
   const changedWhilePaging = items.length === 0 && continued && page.totalCount > 0;
   return (
     <section className={listStyles.results} aria-labelledby="my-posts-results">
-      <h2 id="my-posts-results" className={listStyles.sectionTitle}>
+      <SectionHeading id="my-posts-results">
         {kind === "all" ? "投稿" : myQaKindLabels[kind]} <span className={listStyles.count}>{page.totalCount}件</span>
-      </h2>
+      </SectionHeading>
       {changedWhilePaging ? (
         <div className={listStyles.notice} role="status">
           <p>一覧が変わったため、この続きに表示できる投稿はありません。最初のページから確認してください。</p>
@@ -48,13 +49,13 @@ export function MyPostsResults({ items, page, kind, continued, firstPageHref, ne
           {items.map((item) => (
             <li key={`${item.kind}:${item.id}`} className={listStyles.item}>
               <p className={listStyles.badges}>
-                <span className={item.kind === "question" ? listStyles.badgeInfo : styles.badgeNeutral}>
+                <StatusBadge tone={item.kind === "question" ? "info" : "neutral"}>
                   {myQaKindLabels[item.kind]}
-                </span>
-                {item.questionState === "deleted" ? <span className={styles.badgeNeutral}>質問は削除済み</span> : null}
-                {item.questionState === "hidden" ? <span className={styles.badgeNeutral}>
+                </StatusBadge>
+                {item.questionState === "deleted" ? <StatusBadge tone="neutral">質問は削除済み</StatusBadge> : null}
+                {item.questionState === "hidden" ? <StatusBadge tone="neutral">
                   {item.kind === "question" ? "非表示" : "質問は非表示"}
-                </span> : null}
+                </StatusBadge> : null}
               </p>
               <h3 className={listStyles.itemTitle}><Link href={item.targetPath}>{itemTitle(item)}</Link></h3>
               {item.excerpt ? <p className={styles.excerpt}>{item.excerpt}</p> : null}
@@ -67,8 +68,8 @@ export function MyPostsResults({ items, page, kind, continued, firstPageHref, ne
       )}
       {continued || nextPageHref ? (
         <p className={listStyles.pager}>
-          {continued ? <Link className={listStyles.secondaryLink} href={firstPageHref}>最初のページを表示</Link> : null}
-          {nextPageHref ? <Link className={listStyles.secondaryLink} href={nextPageHref}>次の{page.limit}件を表示</Link> : null}
+          {continued ? <Link className={buttonClassName({ variant: "secondary" })} href={firstPageHref}>最初のページを表示</Link> : null}
+          {nextPageHref ? <Link className={buttonClassName({ variant: "secondary" })} href={nextPageHref}>次の{page.limit}件を表示</Link> : null}
         </p>
       ) : null}
     </section>

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { ReasonField, reasonError } from "@/app/admin/reason-field";
+import { Button } from "@/components/ui";
 import styles from "./delete-confirm.module.css";
 
 type Visibility = "hidden" | "public";
@@ -110,8 +111,8 @@ export function VisibilityAction({ target, id, kind, version, visibility, source
 
   return (
     <>
-      <button type="button" className={hiding ? styles.dangerQuiet : styles.secondaryButton}
-        aria-haspopup="dialog" aria-disabled={busy || awaitingVersion} onClick={open}>{label}</button>
+      <Button type="button" variant={hiding ? "dangerQuiet" : "secondary"}
+        aria-haspopup="dialog" aria-disabled={busy || awaitingVersion} onClick={open}>{label}</Button>
       <dialog ref={dialog} className={styles.dialog} aria-labelledby={titleId}
         onCancel={(event) => { if (sending) event.preventDefault(); }}>
         <form className={styles.content} method="dialog" onSubmit={submit} aria-busy={sending}>
@@ -127,11 +128,11 @@ export function VisibilityAction({ target, id, kind, version, visibility, source
             }} />
           {error ? <p className={styles.error} role="alert">{error}</p> : null}
           <div className={styles.actions}>
-            <button type="button" className={styles.secondaryButton} disabled={sending}
-              onClick={() => dialog.current?.close()}>キャンセル</button>
-            <button type="submit" className={hiding ? styles.dangerButton : styles.secondaryButton} disabled={sending}>
+            <Button type="button" variant="secondary" pending={sending}
+              onClick={() => dialog.current?.close()}>キャンセル</Button>
+            <Button type="submit" variant={hiding ? "danger" : "secondary"} pending={sending}>
               {sending ? "変更中…" : action}
-            </button>
+            </Button>
           </div>
         </form>
       </dialog>

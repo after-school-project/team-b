@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { PageInfo } from "@/api/response";
 import { EmptyState } from "@/components/feedback/StateMessage";
+import { buttonClassName, SectionHeading, StatusBadge } from "@/components/ui";
 import type { QuestionListItem } from "@/qa/questions";
 import { formatDateTime, resolutionLabels } from "./labels";
 import styles from "./page.module.css";
@@ -27,9 +28,9 @@ export function QuestionResults({ items, page, filtered, continued, firstPageHre
   const changedWhilePaging = items.length === 0 && continued && page.totalCount > 0;
   return (
     <section className={styles.results} aria-labelledby="question-results">
-      <h2 id="question-results" className={styles.sectionTitle}>
+      <SectionHeading id="question-results">
         質問 <span className={styles.count}>{page.totalCount}件</span>
-      </h2>
+      </SectionHeading>
       {changedWhilePaging ? (
         <div className={styles.notice} role="status">
           <p>一覧が変わったため、この続きに表示できる質問はありません。最初のページから確認してください。</p>
@@ -43,10 +44,10 @@ export function QuestionResults({ items, page, filtered, continued, firstPageHre
           {items.map((question) => (
             <li key={question.id} className={styles.item}>
               <p className={styles.badges}>
-                <span className={styles.badgeInfo}>{question.category.name}</span>
-                <span className={question.resolution === "resolved" ? styles.badgeSuccess : styles.badgeWarning}>
+                <StatusBadge tone="info">{question.category.name}</StatusBadge>
+                <StatusBadge tone={question.resolution === "resolved" ? "success" : "warning"}>
                   {resolutionLabels[question.resolution]}
-                </span>
+                </StatusBadge>
               </p>
               <h3 className={styles.itemTitle}><Link href={`/questions/${question.id}`}>{question.title}</Link></h3>
               <p className={styles.meta}>
@@ -60,8 +61,8 @@ export function QuestionResults({ items, page, filtered, continued, firstPageHre
       )}
       {continued || nextPageHref ? (
         <p className={styles.pager}>
-          {continued ? <Link className={styles.secondaryLink} href={firstPageHref}>最初のページを表示</Link> : null}
-          {nextPageHref ? <Link className={styles.secondaryLink} href={nextPageHref}>次の{page.limit}件を表示</Link> : null}
+          {continued ? <Link className={buttonClassName({ variant: "secondary" })} href={firstPageHref}>最初のページを表示</Link> : null}
+          {nextPageHref ? <Link className={buttonClassName({ variant: "secondary" })} href={nextPageHref}>次の{page.limit}件を表示</Link> : null}
         </p>
       ) : null}
     </section>

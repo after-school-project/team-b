@@ -4,6 +4,7 @@ import { ApiError, type PageInfo } from "@/api/response";
 import type { ScreenSearchParams } from "@/auth/screen";
 import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAppScreen } from "@/components/app-shell/screen";
+import { PageHeader } from "@/components/ui";
 import { readForScreen } from "@/db/screen-read";
 import { listMyQaPosts, myQaKinds, parseMyQaQuery, type MyQaItem, type MyQaKind } from "@/qa/my-posts";
 import { MyPostsResults, myQaKindLabels } from "./my-posts-results";
@@ -64,10 +65,7 @@ export default async function MyQuestionsPage({ searchParams }: { searchParams: 
   return (
     <AppShell viewer={shell}>
       <div className={styles.page}>
-        <header className={styles.header}>
-          <h1 className={styles.title}>自分のQ&A</h1>
-          <p className={styles.lead}>自分の質問・回答・コメント・返信を確認できます。削除した投稿は表示されません。</p>
-        </header>
+        <PageHeader title="自分のQ&A" description="自分の質問・回答・コメント・返信を確認できます。削除した投稿は表示されません。" />
         <nav aria-label="投稿の種類">
           <ul className={styles.kinds}>
             {kindOptions.map((option) => (

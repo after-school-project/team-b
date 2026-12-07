@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { Button } from "@/components/ui";
 import styles from "./page.module.css";
 
 type Resolution = "open" | "resolved";
@@ -96,9 +97,9 @@ export function ResolutionToggle({ questionId, version, resolution }: {
   return (
     <>
       {/* 変更中も無効化せずにフォーカスを保つ（無効にするとフォーカスが外れるため）。二重送信は busy で防ぐ。 */}
-      <button type="button" className={styles.resolutionButton} onClick={change} aria-disabled={busy}>
+      <Button type="button" variant="secondary" onClick={change} aria-disabled={busy}>
         {busy ? "変更中…" : labels[next].action}
-      </button>
+      </Button>
       <span role="status" className={styles.ownerStatus}>{status}</span>
       {error ? <p className={styles.ownerError} role="alert">{error}</p> : null}
     </>

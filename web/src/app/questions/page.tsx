@@ -5,6 +5,7 @@ import { canWriteContent } from "@/auth/access";
 import type { ScreenSearchParams } from "@/auth/screen";
 import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAppScreen } from "@/components/app-shell/screen";
+import { PageHeader } from "@/components/ui";
 import { readForScreen } from "@/db/screen-read";
 import { listQuestionCategories, parseQuestionQuery, searchQuestions, type QuestionListItem } from "@/qa/questions";
 import { hasQuestionFilter, keywordError, readQuestionParams } from "./question-filters";
@@ -55,14 +56,11 @@ export default async function QuestionsPage({ searchParams }: { searchParams: Pr
   return (
     <AppShell viewer={shell}>
       <div className={styles.page}>
-        <header className={styles.header}>
-          <h1 className={styles.title}>Q&A</h1>
-          <p className={styles.lead}>在校生・卒業生・学校職員の質問を探せます。</p>
-          {canWriteContent(viewer) ? <Link className={styles.formLink}
+        <PageHeader title="Q&A" description="在校生・卒業生・学校職員の質問を探せます。"
+          actions={canWriteContent(viewer) ? <Link className={styles.formLink}
             href={query.size ? `/questions/new?${new URLSearchParams({ from: `/questions?${query}` })}` : "/questions/new"}>
             質問を投稿
-          </Link> : null}
-        </header>
+          </Link> : null} />
 
         {/* 適用中の条件が変わる画面内の遷移（共通ナビなど）では、未送信の入力を残さず入力欄を作り直す。 */}
         <QuestionSearchForm key={firstPage} categories={categories} values={values}

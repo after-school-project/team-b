@@ -8,6 +8,7 @@ import type { ScreenSearchParams } from "@/auth/screen";
 import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAppScreen } from "@/components/app-shell/screen";
 import { ReportButton } from "@/components/report/ReportButton";
+import { SectionHeading } from "@/components/ui";
 import { readForScreen } from "@/db/screen-read";
 import { loadQuestion, type QuestionView } from "@/qa/questions";
 import { listResponses } from "@/qa/responses";
@@ -82,7 +83,7 @@ export default async function QuestionPage({ params, searchParams }: {
           </div>
         ) : null}
         <section className={styles.responses} aria-labelledby="question-responses">
-          <h2 id="question-responses" className={styles.sectionTitle}>回答・コメント</h2>
+          <SectionHeading id="question-responses">回答・コメント</SectionHeading>
           <ResponseThread questionId={question.id} canAnswer={question.capabilities.canRespond}
             unavailableReason={unavailableReason}
             initial={{ items: responses.data.items, nextCursor: responses.page.nextCursor }} />
