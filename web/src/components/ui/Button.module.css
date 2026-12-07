@@ -37,13 +37,19 @@
 }
 
 /* 副次：白背景・ネイビー文字・境界線。 */
-.secondary {
+.secondary,
+.secondaryLink {
   border-color: var(--color-control-border);
   color: var(--color-primary);
   background: var(--color-surface);
 }
 
-.secondary:hover:not(:disabled) {
+.secondaryLink {
+  color: var(--color-link);
+}
+
+.secondary:hover:not(:disabled),
+.secondaryLink:hover:not(:disabled) {
   background: var(--color-surface-subtle);
 }
 

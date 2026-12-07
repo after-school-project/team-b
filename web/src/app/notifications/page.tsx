@@ -4,7 +4,7 @@ import { ApiError, type PageInfo } from "@/api/response";
 import type { ScreenSearchParams } from "@/auth/screen";
 import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAppScreen } from "@/components/app-shell/screen";
-import { PageHeader, SectionHeading } from "@/components/ui";
+import { buttonClassName, PageHeader, SectionHeading } from "@/components/ui";
 import { EmptyState } from "@/components/feedback/StateMessage";
 import { readForScreen } from "@/db/screen-read";
 import { listNotificationEntries, parseNotificationQuery, type NotificationListEntry } from "@/notifications/notifications";
@@ -94,8 +94,8 @@ export default async function NotificationsPage({ searchParams }: { searchParams
             )}
             {continued || nextPage ? (
               <p className={styles.pager}>
-                {continued ? <Link className={styles.secondaryLink} href={firstPage}>最初のページを表示</Link> : null}
-                {nextPage ? <Link className={styles.secondaryLink} href={nextPage}>次の{result.page.limit}件を表示</Link> : null}
+                {continued ? <Link className={buttonClassName({ variant: "secondaryLink" })} href={firstPage}>最初のページを表示</Link> : null}
+                {nextPage ? <Link className={buttonClassName({ variant: "secondaryLink" })} href={nextPage}>次の{result.page.limit}件を表示</Link> : null}
               </p>
             ) : null}
           </section>

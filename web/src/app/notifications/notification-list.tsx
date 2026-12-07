@@ -67,8 +67,8 @@ function NotificationItem({ notification, read, onRead, onStart }: {
   return (
     <li className={read ? styles.item : styles.itemUnread}>
       <p className={styles.badges}>
-        {read ? <StatusBadge tone="neutral">既読</StatusBadge> : <span className={styles.badgeUnread}>未読</span>}
-        <span className={styles.badgeInfo}>{kindLabels[notification.kind]}</span>
+        {read ? <StatusBadge tone="neutral">既読</StatusBadge> : <StatusBadge tone="emphasis">未読</StatusBadge>}
+        <StatusBadge tone="info" plain>{kindLabels[notification.kind]}</StatusBadge>
       </p>
       <p id={messageId} className={read ? styles.message : styles.messageUnread}>{summary}</p>
       {detail ? <p className={styles.detail}>{detail}</p> : null}
@@ -134,10 +134,10 @@ function OpenTargetButton({ notificationId, describedBy, onStart }: {
 
   return (
     <>
-      <button type="button" className={styles.secondaryButton} disabled={opening} aria-describedby={describedBy}
+      <Button type="button" variant="secondaryLink" pending={opening} aria-describedby={describedBy}
         onClick={open}>
         {opening ? "確認しています…" : "対象を表示する"}
-      </button>
+      </Button>
       {error ? (
         <div className={styles.itemError} role="alert">
           <p>{error.message}</p>
@@ -182,10 +182,10 @@ function ReadButton({ notificationId, describedBy, onRead, onStart }: {
 
   return (
     <>
-      <button type="button" className={styles.secondaryButton} disabled={sending} aria-describedby={describedBy}
+      <Button type="button" variant="secondaryLink" pending={sending} aria-describedby={describedBy}
         onClick={markRead}>
         {sending ? "既読にしています…" : "既読にする"}
-      </button>
+      </Button>
       {error ? (
         <div className={styles.itemError} role="alert">
           <p>{error.message}</p>
