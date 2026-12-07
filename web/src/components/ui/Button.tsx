@@ -30,6 +30,8 @@ export type ButtonProps = ComponentPropsWithRef<"button"> & ButtonStyleOptions &
   /**
    * 送信中。操作できない状態にして二重送信を防ぎ、送信中の見た目にする。
    * 「保存中…」などの文言は呼び出し側で children に指定する。
+   * フォーカスを保つため pending の代わりに `aria-disabled` を付ける場合、クリックや Enter・Space の操作は止まらない。
+   * 呼び出し側のハンドラーで、処理中の操作を受け付けないようにする。
    */
   pending?: boolean;
 };
