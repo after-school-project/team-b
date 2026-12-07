@@ -126,7 +126,7 @@ export function ReportButton({ type, id, label, kind = reportTargetLabels[type] 
                   required={reason === "other"} aria-invalid={error?.field === "detail" || undefined}
                   aria-describedby={`${fieldId}-length${error?.field === "detail" ? ` ${fieldId}-error` : ""}`}
                   onChange={(event) => { setDetail(event.target.value); setError(null); }} />
-                <FieldHint id={`${fieldId}-length`}>{reportDetailMaxLength}文字以内（{length}文字）</FieldHint>
+                <FieldHint id={`${fieldId}-length`} scalable>{reportDetailMaxLength}文字以内（{length}文字）</FieldHint>
               </Field>
               {error ? <p id={`${fieldId}-error`} className={styles.error} role="alert">{error.message}</p> : null}
               <div className={styles.actions}>
