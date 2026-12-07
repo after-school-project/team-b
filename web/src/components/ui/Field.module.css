@@ -49,16 +49,17 @@
   background: var(--color-neutral-bg);
 }
 
+/* 補足説明とエラーの文字は、ブラウザーの文字サイズの設定に追従させるため rem で指定する（既定の 16px で 14px）。 */
 .hint {
   margin: 0;
   color: var(--color-text-muted);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .error {
   margin: 0;
   color: var(--color-danger);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 /* 入力欄・複数行入力・選択肢。 */
