@@ -109,6 +109,17 @@
   opacity: 0.65;
 }
 
+/*
+ * secondaryLink は置き換え前の通知の見た目を保つ。操作できない間・送信中は不透明度を変えず、
+ * 文字を控えめな色にして送信中の文言を読めるようにする。ほかの種類にそろえるかはフェーズ2で決める。
+ */
+.button.secondaryLink:disabled:not(.text),
+.button.secondaryLink[aria-disabled="true"]:not(.text) {
+  color: var(--color-text-muted);
+  cursor: progress;
+  opacity: 1;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .button {
     transition: none;
