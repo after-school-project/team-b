@@ -6,6 +6,7 @@ import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAppScreen } from "@/components/app-shell/screen";
 import { readForScreen } from "@/db/screen-read";
 import { parsePublicNoticeQuery, publicNoticeFilters, searchNotices, type NoticeListItem } from "@/notices/notices";
+import { buttonClassName } from "@/components/ui";
 import { NoticeResults, NoticeSearchForm, NoticeSectionNav } from "./components";
 import styles from "./notices.module.css";
 
@@ -57,7 +58,7 @@ export default async function NoticesPage({ searchParams }: { searchParams: Prom
         <NoticeSectionNav current="public" />
         <header className={styles.pageHeading}>
           <h1 className={styles.title}>お知らせ</h1>
-          {canCreate ? <Link className={styles.primaryButton} href="/notices/new">お知らせを作成</Link> : null}
+          {canCreate ? <Link className={buttonClassName({ className: styles.fitContent })} href="/notices/new">お知らせを作成</Link> : null}
         </header>
         {shell.canAccessAdmin ? <Link href="/admin/notices">お知らせの審査・公開管理</Link> : null}
         <NoticeSearchForm key={firstPageHref} q={q}

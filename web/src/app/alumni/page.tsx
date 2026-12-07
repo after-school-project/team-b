@@ -5,6 +5,7 @@ import { ApiError } from "@/api/response";
 import type { ScreenSearchParams } from "@/auth/screen";
 import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAppScreen } from "@/components/app-shell/screen";
+import { PageHeader } from "@/components/ui";
 import { readForScreen } from "@/db/screen-read";
 import { parseAlumniQuery, searchAlumni, type PublicProfile } from "@/profile/public-profile";
 import { AlumniResults } from "./alumni-results";
@@ -69,10 +70,7 @@ export default async function AlumniPage({ searchParams }: { searchParams: Promi
   return (
     <AppShell viewer={shell}>
       <div className={styles.page}>
-        <header className={styles.header}>
-          <h1 className={styles.title}>卒業生検索</h1>
-          <p className={styles.lead}>卒業生検索への掲載を希望した、卒業生と卒業予定の在校生を探せます。</p>
-        </header>
+        <PageHeader title="卒業生検索" description="卒業生検索への掲載を希望した、卒業生と卒業予定の在校生を探せます。" />
 
         {/* 適用中の条件が変わる画面内の遷移（共通ナビなど）では、未送信の入力を残さず入力欄を作り直す。 */}
         <AlumniSearchForm key={firstPage} values={values} errors={result.kind === "fields" ? result.errors : {}} />

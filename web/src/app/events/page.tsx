@@ -7,6 +7,7 @@ import { requireAppScreen } from "@/components/app-shell/screen";
 import { EmptyState } from "@/components/feedback/StateMessage";
 import { readForScreen } from "@/db/screen-read";
 import { listEvents, parseEventQuery } from "@/events/event-list";
+import { fieldClassName, FieldError, Select, TextInput } from "@/components/ui";
 import { formatEventDateTime, formatLabels, holdingLabels, htmlDateTime, listQueryKeys } from "./labels";
 import styles from "./page.module.css";
 
@@ -52,24 +53,24 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
           {viewer.profileState === "public" ? <Link className={styles.primary} href="/events/new">イベントを作成</Link> : null}
         </div>
         <form key={firstPage} action="/events" method="get" role="search" aria-label="イベントの検索条件" className={styles.panel}>
-          <label className={styles.field}>キーワード
-            <input name="q" defaultValue={keyword}
+          <label className={fieldClassName({ className: styles.filterLabel })}>キーワード
+            <TextInput name="q" defaultValue={keyword}
               aria-invalid={keywordTooLong || undefined}
               aria-describedby={keywordTooLong ? "event-keyword-error" : undefined} />
           </label>
-          {keywordTooLong && <p id="event-keyword-error" className={styles.fieldError}>キーワードは100文字以内で入力してください。</p>}
+          {keywordTooLong && <FieldError id="event-keyword-error">キーワードは100文字以内で入力してください。</FieldError>}
           <div className={styles.selects}>
-            <label className={styles.field}>開催状態
-              <select name="state" defaultValue={query.get("state") ?? "all"}>
+            <label className={fieldClassName({ className: styles.filterLabel })}>開催状態
+              <Select name="state" defaultValue={query.get("state") ?? "all"}>
                 <option value="all">すべて</option>
                 {Object.entries(holdingLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
+              </Select>
             </label>
-            <label className={styles.field}>並び順
-              <select name="sort" defaultValue={query.get("sort") ?? "created_desc"}>
+            <label className={fieldClassName({ className: styles.filterLabel })}>並び順
+              <Select name="sort" defaultValue={query.get("sort") ?? "created_desc"}>
                 <option value="created_desc">登録日時が新しい順</option>
                 <option value="starts_asc">開催日時が近い順</option>
-              </select>
+              </Select>
             </label>
           </div>
           <div className={styles.actions}>

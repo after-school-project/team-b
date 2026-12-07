@@ -17,30 +17,9 @@
   }
 }
 
-.input {
-  width: 100%;
-  min-height: var(--control-min-size);
+/* 共通の文字ボタン（components/ui）に、押しやすい余白を加える。共通部品より優先させるため要素名を付ける。 */
+button.clearButton {
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-control-border);
-  border-radius: var(--radius-control);
-  color: var(--color-text);
-  background: var(--color-surface);
-  font: inherit;
-}
-
-.input[aria-invalid="true"] {
-  border-color: var(--color-danger);
-}
-
-.textButton {
-  min-height: var(--control-min-size);
-  padding: var(--space-2) var(--space-3);
-  border: 0;
-  color: var(--color-link);
-  background: transparent;
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
 }
 
 .candidates,

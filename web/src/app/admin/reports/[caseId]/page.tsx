@@ -17,6 +17,7 @@ import {
 } from "@/reports/case-reads";
 import { casePriorityLabels, caseStatusLabels, reportReasonLabels, reportTargetLabels } from "@/reports/labels";
 import { VisibilityAction } from "../../../questions/[questionId]/visibility-action";
+import { statusBadgeClassName } from "@/components/ui";
 import styles from "../../admin.module.css";
 import { baseRoleLabels, formatDateTime } from "../../labels";
 import reportStyles from "../reports.module.css";
@@ -166,9 +167,9 @@ export default async function ReportCasePage({ params, searchParams }: {
         <p className={styles.links}><Link href={listPath}>通報案件一覧へ</Link></p>
         <header className={styles.header}>
           <div className={reportStyles.inlineList}>
-            <span className={reportCase.status === "closed" ? styles.badgeSuccess : styles.badgeInfo}>{caseStatusLabels[reportCase.status]}</span>
-            {reportCase.handoffPending ? <span className={styles.badgeWarning}>引継ぎ待ち</span> : null}
-            {reportCase.schoolOnly ? <span className={styles.badgeInfo}>学校専用</span> : null}
+            <span className={reportCase.status === "closed" ? statusBadgeClassName("success") : statusBadgeClassName("info")}>{caseStatusLabels[reportCase.status]}</span>
+            {reportCase.handoffPending ? <span className={statusBadgeClassName("warning")}>引継ぎ待ち</span> : null}
+            {reportCase.schoolOnly ? <span className={statusBadgeClassName("info")}>学校専用</span> : null}
           </div>
           <h1 className={styles.title}>通報案件の詳細</h1>
         </header>
@@ -176,7 +177,7 @@ export default async function ReportCasePage({ params, searchParams }: {
           <h2 id="case-overview" className={styles.sectionTitle}>案件概要</h2>
           <dl className={`${styles.details} ${reportStyles.breakText}`}>
             <div><dt>対象</dt><dd>{reportTargetLabels[target.type]}{target.label ? ` · ${target.label}` : ""}
-              {target.sourceState !== "public" ? <span className={styles.badgeWarning}>{target.sourceState === "deleted" ? "削除済み" : "非表示"}</span> : null}
+              {target.sourceState !== "public" ? <span className={statusBadgeClassName("warning")}>{target.sourceState === "deleted" ? "削除済み" : "非表示"}</span> : null}
             </dd></div>
             <div><dt>対象者ID</dt><dd>{target.subjectUserId}</dd></div>
             <div><dt>優先度</dt><dd>{casePriorityLabels[reportCase.priority]}</dd></div>

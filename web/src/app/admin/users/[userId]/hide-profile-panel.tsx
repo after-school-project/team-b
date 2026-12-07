@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { ProfileHidingAvailability } from "@/admin/users";
 import { ConfirmDialog } from "@/components/dialog/ConfirmDialog";
+import { buttonClassName } from "@/components/ui";
 import styles from "../../admin.module.css";
 import { ReasonField, reasonError } from "../../reason-field";
 import { outcomeMessage } from "../../submit-outcome";
@@ -89,7 +90,7 @@ export function HideProfilePanel({ userId, displayName, version, appManager, ava
             <div ref={alertBox} className={styles.formError} role="alert" tabIndex={-1}>
               <p>{alert.message}</p>
               {alert.reload ? (
-                <button type="button" className={styles.secondaryButton} onClick={() => window.location.reload()}>
+                <button type="button" className={buttonClassName({ variant: "secondary", wide: true })} onClick={() => window.location.reload()}>
                   最新の内容を読み込む
                 </button>
               ) : null}
@@ -100,7 +101,7 @@ export function HideProfilePanel({ userId, displayName, version, appManager, ava
             value={reason} error={error} disabled={sending} onChange={setReason}
           />
           <div className={styles.actions}>
-            <button type="submit" className={styles.dangerButton} disabled={sending}>
+            <button type="submit" className={buttonClassName({ variant: "danger", wide: true })} disabled={sending}>
               {sending ? "送信中…" : "プロフィールを非表示にする"}
             </button>
           </div>

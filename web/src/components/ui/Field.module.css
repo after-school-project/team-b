@@ -20,7 +20,14 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+  padding: 0;
   font-weight: 600;
+}
+
+/* 項目名を控えめに示すラベル。 */
+.compact {
+  color: var(--color-heading);
+  font-size: 0.875rem;
 }
 
 /* 「必須」「任意」の表示。色だけに頼らず文字で示す。 */
@@ -76,6 +83,15 @@
 
 .control[aria-invalid="true"] {
   border-color: var(--color-danger);
+}
+
+/* 変更できない状態を背景色で示す（markLocked を指定した場合だけ）。送信中の一時的な読み取り専用も含む。 */
+.markLocked[readonly] {
+  background: var(--color-bg);
+}
+
+.markLocked:disabled {
+  background: var(--color-neutral-bg);
 }
 
 textarea.control {

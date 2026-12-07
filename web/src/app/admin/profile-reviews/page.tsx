@@ -11,6 +11,7 @@ import { readForScreen } from "@/db/screen-read";
 import {
   listProfileReviews, loadProfileReview, parseProfileReviewQuery, type ProfileReview, type ProfileReviewListItem,
 } from "@/profile/profile-reviews";
+import { statusBadgeClassName } from "@/components/ui";
 import styles from "../admin.module.css";
 import { formatDateTime, reviewStatusLabels } from "../labels";
 import { ReviewDetail } from "./review-detail";
@@ -18,7 +19,7 @@ import { reviewsPath, reviewStatuses, type ReviewStatus } from "./reviews-path";
 
 export const metadata: Metadata = { title: "プロフィール再公開審査" };
 
-const statusBadges = { pending: styles.badgeWarning, approved: styles.badgeSuccess, rejected: styles.badgeDanger } as const;
+const statusBadges = { pending: statusBadgeClassName("warning"), approved: statusBadgeClassName("success"), rejected: statusBadgeClassName("danger") } as const;
 const filterLabels: Record<ReviewStatus, string> = { ...reviewStatusLabels, all: "すべて" };
 
 type ListResult =

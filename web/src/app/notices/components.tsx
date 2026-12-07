@@ -5,6 +5,7 @@ import type {
   ManagedContent, ManagedNoticeListItem, NoticeListItem, PublicNotice, RequestSummary, ReviewRequest,
 } from "@/notices/notices";
 import { HIDDEN_AUTHOR_NAME } from "@/notices/category";
+import { Button, buttonClassName, Field, FieldLabel, Select, TextInput } from "@/components/ui";
 import { ConfirmNoticeAction } from "./notice-forms";
 import { myNoticeHref } from "./notice-links";
 import styles from "./notices.module.css";
@@ -69,15 +70,15 @@ export function NoticeSearchForm({ q, error }: { q: string; error?: string }) {
   return (
     <form className={styles.filters} action="/notices" method="get" role="search" aria-label="お知らせを検索">
       <div className={styles.filterRow}>
-        <div className={styles.searchField}>
-          <label className={styles.label} htmlFor="notice-q">キーワード</label>
-          <input id="notice-q" type="search" className={styles.input} name="q" defaultValue={q}
+        <Field relaxed className={styles.searchField}>
+          <FieldLabel compact htmlFor="notice-q">キーワード</FieldLabel>
+          <TextInput id="notice-q" type="search" name="q" defaultValue={q}
             placeholder="タイトル・本文から検索"
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? "notice-q-error" : undefined} />
-        </div>
-        <button className={styles.primaryButton} type="submit">検索</button>
-        {q ? <Link className={styles.textButton} href="/notices">クリア</Link> : null}
+        </Field>
+        <Button className={styles.fitContent} type="submit">検索</Button>
+        {q ? <Link className={buttonClassName({ variant: "quiet", className: styles.fitContent })} href="/notices">クリア</Link> : null}
       </div>
       {error ? <p id="notice-q-error" className={styles.formError} role="alert">{error}</p> : null}
     </form>
@@ -90,8 +91,8 @@ function NoticePager({ firstHref, nextHref, children }: {
   if (!firstHref && !nextHref) return null;
   return (
     <nav className={styles.pager} aria-label="ページ送り">
-      {firstHref ? <Link className={styles.secondaryButton} href={firstHref}>最初のページ</Link> : null}
-      {nextHref ? <Link className={styles.secondaryButton} href={nextHref}>{children}</Link> : null}
+      {firstHref ? <Link className={buttonClassName({ variant: "secondary", className: styles.fitContent })} href={firstHref}>最初のページ</Link> : null}
+      {nextHref ? <Link className={buttonClassName({ variant: "secondary", className: styles.fitContent })} href={nextHref}>{children}</Link> : null}
     </nav>
   );
 }
@@ -152,25 +153,25 @@ export function MyNoticeFilter({ state, sort }: { state: string; sort: string })
   return (
     <form className={styles.filters} action="/me/notices" method="get" aria-label="自分のお知らせの絞り込み">
       <div className={styles.filterRow}>
-        <div className={styles.field}>
-          <label className={styles.label} htmlFor="notice-state">状態</label>
-          <select className={styles.input} id="notice-state" name="state" defaultValue={state}>
+        <Field relaxed className={styles.filterField}>
+          <FieldLabel compact htmlFor="notice-state">状態</FieldLabel>
+          <Select id="notice-state" name="state" defaultValue={state}>
             <option value="all">すべて</option>
             <option value="public">公開中</option>
             <option value="pending">審査中</option>
             <option value="rejected">却下</option>
             <option value="withdrawn">取り下げ済み</option>
             <option value="deleted">削除済み</option>
-          </select>
-        </div>
-        <div className={styles.field}>
-          <label className={styles.label} htmlFor="notice-sort">並び順</label>
-          <select className={styles.input} id="notice-sort" name="sort" defaultValue={sort}>
+          </Select>
+        </Field>
+        <Field relaxed className={styles.filterField}>
+          <FieldLabel compact htmlFor="notice-sort">並び順</FieldLabel>
+          <Select id="notice-sort" name="sort" defaultValue={sort}>
             <option value="created_desc">作成日時の新しい順</option>
             <option value="updated_desc">更新日時の新しい順</option>
-          </select>
-        </div>
-        <button className={styles.secondaryButton} type="submit">適用</button>
+          </Select>
+        </Field>
+        <Button variant="secondary" className={styles.fitContent} type="submit">適用</Button>
       </div>
     </form>
   );
@@ -222,11 +223,11 @@ export function ManagedNoticeHeader({ notice, editHref }: { notice: ManagedConte
         <h1 className={styles.title}>{title}</h1>
       </div>
       <div className={styles.actions}>
-        <a className={`${styles.secondaryButton} ${styles.historyJump}`} href="#notice-history">申請履歴へ</a>
+        <a className={buttonClassName({ variant: "secondary", className: `${styles.fitContent} ${styles.historyJump}` })} href="#notice-history">申請履歴へ</a>
         {notice.publicationState === "public" ? (
-          <Link className={styles.secondaryButton} href={`/notices/${notice.id}`}>公開版を見る</Link>
+          <Link className={buttonClassName({ variant: "secondary", className: styles.fitContent })} href={`/notices/${notice.id}`}>公開版を見る</Link>
         ) : null}
-        {notice.capabilities.canEdit ? <Link className={styles.primaryButton} href={editHref}>編集する</Link> : null}
+        {notice.capabilities.canEdit ? <Link className={buttonClassName({ className: styles.fitContent })} href={editHref}>編集する</Link> : null}
       </div>
     </header>
   );
@@ -309,7 +310,7 @@ export function NoticeRequestDetail({ request, resubmitHref }: { request: Review
               ? "編集内容は承認後に公開版に反映されます。"
               : "承認されるまでこのお知らせは公開されません。"}</p>
           ) : null}
-          {request.capabilities.canResubmit ? <Link className={styles.primaryButton} href={resubmitHref}>修正して再申請</Link> : null}
+          {request.capabilities.canResubmit ? <Link className={buttonClassName({ className: styles.fitContent })} href={resubmitHref}>修正して再申請</Link> : null}
           {request.capabilities.canWithdraw ? (
             <ConfirmNoticeAction key={request.id} operation="withdraw" subject={request.content.title} target={request.id} version={request.version} />
           ) : null}

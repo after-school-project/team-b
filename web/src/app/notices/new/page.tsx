@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ScreenSearchParams } from "@/auth/screen";
 import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAppScreen } from "@/components/app-shell/screen";
+import { buttonClassName } from "@/components/ui";
 import { NoticeBreadcrumbs } from "../components";
 import { NoticeForm } from "../notice-forms";
 import { myNoticeHref, noticeListPosition } from "../notice-links";
@@ -28,7 +29,7 @@ export default async function NewNoticePage({ searchParams }: { searchParams: Pr
             <p className={styles.lead}>{viewer.profileState !== "public"
               ? "プロフィールが非表示の間は、新しいお知らせを投稿できません。"
               : "お知らせを投稿できるのは学校職員と卒業生です。"}</p>
-            <Link className={styles.secondaryButton} href={cancelHref}>一覧へ戻る</Link>
+            <Link className={buttonClassName({ variant: "secondary", className: styles.fitContent })} href={cancelHref}>一覧へ戻る</Link>
           </>
         )}
       </div>

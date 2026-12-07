@@ -42,7 +42,6 @@
   background: var(--color-surface);
 }
 
-.field,
 .selects,
 .list {
   display: grid;
@@ -50,12 +49,11 @@
   min-width: 0;
 }
 
-.field {
-  gap: var(--space-1);
+/* 入力欄を内側に置くラベル。共通の入力項目（components/ui）の並びに、項目名の太字を加える。 */
+.filterLabel {
   font-weight: 600;
 }
 
-.field :is(input, select),
 .primary,
 .secondary {
   min-height: var(--control-min-size);
@@ -65,11 +63,6 @@
   color: var(--color-text);
   background: var(--color-surface);
   font: inherit;
-}
-
-.field :is(input, select) {
-  width: 100%;
-  min-width: 0;
 }
 
 .actions {
@@ -133,11 +126,6 @@
   color: var(--color-info);
   background: var(--color-info-bg);
   font-weight: 600;
-}
-
-.fieldError {
-  color: var(--color-danger);
-  font-size: 14px;
 }
 
 .warning {

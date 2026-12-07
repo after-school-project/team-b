@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ConfirmDialog } from "@/components/dialog/ConfirmDialog";
+import { buttonClassName } from "@/components/ui";
 import styles from "../../admin.module.css";
 import { ReasonField, reasonError } from "../../reason-field";
 import { outcomeMessage } from "../../submit-outcome";
@@ -82,7 +83,7 @@ export function AccountAction({ userId, displayName, version, action }: {
         <div ref={feedback} role={message.success ? "status" : "alert"} tabIndex={-1}
           className={message.success ? styles.success : styles.formError}>
           <p>{message.message}</p>
-          {message.reload ? <button type="button" className={styles.secondaryButton} onClick={() => router.refresh()}>
+          {message.reload ? <button type="button" className={buttonClassName({ variant: "secondary", wide: true })} onClick={() => router.refresh()}>
             最新の内容を読み込む
           </button> : null}
         </div>
@@ -95,7 +96,7 @@ export function AccountAction({ userId, displayName, version, action }: {
             value={internalReason} error={internalError} disabled={sending || awaitingRefresh} onChange={setInternalReason} />
         </> : null}
         <div className={styles.actions}>
-          <button type="submit" className={dangerous ? styles.dangerButton : styles.primaryButton} disabled={sending || awaitingRefresh}>
+          <button type="submit" className={buttonClassName({ variant: dangerous ? "danger" : "primary", wide: true })} disabled={sending || awaitingRefresh}>
             {sending ? "送信中…" : `${label}する`}
           </button>
         </div>

@@ -1,4 +1,5 @@
 import type { CandidateFilterErrors, CandidateFilterName, CandidateFilterValues } from "./candidate-filters";
+import { buttonClassName, Field, FieldError, FieldHint, FieldLabel, TextInput } from "@/components/ui";
 import admin from "../admin.module.css";
 import styles from "./page.module.css";
 
@@ -13,20 +14,19 @@ export function CandidateSearchForm({ mode, values, errors }: {
     const id = `candidate-${name}`;
     const error = errors[name];
     return (
-      <div className={admin.field}>
-        <label className={admin.label} htmlFor={id}>{label}</label>
-        <input
+      <Field relaxed>
+        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        <TextInput
           {...input}
           id={id}
-          className={styles.input}
           name={name}
           defaultValue={values[name]}
           aria-invalid={error ? true : undefined}
           aria-describedby={[error ? `${id}-error` : "", help ? `${id}-help` : ""].filter(Boolean).join(" ") || undefined}
         />
-        {error ? <p id={`${id}-error`} className={admin.fieldError}>{error}</p> : null}
-        {help ? <p id={`${id}-help`} className={admin.help}>{help}</p> : null}
-      </div>
+        {error ? <FieldError id={`${id}-error`}>{error}</FieldError> : null}
+        {help ? <FieldHint id={`${id}-help`}>{help}</FieldHint> : null}
+      </Field>
     );
   };
   const modeInput = mode === "graduate" ? null : <input type="hidden" name="mode" value={mode} />;
@@ -44,8 +44,8 @@ export function CandidateSearchForm({ mode, values, errors }: {
           {field("graduationYear", "卒業年度", "4桁の数字（例：2026）", yearInput)}
         </div>
         <div className={admin.actions}>
-          <button type="submit" className={admin.secondaryButton}>検索する</button>
-          <button type="submit" form="candidate-clear" className={styles.textButton}>条件をクリア</button>
+          <button type="submit" className={buttonClassName({ variant: "secondary", wide: true })}>検索する</button>
+          <button type="submit" form="candidate-clear" className={buttonClassName({ variant: "text", className: styles.clearButton })}>条件をクリア</button>
         </div>
       </form>
       {/* 条件のクリアは項目のない別のフォームで送信し、未送信の入力も消す。 */}

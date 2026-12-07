@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { outcomeMessage } from "@/app/admin/submit-outcome";
 import { useSubmission } from "@/app/admin/use-submission";
+import { Button, StatusBadge } from "@/components/ui";
 import type { NotificationListEntry } from "@/notifications/notifications";
 import type { TargetState } from "@/notifications/targets";
 import {
@@ -66,7 +67,7 @@ function NotificationItem({ notification, read, onRead, onStart }: {
   return (
     <li className={read ? styles.item : styles.itemUnread}>
       <p className={styles.badges}>
-        {read ? <span className={styles.badgeRead}>既読</span> : <span className={styles.badgeUnread}>未読</span>}
+        {read ? <StatusBadge tone="neutral">既読</StatusBadge> : <span className={styles.badgeUnread}>未読</span>}
         <span className={styles.badgeInfo}>{kindLabels[notification.kind]}</span>
       </p>
       <p id={messageId} className={read ? styles.message : styles.messageUnread}>{summary}</p>
@@ -189,7 +190,7 @@ function ReadButton({ notificationId, describedBy, onRead, onStart }: {
         <div className={styles.itemError} role="alert">
           <p>{error.message}</p>
           {error.reload ? (
-            <button type="button" className={styles.textButton} onClick={() => router.refresh()}>再読み込みする</button>
+            <Button type="button" variant="text" onClick={() => router.refresh()}>再読み込みする</Button>
           ) : null}
         </div>
       ) : null}

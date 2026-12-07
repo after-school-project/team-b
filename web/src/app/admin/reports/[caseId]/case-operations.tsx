@@ -5,6 +5,7 @@ import { useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { ConfirmDialog } from "@/components/dialog/ConfirmDialog";
 import type { listAssigneeCandidates, loadCase } from "@/reports/case-reads";
 import { casePriorities, casePriorityLabels, caseStatusLabels, caseStatuses } from "@/reports/labels";
+import { buttonClassName, controlClassName, fieldClassName } from "@/components/ui";
 import styles from "../../admin.module.css";
 import { ReasonField, reasonError } from "../../reason-field";
 import { outcomeMessage } from "../../submit-outcome";
@@ -80,23 +81,23 @@ export function CaseOperations({ reportCase, candidates }: { reportCase: Case; c
       {feedback ? <p className={styles.success} role="status">{feedback}</p> : null}
       {error ? <div className={styles.formError} role="alert">
         <p>{error.message}</p>
-        {error.reload ? <button className={styles.secondaryButton} type="button" onClick={() => window.location.reload()}>再読み込み</button> : null}
+        {error.reload ? <button className={buttonClassName({ variant: "secondary", wide: true })} type="button" onClick={() => window.location.reload()}>再読み込み</button> : null}
       </div> : null}
       {!canChange ? <p className={styles.text}>対応済みの案件です。履歴と証拠を確認できます。</p> : (
         <>
           <form className={reportStyles.filters} onSubmit={saveCase} key={reportCase.version}>
-            <label className={styles.field}>対応状態
-              <select className={reportStyles.input} name="status" defaultValue={reportCase.status} disabled={busy}>
+            <label className={fieldClassName({ relaxed: true })}>対応状態
+              <select className={controlClassName()} name="status" defaultValue={reportCase.status} disabled={busy}>
                 <option value="unhandled">{caseStatusLabels.unhandled}</option>
                 <option value="in_progress">{caseStatusLabels.in_progress}</option>
               </select>
             </label>
-            <label className={styles.field}>優先度
-              <select className={reportStyles.input} name="priority" defaultValue={reportCase.priority} disabled={busy}>
+            <label className={fieldClassName({ relaxed: true })}>優先度
+              <select className={controlClassName()} name="priority" defaultValue={reportCase.priority} disabled={busy}>
                 {casePriorities.map((priority) => <option key={priority} value={priority}>{casePriorityLabels[priority]}</option>)}
               </select>
             </label>
-            <button className={styles.primaryButton} type="submit" disabled={busy}>状態・優先度を保存</button>
+            <button className={buttonClassName({ wide: true })} type="submit" disabled={busy}>状態・優先度を保存</button>
           </form>
           {reportCase.capabilities.canAssign ? (
             <form className={reportStyles.filters} key={`assignment:${reportCase.version}:${candidates[0]?.userId ?? ""}`}
@@ -105,8 +106,8 @@ export function CaseOperations({ reportCase, candidates }: { reportCase: Case; c
                 const assigneeId = new FormData(event.currentTarget).get("assigneeId");
                 if (assigneeId) void apply(assign, { assigneeId }, "担当者を設定しました。");
               }}>
-              <label className={styles.field}>新しい担当者
-                <select className={reportStyles.input} name="assigneeId" defaultValue="" disabled={busy || !candidates.length} required>
+              <label className={fieldClassName({ relaxed: true })}>新しい担当者
+                <select className={controlClassName()} name="assigneeId" defaultValue="" disabled={busy || !candidates.length} required>
                   <option value="">担当者を選択</option>
                   {candidates.map((user) => (
                     <option key={user.userId} value={user.userId} disabled={user.userId === reportCase.assignee?.userId}>
@@ -115,7 +116,7 @@ export function CaseOperations({ reportCase, candidates }: { reportCase: Case; c
                   ))}
                 </select>
               </label>
-              <button type="submit" className={styles.secondaryButton} disabled={busy || !candidates.length}>担当者を設定</button>
+              <button type="submit" className={buttonClassName({ variant: "secondary", wide: true })} disabled={busy || !candidates.length}>担当者を設定</button>
             </form>
           ) : null}
           {reportCase.capabilities.canAddNote ? (
@@ -123,12 +124,12 @@ export function CaseOperations({ reportCase, candidates }: { reportCase: Case; c
               <ReasonField id={noteId} label="対応メモ" required="必須" help="案件の対応履歴に記録します。"
                 value={note} error={noteError} disabled={busy} onChange={(value) => { setNote(value); setNoteError(null); }} />
               <div className={styles.actions}>
-                <button type="submit" className={styles.secondaryButton} disabled={busy}>対応メモを追加</button>
+                <button type="submit" className={buttonClassName({ variant: "secondary", wide: true })} disabled={busy}>対応メモを追加</button>
               </div>
             </form>
           ) : null}
           <div className={styles.actions}>
-            <button type="button" className={styles.secondaryButton} aria-haspopup="dialog" disabled={busy}
+            <button type="button" className={buttonClassName({ variant: "secondary", wide: true })} aria-haspopup="dialog" disabled={busy}
               onClick={() => setConfirmClose(true)}>対応済みにする</button>
           </div>
           <ConfirmDialog open={confirmClose} title="案件を対応済みにする" confirmLabel="対応済みにする" tone="primary"

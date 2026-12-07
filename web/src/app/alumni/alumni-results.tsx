@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { PageInfo } from "@/api/response";
 import { EmptyState } from "@/components/feedback/StateMessage";
+import { buttonClassName, SectionHeading, StatusBadge } from "@/components/ui";
 import type { PublicProfile } from "@/profile/public-profile";
 import styles from "./page.module.css";
 
@@ -26,9 +27,9 @@ export function AlumniResults({ items, page, continued, firstPageHref, nextPageH
   const changedWhilePaging = items.length === 0 && continued && page.totalCount > 0;
   return (
     <section className={styles.results} aria-labelledby="alumni-results">
-      <h2 id="alumni-results" className={styles.sectionTitle}>
+      <SectionHeading id="alumni-results">
         検索結果 <span className={styles.count}>{page.totalCount}件</span>
-      </h2>
+      </SectionHeading>
       {changedWhilePaging ? (
         <div className={styles.notice} role="status">
           <p>検索結果が変わったため、この続きに表示できる人はいません。最初のページから確認してください。</p>
@@ -41,8 +42,8 @@ export function AlumniResults({ items, page, continued, firstPageHref, nextPageH
           {items.map((profile) => (
             <li key={profile.userId} className={styles.item}>
               <p className={styles.badges}>
-                <span className={styles.badgeInfo}>{baseRoleLabels[profile.baseRole]}</span>
-                {profile.isGraduating ? <span className={styles.badgeInfo}>卒業予定</span> : null}
+                <StatusBadge tone="info">{baseRoleLabels[profile.baseRole]}</StatusBadge>
+                {profile.isGraduating ? <StatusBadge tone="info">卒業予定</StatusBadge> : null}
               </p>
               <h3 className={styles.itemTitle}>
                 <Link href={`/users/${encodeURIComponent(profile.userId)}`}>{profile.fields.displayName}</Link>
@@ -60,9 +61,9 @@ export function AlumniResults({ items, page, continued, firstPageHref, nextPageH
       )}
       {continued || nextPageHref ? (
         <p className={styles.pager}>
-          {continued ? <Link className={styles.secondaryLink} href={firstPageHref}>最初のページを表示</Link> : null}
+          {continued ? <Link className={buttonClassName({ variant: "secondary" })} href={firstPageHref}>最初のページを表示</Link> : null}
           {nextPageHref ? (
-            <Link className={styles.secondaryLink} href={nextPageHref}>次の{page.limit}件を表示</Link>
+            <Link className={buttonClassName({ variant: "secondary" })} href={nextPageHref}>次の{page.limit}件を表示</Link>
           ) : null}
         </p>
       ) : null}

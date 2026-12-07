@@ -6,23 +6,6 @@
   max-width: 800px;
 }
 
-.header {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.title {
-  margin: 0;
-  font-size: clamp(1.5rem, 4vw, 2rem);
-  line-height: 1.4;
-}
-
-.lead {
-  margin: 0;
-  color: var(--color-text-muted);
-}
-
 /* 絞り込み（すべて／未読のみ）。選択中は aria-current と枠・文字の太さで示す。 */
 .filters {
   display: flex;
@@ -60,12 +43,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-}
-
-.sectionTitle {
-  margin: 0;
-  font-size: 20px;
-  line-height: 1.5;
 }
 
 .count {
@@ -149,7 +126,6 @@
 }
 
 .badgeUnread,
-.badgeRead,
 .badgeInfo {
   display: inline-block;
   padding: 0 var(--space-2);
@@ -167,10 +143,6 @@
   background: var(--color-primary);
 }
 
-.badgeRead {
-  color: var(--color-neutral);
-  background: var(--color-neutral-bg);
-}
 
 .badgeInfo {
   color: var(--color-info);
@@ -204,18 +176,6 @@
 .secondaryButton:disabled {
   color: var(--color-text-muted);
   cursor: progress;
-}
-
-/* 補助操作（文字による操作。docs/DESIGN.md §8.1）。 */
-.textButton {
-  min-height: var(--control-min-size);
-  padding: 0;
-  border: 0;
-  color: var(--color-link);
-  background: none;
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
 }
 
 .itemError,

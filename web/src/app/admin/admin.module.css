@@ -115,40 +115,6 @@
   white-space: pre-wrap;
 }
 
-.badgeSuccess,
-.badgeWarning,
-.badgeDanger,
-.badgeInfo {
-  display: inline-block;
-  padding: 0 var(--space-2);
-  border: 1px solid currentcolor;
-  border-radius: var(--radius-card);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.8;
-  white-space: nowrap;
-}
-
-.badgeSuccess {
-  color: var(--color-success);
-  background: var(--color-success-bg);
-}
-
-.badgeWarning {
-  color: var(--color-warning);
-  background: var(--color-warning-bg);
-}
-
-.badgeDanger {
-  color: var(--color-danger);
-  background: var(--color-danger-bg);
-}
-
-.badgeInfo {
-  color: var(--color-info);
-  background: var(--color-info-bg);
-}
-
 .filters,
 .list {
   margin: 0;
@@ -239,56 +205,9 @@
   border-top: 1px solid var(--color-border);
 }
 
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.label {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  font-weight: 600;
-}
-
-.required {
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-card);
-  color: var(--color-danger);
-  background: var(--color-danger-bg);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.6;
-}
-
-.textarea {
-  width: 100%;
-  min-height: var(--control-min-size);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-control-border);
-  border-radius: var(--radius-control);
-  color: var(--color-text);
-  background: var(--color-surface);
-  font: inherit;
-  resize: vertical;
-}
-
-.textarea[aria-invalid="true"] {
-  border-color: var(--color-danger);
-}
-
 .help {
   margin: 0;
   color: var(--color-text-muted);
-  font-size: 14px;
-}
-
-.fieldError {
-  margin: 0;
-  color: var(--color-danger);
   font-size: 14px;
 }
 
@@ -319,52 +238,4 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3) var(--space-4);
-}
-
-.primaryButton,
-.secondaryButton,
-.dangerButton {
-  min-height: var(--control-min-size);
-  padding: var(--space-2) var(--space-6);
-  border-radius: var(--radius-control);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color var(--duration-fast);
-}
-
-.primaryButton {
-  border: 1px solid var(--color-primary);
-  color: var(--color-on-primary);
-  background: var(--color-primary);
-}
-
-.primaryButton:hover:not(:disabled) {
-  background: var(--color-primary-hover);
-}
-
-.secondaryButton {
-  border: 1px solid var(--color-control-border);
-  color: var(--color-primary);
-  background: var(--color-surface);
-}
-
-.dangerButton {
-  border: 1px solid var(--color-danger);
-  color: var(--color-on-primary);
-  background: var(--color-danger);
-}
-
-.primaryButton:disabled,
-.dangerButton:disabled {
-  cursor: not-allowed;
-  opacity: 0.7;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .primaryButton,
-  .secondaryButton,
-  .dangerButton {
-    transition: none;
-  }
 }

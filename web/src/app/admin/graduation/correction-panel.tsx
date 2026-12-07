@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { GraduationCandidate } from "@/admin/graduation";
 import { ConfirmDialog } from "@/components/dialog/ConfirmDialog";
+import { buttonClassName, FieldError, FieldLegend } from "@/components/ui";
 import admin from "../admin.module.css";
 import { outcomeMessage } from "../submit-outcome";
 import { useSubmission } from "../use-submission";
@@ -96,14 +97,14 @@ export function CorrectionPanel({ candidate, closeHref }: { candidate: Graduatio
           <div ref={alertBox} className={admin.formError} role="alert" tabIndex={-1}>
             <p>{alert.message}</p>
             {alert.reload ? (
-              <button type="button" className={admin.secondaryButton} onClick={() => window.location.reload()}>
+              <button type="button" className={buttonClassName({ variant: "secondary", wide: true })} onClick={() => window.location.reload()}>
                 最新の内容を読み込む
               </button>
             ) : null}
           </div>
         ) : null}
         <fieldset className={styles.choices} role="radiogroup" aria-describedby={error ? `${id}-error` : undefined}>
-          <legend className={admin.label}>修正後の区分<span className={admin.required}>必須</span></legend>
+          <FieldLegend required>修正後の区分</FieldLegend>
           {states.map((state) => {
             const label = stateLabel(state);
             return (
@@ -118,9 +119,9 @@ export function CorrectionPanel({ candidate, closeHref }: { candidate: Graduatio
             );
           })}
         </fieldset>
-        {error ? <p id={`${id}-error`} className={admin.fieldError} role="alert">{error}</p> : null}
+        {error ? <FieldError id={`${id}-error`} role="alert">{error}</FieldError> : null}
         <div className={admin.actions}>
-          <button type="submit" className={admin.primaryButton} disabled={sending}>
+          <button type="submit" className={buttonClassName({ wide: true })} disabled={sending}>
             {sending ? "修正中…" : "区分を修正する"}
           </button>
         </div>

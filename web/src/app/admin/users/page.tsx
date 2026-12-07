@@ -8,6 +8,7 @@ import { AdminAccessDenied } from "@/components/app-shell/AdminAccessDenied";
 import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAdminScreen } from "@/components/app-shell/screen";
 import { readForScreen } from "@/db/screen-read";
+import { buttonClassName, fieldClassName, statusBadgeClassName } from "@/components/ui";
 import styles from "../admin.module.css";
 import { accountStatusLabels, baseRoleLabels, managerRoleLabels } from "../labels";
 import userStyles from "../user-administration.module.css";
@@ -61,18 +62,18 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
             {result ? <span className={styles.count}>{result.page.totalCount}件</span> : null}
           </h2>
           <form action={path} className={userStyles.filters} aria-label="利用者の絞り込み">
-            <label className={styles.field}>公開表示名・ユーザーID
+            <label className={fieldClassName({ relaxed: true })}>公開表示名・ユーザーID
               <input type="search" className={userStyles.control} name="q" defaultValue={filters.get("q") ?? ""} />
             </label>
             {userFilters.map(({ name, label, options }) => (
-              <label className={styles.field} key={name}>{label}
+              <label className={fieldClassName({ relaxed: true })} key={name}>{label}
                 <select className={userStyles.control} name={name} defaultValue={filters.get(name) ?? ""}>
                   <option value="">すべて</option>
                   {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                 </select>
               </label>
             ))}
-            <button type="submit" className={styles.secondaryButton}>検索する</button>
+            <button type="submit" className={buttonClassName({ variant: "secondary", wide: true })}>検索する</button>
           </form>
           {!result ? <div className={styles.formError} role="alert">
             <p>検索条件またはページを確認してください。</p><Link href={path}>条件を解除する</Link>
@@ -84,13 +85,13 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
                 </Link>
                 {user.displayName !== null ? <p className={styles.meta}>{user.userId}</p> : null}
                 <p className={styles.badges}>
-                  <span className={styles.badgeInfo}>{baseRoleLabels[user.baseRole]}</span>{" "}
-                  {user.isGraduating ? <span className={styles.badgeInfo}>卒業予定</span> : null}{" "}
-                  <span className={user.accountStatus === "active" ? styles.badgeSuccess : styles.badgeDanger}>
+                  <span className={statusBadgeClassName("info")}>{baseRoleLabels[user.baseRole]}</span>{" "}
+                  {user.isGraduating ? <span className={statusBadgeClassName("info")}>卒業予定</span> : null}{" "}
+                  <span className={user.accountStatus === "active" ? statusBadgeClassName("success") : statusBadgeClassName("danger")}>
                     {accountStatusLabels[user.accountStatus]}
                   </span>{" "}
-                  {user.roles.schoolManager ? <span className={styles.badgeInfo}>{managerRoleLabels.school}</span> : null}{" "}
-                  {user.roles.appManager ? <span className={styles.badgeInfo}>{managerRoleLabels.app}</span> : null}
+                  {user.roles.schoolManager ? <span className={statusBadgeClassName("info")}>{managerRoleLabels.school}</span> : null}{" "}
+                  {user.roles.appManager ? <span className={statusBadgeClassName("info")}>{managerRoleLabels.app}</span> : null}
                 </p>
               </li>
             ))}</ul>}

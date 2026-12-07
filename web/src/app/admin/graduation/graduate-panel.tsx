@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { GraduationCandidate } from "@/admin/graduation";
 import { graduationBatchLimit } from "@/admin/graduation-limits";
 import { ConfirmDialog } from "@/components/dialog/ConfirmDialog";
+import { buttonClassName, FieldError, FieldLegend } from "@/components/ui";
 import admin from "../admin.module.css";
 import { outcomeMessage } from "../submit-outcome";
 import { useSubmission } from "../use-submission";
@@ -183,7 +184,7 @@ export function GraduatePanel({ items: initialItems, nextCursor: initialCursor, 
             <div ref={alertBox} className={admin.formError} role="alert" tabIndex={-1}>
               <p>{alert.message}</p>
               {alert.reload ? (
-                <button type="button" className={admin.secondaryButton} onClick={() => window.location.reload()}>
+                <button type="button" className={buttonClassName({ variant: "secondary", wide: true })} onClick={() => window.location.reload()}>
                   最新の内容を読み込む
                 </button>
               ) : null}
@@ -193,7 +194,7 @@ export function GraduatePanel({ items: initialItems, nextCursor: initialCursor, 
             className={styles.candidates}
             aria-describedby={[error ? `${id}-error` : "", `${id}-count`].filter(Boolean).join(" ")}
           >
-            <legend className={admin.label}>変更する人</legend>
+            <FieldLegend>変更する人</FieldLegend>
             <label className={styles.checkbox}>
               <input
                 type="checkbox" checked={allSelected} disabled={sending}
@@ -221,16 +222,16 @@ export function GraduatePanel({ items: initialItems, nextCursor: initialCursor, 
           </fieldset>
           {nextCursor ? (
             <div className={admin.actions}>
-              <button type="button" className={admin.secondaryButton} disabled={loading || sending} onClick={loadMore}>
+              <button type="button" className={buttonClassName({ variant: "secondary", wide: true })} disabled={loading || sending} onClick={loadMore}>
                 {loading ? "読み込み中…" : "さらに表示"}
               </button>
               <p className={admin.text}>{items.length}人を表示中</p>
             </div>
           ) : null}
-          {loadError ? <p className={admin.fieldError} role="alert">{loadError}</p> : null}
-          {error ? <p id={`${id}-error`} className={admin.fieldError} role="alert">{error}</p> : null}
+          {loadError ? <FieldError role="alert">{loadError}</FieldError> : null}
+          {error ? <FieldError id={`${id}-error`} role="alert">{error}</FieldError> : null}
           <div className={admin.actions}>
-            <button type="submit" className={admin.primaryButton} disabled={sending}>
+            <button type="submit" className={buttonClassName({ wide: true })} disabled={sending}>
               {sending ? "変更中…" : "選択した人を卒業生に変更する"}
             </button>
             <p id={`${id}-count`} className={admin.text} role="status">{selected.length}人を選択中</p>

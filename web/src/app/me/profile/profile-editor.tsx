@@ -2,6 +2,10 @@
 
 import { useId, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import {
+  Button, Card, cardClassName, Field, FieldError, FieldHint, fieldClassName, FieldLabel, FieldLegend, PageHeader,
+  SectionHeading, StatusBadge, TextArea, TextInput,
+} from "@/components/ui";
 import type { MyProfile } from "@/profile/my-profile";
 import { countCharacters, displayNameMaxLength, optionalFieldLimits } from "@/profile/limits";
 import styles from "./page.module.css";
@@ -157,22 +161,19 @@ export function ProfileEditor({ profile }: { profile: MyProfile }) {
 
   return (
     <div className={styles.page}>
-      <header className={styles.header}>
-        <h1 className={styles.title}>マイプロフィール</h1>
-        <p className={styles.lead}>公開表示名と、ほかの利用者に見せる項目を設定します。</p>
-      </header>
+      <PageHeader title="マイプロフィール" description="公開表示名と、ほかの利用者に見せる項目を設定します。" />
 
       <ProfileStatus profile={profile} headingId={`${formId}-state`} />
 
-      <section className={styles.card} aria-labelledby={`${formId}-affiliation`}>
-        <h2 id={`${formId}-affiliation`} className={styles.sectionTitle}>所属</h2>
+      <Card as="section" stack aria-labelledby={`${formId}-affiliation`}>
+        <SectionHeading id={`${formId}-affiliation`}>所属</SectionHeading>
         <p className={styles.help}>所属・学科・年度は学校が管理しています。この画面では変更できません。</p>
         <dl className={styles.details}>
           <div>
             <dt>所属</dt>
             <dd>
               {baseRoleLabels[profile.baseRole]}
-              {profile.isGraduating ? <span className={styles.badgeInfo}>卒業予定</span> : null}
+              {profile.isGraduating ? <StatusBadge tone="info">卒業予定</StatusBadge> : null}
             </dd>
           </div>
           <div>
@@ -188,54 +189,52 @@ export function ProfileEditor({ profile }: { profile: MyProfile }) {
             <dd>{profile.fields.graduationYear ?? "未設定"}</dd>
           </div>
         </dl>
-      </section>
+      </Card>
 
-      <form className={styles.card} onSubmit={onSubmit} noValidate aria-labelledby={`${formId}-form`}>
-        <h2 id={`${formId}-form`} className={styles.sectionTitle}>公開情報の編集</h2>
+      <form className={cardClassName({ stack: true })} onSubmit={onSubmit} noValidate aria-labelledby={`${formId}-form`}>
+        <SectionHeading id={`${formId}-form`}>公開情報の編集</SectionHeading>
         {notice?.kind === "error" ? (
           <div className={styles.formError} role="alert">
             <p>{notice.message}</p>
             {notice.reload ? (
-              <button type="button" className={styles.secondaryButton} onClick={() => window.location.reload()}>
+              <Button type="button" variant="secondary" wide onClick={() => window.location.reload()}>
                 最新の内容を読み込む
-              </button>
+              </Button>
             ) : null}
           </div>
         ) : null}
 
-        <div className={styles.field}>
-          <label className={styles.label} htmlFor={`${formId}-displayName`}>
-            公開表示名<span className={styles.required}>必須</span>
-          </label>
-          <input
+        <Field relaxed>
+          <FieldLabel htmlFor={`${formId}-displayName`} required>
+            公開表示名
+          </FieldLabel>
+          <TextInput
             id={`${formId}-displayName`}
-            className={styles.input}
             value={form.displayName}
             onChange={(event) => setForm((current) => ({ ...current, displayName: event.target.value }))}
             aria-invalid={errors.displayName ? true : undefined}
             aria-describedby={describedBy("displayName", `${formId}-displayName-help`)}
             autoComplete="nickname"
           />
-          <p id={`${formId}-displayName-help`} className={styles.help}>
+          <FieldHint id={`${formId}-displayName-help`}>
             ほかの利用者に常に表示されます。{displayNameMaxLength}文字以内（{countCharacters(form.displayName.trim())}文字）
-          </p>
+          </FieldHint>
           {errors.displayName ? (
-            <p id={`${formId}-displayName-error`} className={styles.fieldError}>{errors.displayName}</p>
+            <FieldError id={`${formId}-displayName-error`}>{errors.displayName}</FieldError>
           ) : null}
-        </div>
+        </Field>
 
         {optionalFieldOrder.map((field) => {
           const inputId = `${formId}-${field}`;
           const state = form.optionalFields[field];
           const limit = optionalFieldLimits[field];
           return (
-            <fieldset key={field} className={styles.fieldGroup}>
-              <legend className={styles.label}>{optionalFieldLabels[field]}<span className={styles.optional}>任意</span></legend>
+            <fieldset key={field} className={fieldClassName({ relaxed: true, className: styles.fieldGroup })}>
+              <FieldLegend optional>{optionalFieldLabels[field]}</FieldLegend>
               <label className={styles.visuallyHidden} htmlFor={inputId}>{optionalFieldLabels[field]}の内容</label>
               {field === "bio" ? (
-                <textarea
+                <TextArea
                   id={inputId}
-                  className={`${styles.input} ${styles.textarea}`}
                   value={state.value}
                   rows={5}
                   onChange={(event) => updateField(field, { value: event.target.value })}
@@ -243,17 +242,16 @@ export function ProfileEditor({ profile }: { profile: MyProfile }) {
                   aria-describedby={describedBy(field, `${inputId}-count`)}
                 />
               ) : (
-                <input
+                <TextInput
                   id={inputId}
-                  className={styles.input}
                   value={state.value}
                   onChange={(event) => updateField(field, { value: event.target.value })}
                   aria-invalid={errors[field] ? true : undefined}
                   aria-describedby={describedBy(field, `${inputId}-count`)}
                 />
               )}
-              <p id={`${inputId}-count`} className={styles.help}>{limit}文字以内（{countCharacters(state.value)}文字）</p>
-              {errors[field] ? <p id={`${inputId}-error`} className={styles.fieldError}>{errors[field]}</p> : null}
+              <FieldHint id={`${inputId}-count`}>{limit}文字以内（{countCharacters(state.value)}文字）</FieldHint>
+              {errors[field] ? <FieldError id={`${inputId}-error`}>{errors[field]}</FieldError> : null}
               <div className={styles.visibility} role="radiogroup" aria-label={`${optionalFieldLabels[field]}の公開範囲`}>
                 <span className={styles.visibilityLabel} aria-hidden="true">公開範囲</span>
                 {(["members", "self"] as const).map((option) => (
@@ -273,7 +271,7 @@ export function ProfileEditor({ profile }: { profile: MyProfile }) {
           );
         })}
 
-        <div className={styles.field}>
+        <Field relaxed>
           <label className={styles.checkbox}>
             <input
               type="checkbox"
@@ -283,15 +281,15 @@ export function ProfileEditor({ profile }: { profile: MyProfile }) {
             />
             卒業生検索に掲載する
           </label>
-          <p id={`${formId}-search-help`} className={styles.help}>
+          <FieldHint id={`${formId}-search-help`}>
             掲載されるのは、プロフィールが公開中の卒業生と卒業予定の在校生です。公開範囲が「自分だけ」の項目は検索に使われません。
-          </p>
-        </div>
+          </FieldHint>
+        </Field>
 
         <div className={styles.actions}>
-          <button type="submit" className={styles.primaryButton} disabled={saving}>
+          <Button type="submit" wide disabled={saving}>
             {saving ? "保存中…" : "保存する"}
-          </button>
+          </Button>
           <p className={styles.status} role="status" aria-live="polite">
             {notice?.kind === "success" ? notice.message : ""}
           </p>

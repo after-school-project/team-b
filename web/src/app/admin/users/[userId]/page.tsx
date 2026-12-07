@@ -10,6 +10,7 @@ import { AdminAccessDenied } from "@/components/app-shell/AdminAccessDenied";
 import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAdminScreen } from "@/components/app-shell/screen";
 import { readForScreen } from "@/db/screen-read";
+import { statusBadgeClassName } from "@/components/ui";
 import styles from "../../admin.module.css";
 import { accountStatusLabels, baseRoleLabels, managerRoleLabels } from "../../labels";
 import userStyles from "../../user-administration.module.css";
@@ -69,17 +70,17 @@ export default async function AdminUserPage({ params, searchParams }: {
               <dt>所属</dt>
               <dd>
                 {baseRoleLabels[user.baseRole]}
-                {user.isGraduating ? <span className={styles.badgeInfo}>卒業予定</span> : null}
+                {user.isGraduating ? <span className={statusBadgeClassName("info")}>卒業予定</span> : null}
               </dd>
             </div>
             <div>
               <dt>管理権限</dt>
-              <dd>{roles.length ? roles.map((role) => <span key={role} className={styles.badgeInfo}>{role}</span>) : "なし"}</dd>
+              <dd>{roles.length ? roles.map((role) => <span key={role} className={statusBadgeClassName("info")}>{role}</span>) : "なし"}</dd>
             </div>
             <div>
               <dt>アカウント</dt>
               <dd>
-                <span className={user.accountStatus === "active" ? styles.badgeSuccess : styles.badgeDanger}>
+                <span className={user.accountStatus === "active" ? statusBadgeClassName("success") : statusBadgeClassName("danger")}>
                   {accountStatusLabels[user.accountStatus]}
                 </span>
               </dd>
@@ -87,7 +88,7 @@ export default async function AdminUserPage({ params, searchParams }: {
             <div>
               <dt>プロフィール</dt>
               <dd>
-                <span className={user.profileState === "public" ? styles.badgeSuccess : styles.badgeWarning}>
+                <span className={user.profileState === "public" ? statusBadgeClassName("success") : statusBadgeClassName("warning")}>
                   {user.profileState === "public" ? "公開中" : "非表示"}
                 </span>
               </dd>

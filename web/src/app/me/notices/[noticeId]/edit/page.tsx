@@ -7,6 +7,7 @@ import type { ScreenSearchParams } from "@/auth/screen";
 import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAppScreen } from "@/components/app-shell/screen";
 import { readForScreen } from "@/db/screen-read";
+import { buttonClassName } from "@/components/ui";
 import { loadMyNotice } from "@/notices/notices";
 import { NoticeBreadcrumbs } from "@/app/notices/components";
 import { NoticeForm } from "@/app/notices/notice-forms";
@@ -53,7 +54,7 @@ export default async function EditNoticePage({ params, searchParams }: {
           <>
             <h1 className={styles.title}>編集できません</h1>
             <p className={styles.lead}>審査中、削除済み、または編集できない状態のお知らせです。</p>
-            <Link className={styles.secondaryButton} href={cancelHref}>お知らせ詳細へ戻る</Link>
+            <Link className={buttonClassName({ variant: "secondary", className: styles.fitContent })} href={cancelHref}>お知らせ詳細へ戻る</Link>
           </>
         )}
       </div>

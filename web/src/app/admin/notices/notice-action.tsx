@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
+import { buttonClassName } from "@/components/ui";
 import styles from "../admin.module.css";
 import { ReasonField, reasonError } from "../reason-field";
 import { outcomeMessage } from "../submit-outcome";
@@ -70,7 +71,7 @@ export function NoticeAction({ id, version, action }: {
       {alert ? (
         <div ref={feedback} className={styles.formError} role="alert" tabIndex={-1}>
           <p>{alert.message}</p>
-          {alert.reload ? <button type="button" className={styles.secondaryButton}
+          {alert.reload ? <button type="button" className={buttonClassName({ variant: "secondary", wide: true })}
             onClick={() => window.location.reload()}>最新の内容を読み込む</button> : null}
         </div>
       ) : null}
@@ -79,7 +80,7 @@ export function NoticeAction({ id, version, action }: {
           aria-busy={sending} onSubmit={(event) => event.preventDefault()}>
           {review ? (
             <div className={styles.actions}>
-              <button type="button" className={styles.primaryButton} disabled={sending}
+              <button type="button" className={buttonClassName({ wide: true })} disabled={sending}
                 onClick={() => perform("approve")}>承認する</button>
             </div>
           ) : null}
@@ -87,7 +88,7 @@ export function NoticeAction({ id, version, action }: {
             <ReasonField id={fieldId} label={label} required="任意" help={review ? "却下した場合に限り、入力した理由を本人に通知します。" : ""}
               value={reason} error={error} disabled={sending} onChange={(value) => { setReason(value); setError(null); }} />
             <div className={styles.actions}>
-              <button type="button" className={action === "public" ? styles.primaryButton : styles.dangerButton}
+              <button type="button" className={buttonClassName({ variant: action === "public" ? "primary" : "danger", wide: true })}
                 disabled={sending} onClick={() => perform(action === "review" ? "reject" : action)}>
                 {review ? "却下する" : action === "hidden" ? "強制非表示にする" : "公開状態に戻す"}
               </button>
