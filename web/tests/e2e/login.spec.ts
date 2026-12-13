@@ -416,6 +416,8 @@ test("自動ログアウトに失敗したあと再読み込みしても、利�
 });
 
 test("利用状態を確認できない案内からのログアウトに失敗したら、エラーと案内を残す", async ({ page }) => {
+  // モバイル幅でも、エラーを画面の外（フォームの下）ではなく、再試行する「ログアウト」の近くに出す。
+  await page.setViewportSize({ width: 375, height: 812 });
   await page.route("**/api/v1/me", (route) => route.abort());
   await page.route("**/api/auth/sign-out", (route) =>
     route.fulfill({ status: 503, contentType: "application/json", body: "{}" }),
@@ -425,7 +427,10 @@ test("利用状態を確認できない案内からのログアウトに失敗�
   await expect(page.getByRole("main").getByRole("status")).toHaveText("利用状態を確認できませんでした。");
   await page.getByRole("button", { name: "ログアウト" }).click();
   await expect(page.getByRole("main").getByRole("alert")).toHaveText(logoutError);
-  await expect(page.getByRole("button", { name: "ログアウト" })).toBeEnabled();
+  const notice = page.getByRole("region", { name: "利用状態を確認できませんでした。" });
+  await expect(notice.getByRole("alert")).toHaveText(logoutError);
+  await expect(notice.getByRole("alert")).toBeInViewport();
+  await expect(notice.getByRole("button", { name: "ログアウト" })).toBeEnabled();
 });
 
 for (const status of [401, 429]) {
