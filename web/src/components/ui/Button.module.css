@@ -1,28 +1,35 @@
 /*
- * ボタン（docs/DESIGN.md §8.1）。種類ごとの見た目をここだけで定義する。
+ * ボタン（docs/DESIGN.md §8.1）。種類・大きさごとの見た目をここだけで定義する。
  * <button> は Button 部品、リンクなど他の要素は buttonClassName() で同じ見た目にする。
  */
 
 .button {
+  position: relative;
   display: inline-flex;
   max-width: 100%;
   min-height: var(--control-min-size);
   align-items: center;
   justify-content: center;
-  padding: var(--space-2) var(--space-4);
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   font: inherit;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
   text-align: center;
   text-decoration: none;
   cursor: pointer;
-  transition: background-color var(--duration-fast);
+  transition:
+    background-color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease,
+    color var(--duration-fast) ease;
 }
 
 /* 横の余白を広く取る（主にフォームの確定操作）。 */
 .wide {
-  padding-inline: var(--space-6);
+  padding-inline: var(--space-8);
 }
 
 /* 主要：ネイビー背景・白文字。 */
@@ -37,19 +44,14 @@
 }
 
 /* 副次：白背景・ネイビー文字・境界線。 */
-.secondary,
-.secondaryLink {
+.secondary {
   border-color: var(--color-control-border);
-  color: var(--color-primary);
+  color: var(--color-heading);
   background: var(--color-surface);
 }
 
-.secondaryLink {
-  color: var(--color-link);
-}
-
-.secondary:hover:not(:disabled),
-.secondaryLink:hover:not(:disabled) {
+.secondary:hover:not(:disabled) {
+  border-color: var(--color-heading);
   background: var(--color-surface-subtle);
 }
 
@@ -62,12 +64,14 @@
 
 /* 文字：下線付きのリンク色の文字で示す補助操作。 */
 .text {
+  min-height: auto;
   padding: 0;
   border: 0;
   color: var(--color-link);
   background: none;
-  font-weight: inherit;
+  font-weight: 600;
   text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 /* 控えめ：枠と背景のない太字の操作。危険な操作は赤字にする。 */
@@ -93,6 +97,29 @@
   background: var(--color-danger-bg);
 }
 
+/* ピル型：ページの見出しの主要操作とログイン。種類の後に置き、角丸と大きさを優先させる。 */
+.pill {
+  min-height: 52px;
+  padding-inline: var(--space-8);
+  border-radius: var(--radius-pill);
+  font-size: 15px;
+  letter-spacing: 0.06em;
+}
+
+/* 小さいサイズ：一覧の行・回答の中の操作。 */
+.compact {
+  min-height: 36px;
+  padding: 0 var(--space-3);
+  font-size: 13px;
+}
+
+/* 小さく見せても、押せる範囲は高さ44pxを確保する。 */
+.compact::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+
 /* 操作できない状態。文字の操作は見た目を変えない。 */
 .button:disabled:not(.text) {
   cursor: not-allowed;
@@ -107,17 +134,6 @@
 .button[aria-disabled="true"]:not(.text) {
   cursor: wait;
   opacity: 0.65;
-}
-
-/*
- * secondaryLink は置き換え前の通知の見た目を保つ。操作できない間・送信中は不透明度を変えず、
- * 文字を控えめな色にして送信中の文言を読めるようにする。ほかの種類にそろえるかはフェーズ2で決める。
- */
-.button.secondaryLink:disabled:not(.text),
-.button.secondaryLink[aria-disabled="true"]:not(.text) {
-  color: var(--color-text-muted);
-  cursor: progress;
-  opacity: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {

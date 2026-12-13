@@ -14,7 +14,7 @@ import styles from "./StatusBadge.module.css";
 export type StatusTone = "info" | "success" | "warning" | "danger" | "neutral" | "emphasis";
 
 export type StatusBadgeOptions = {
-  /** 背景を塗らず、白い背景にする。通知の種別で使う。ほかの表示と統一するかはデザイン改修のフェーズ2で決める。 */
+  /** 背景を塗らず、白い背景にする。通知の種別に使う（2026-12-13 決定。docs/DESIGN.md §8.9）。 */
   plain?: boolean;
 };
 

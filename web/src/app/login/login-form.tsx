@@ -341,7 +341,7 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
                 <FieldLabel htmlFor="username" required>
                   ログインID
                 </FieldLabel>
-                <TextInput markLocked
+                <TextInput
                   autoComplete="username"
                   autoCapitalize="none"
                   spellCheck={false}
@@ -369,7 +369,7 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
                   パスワード
                 </FieldLabel>
                 <div className={styles.passwordRow}>
-                  <TextInput markLocked
+                  <TextInput
                     className={styles.passwordInput}
                     autoComplete="current-password"
                     id="password"

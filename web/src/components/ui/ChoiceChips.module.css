@@ -1,0 +1,93 @@
+/* ピル型の選択肢（docs/DESIGN.md §8.2）。 */
+
+.chips {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  margin-bottom: var(--space-2);
+}
+
+.chipList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.chip {
+  position: relative;
+  display: inline-flex;
+}
+
+/* ラジオボタンは見えなくし、押せる範囲を札全体に広げる。 */
+.chipInput {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* 未選択：白背景・ネイビー文字・操作部品の境界（3:1 以上。§3.4）。 */
+.chipLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-min-size);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-pill);
+  color: var(--color-heading);
+  background: var(--color-surface);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    background-color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease;
+}
+
+.chip:hover .chipLabel {
+  border-color: var(--color-heading);
+}
+
+/* 選択中：ネイビーの面に白文字。チェックの印を添えて、色だけに頼らない。 */
+.chipInput:checked + .chipLabel {
+  border-color: var(--color-primary);
+  color: var(--color-on-primary);
+  background: var(--color-primary);
+}
+
+.chipInput:checked + .chipLabel::before {
+  content: "";
+  width: 10px;
+  height: 6px;
+  margin-top: -3px;
+  border-bottom: 2px solid currentcolor;
+  border-left: 2px solid currentcolor;
+  transform: rotate(-45deg);
+}
+
+.chipInput:focus-visible + .chipLabel {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.chipInput:disabled {
+  cursor: not-allowed;
+}
+
+.chipInput:disabled + .chipLabel {
+  opacity: 0.7;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chipLabel {
+    transition: none;
+  }
+}

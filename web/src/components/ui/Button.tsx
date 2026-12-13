@@ -5,26 +5,35 @@ import styles from "./Button.module.css";
 /**
  * ボタンの種類（docs/DESIGN.md §8.1）。
  * - primary：主要。同じ操作グループで1つに絞る。
- * - secondary：副次。キャンセル・戻るなど。
+ * - secondary：副次。キャンセル・戻る・ページ送りなど。
  * - danger：危険。削除・停止などの確定。
  * - text：文字。下線付きのリンク色の補助操作（条件をクリアなど）。
  * - quiet / dangerQuiet：控えめ。枠と背景のない補助操作。dangerQuiet は確認ダイアログを開く危険な操作に使う。
- * - secondaryLink：文字がリンク色の副次。通知の一覧で使う。secondary と統一するかはデザイン改修のフェーズ2で決める。
  */
-export type ButtonVariant = "primary" | "secondary" | "secondaryLink" | "danger" | "text" | "quiet" | "dangerQuiet";
+export type ButtonVariant = "primary" | "secondary" | "danger" | "text" | "quiet" | "dangerQuiet";
 
 export type ButtonStyleOptions = {
   /** 既定は primary。 */
   variant?: ButtonVariant;
-  /** 横の余白を広く取る。 */
+  /** 横の余白を広く取る（主にフォームの確定操作）。 */
   wide?: boolean;
+  /** ピル型（高さ52px・角丸999px・15px）。ページの見出しの主要操作とログインに使う。 */
+  pill?: boolean;
+  /** 小さいサイズ（見た目の高さ36px・13px）。一覧の行・回答の中の操作に使う。押せる範囲は高さ44pxを保つ。 */
+  compact?: boolean;
   /** 配置など、ページ固有の指定を追加する。ボタンの見た目は上書きしない。 */
   className?: string;
 };
 
 /** リンク（`<Link>`・`<a>`）などを、ボタンと同じ見た目にするクラス名を返す。 */
-export function buttonClassName({ variant = "primary", wide = false, className }: ButtonStyleOptions = {}) {
-  return cx(styles.button, styles[variant], wide && styles.wide, className);
+export function buttonClassName({
+  variant = "primary",
+  wide = false,
+  pill = false,
+  compact = false,
+  className,
+}: ButtonStyleOptions = {}) {
+  return cx(styles.button, styles[variant], wide && styles.wide, pill && styles.pill, compact && styles.compact, className);
 }
 
 export type ButtonProps = ComponentPropsWithRef<"button"> & ButtonStyleOptions & {
@@ -41,11 +50,11 @@ export type ButtonProps = ComponentPropsWithRef<"button"> & ButtonStyleOptions &
  * 共通のボタン。`type` は既定値を補わないため、フォーム内では呼び出し側で必ず指定する。
  * アクセシブルな名前や `aria-*` 属性は、そのまま `<button>` に渡す。
  */
-export function Button({ variant, wide, className, pending = false, disabled, ...props }: ButtonProps) {
+export function Button({ variant, wide, pill, compact, className, pending = false, disabled, ...props }: ButtonProps) {
   return (
     <button
       {...props}
-      className={buttonClassName({ variant, wide, className })}
+      className={buttonClassName({ variant, wide, pill, compact, className })}
       disabled={disabled || pending}
       data-pending={pending ? "" : undefined}
     />

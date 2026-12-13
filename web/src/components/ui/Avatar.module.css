@@ -1,0 +1,55 @@
+/* 頭文字のアイコン（docs/DESIGN.md §8.8）。文字はネイビーで、どの背景でもコントラスト比 4.5:1 以上（§3.4）。 */
+
+.avatar {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--brand-navy);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.sm {
+  width: 32px;
+  height: 32px;
+  font-size: 13px;
+}
+
+.md {
+  width: 40px;
+  height: 40px;
+  font-size: 16px;
+}
+
+/* プロフィール（GE-02・GE-03）の大きなアイコン。 */
+.xl {
+  width: 88px;
+  height: 88px;
+  font-size: 34px;
+}
+
+@media (min-width: 768px) {
+  .xl {
+    width: 120px;
+    height: 120px;
+    font-size: 46px;
+  }
+}
+
+/* 背景の4色。頭文字のアイコンにだけ使うため、トークンにせずここで定義する（§3.4 で計測済み）。 */
+.blue {
+  background: var(--brand-light-blue);
+}
+
+.orange {
+  background: #f5c06e;
+}
+
+.sky {
+  background: #cfe6f2;
+}
+
+.sand {
+  background: #f3e3c4;
+}

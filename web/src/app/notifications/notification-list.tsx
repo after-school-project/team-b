@@ -134,7 +134,7 @@ function OpenTargetButton({ notificationId, describedBy, onStart }: {
 
   return (
     <>
-      <Button type="button" variant="secondaryLink" pending={opening} aria-describedby={describedBy}
+      <Button type="button" variant="secondary" pending={opening} aria-describedby={describedBy}
         onClick={open}>
         {opening ? "確認しています…" : "対象を表示する"}
       </Button>
@@ -182,7 +182,7 @@ function ReadButton({ notificationId, describedBy, onRead, onStart }: {
 
   return (
     <>
-      <Button type="button" variant="secondaryLink" pending={sending} aria-describedby={describedBy}
+      <Button type="button" variant="secondary" pending={sending} aria-describedby={describedBy}
         onClick={markRead}>
         {sending ? "既読にしています…" : "既読にする"}
       </Button>
