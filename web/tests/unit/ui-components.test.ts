@@ -228,6 +228,24 @@ describe("v0.2 で追加した部品", () => {
     expect(render(createElement(Pager, {
       label: "p", page: 3, pageSize: 20, totalCount: 60, prevHref: "/x?page=2", nextHref: null, firstHref: "/x", itemCount: 7,
     }))).toContain("最初のページを表示");
+    // 1ページ目でも、行の取得と件数の集計の間に結果が変わると合わなくなる。
+    // 21件あって次のカーソルが返った後、集計までに1件削除され全20件になった。
+    const firstShrunk = render(createElement(Pager, {
+      label: "p", page: 1, pageSize: 20, totalCount: 20, prevHref: null, nextHref: "/x?page=2", firstHref: "/x", itemCount: 20,
+    }));
+    expect(firstShrunk).toContain("一覧が変わったため、ページの位置を正しく表示できません。最初のページから確認してください。");
+    expect(firstShrunk).not.toContain("21〜20件目");
+    expect(firstShrunk).not.toContain('rel="next"');
+    // 20件で次のカーソルがない状態で取得した後、集計までに1件追加され全21件になった。
+    expect(render(createElement(Pager, {
+      label: "p", page: 1, pageSize: 20, totalCount: 21, prevHref: null, nextHref: null, firstHref: "/x", itemCount: 20,
+    }))).toContain("最初のページを表示");
+    // 1ページ目に残りがある通常の状態は、範囲と「次へ」を出す。
+    const firstOk = render(createElement(Pager, {
+      label: "p", page: 1, pageSize: 20, totalCount: 21, prevHref: null, nextHref: "/x?page=2", firstHref: "/x", itemCount: 20,
+    }));
+    expect(firstOk).toContain("全21件中 1〜20件目");
+    expect(firstOk).toContain("（21〜21件目）");
     // 最後のページに残りがあれば、通常どおり範囲を出す。範囲は実際に取得した件数から示す。
     expect(render(createElement(Pager, {
       label: "p", page: 2, pageSize: 20, totalCount: 21, prevHref: "/x", nextHref: null, firstHref: "/x", itemCount: 1,
