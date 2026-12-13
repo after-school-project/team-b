@@ -145,8 +145,8 @@ describe("AppShell（未実装の画面がある状態）", () => {
 
   it("通知の導線に、サーバーで数えた未読件数（viewer の値）を表示する", () => {
     const html = renderShell({ canAccessAdmin: false, viewerUnread: 3 });
-    expect(html).toMatch(/href="\/notifications"[^>]*><span>通知<\/span><span[^>]*><span aria-hidden="true">3<\/span>/);
-    expect(html).toContain("（未読3件）");
+    // 件数はバッジ（読み上げない）と、リンクの名前（「通知（未読3件）」）の両方で示す。
+    expect(html).toMatch(/href="\/notifications"[^>]*><svg [^>]*aria-hidden="true"[^]*?<span class="[^"]+">通知（未読3件）<\/span><span class="[^"]+" aria-hidden="true">3<\/span><\/a>/);
     expect(renderShell({ canAccessAdmin: false, viewerUnread: 0 })).not.toContain("未読");
     expect(renderShell({ canAccessAdmin: false })).not.toContain("未読");
   });
@@ -184,10 +184,34 @@ describe("AppShell（全画面を実装済みとした場合）", () => {
     expect(html).not.toContain("管理エリアへ");
   });
 
-  it("有効な管理権限がある場合だけ管理エリアへの導線を表示する", () => {
+  it("有効な管理権限がある場合だけ、広い画面のヘッダーと狭い画面のメニューの末尾に「管理エリア」を表示する", () => {
     const html = renderShell({ canAccessAdmin: true });
-    expect(html).toContain('href="/admin"');
-    expect(html).toContain("管理エリアへ");
+    expect(html.match(/<a [^>]*href="\/admin"[^>]*>管理エリア</g)).toHaveLength(2);
+    expect(html).not.toContain("管理エリアへ");
+    // 狭い画面のメニューでは、主要メニューの後に置く。マイメニューの中には置かない。
+    const mobilePanel = html.slice(html.lastIndexOf('aria-label="主要メニュー"'));
+    expect(mobilePanel.indexOf('href="/alumni"')).toBeLessThan(mobilePanel.indexOf('href="/admin"'));
+    const accountPanel = html.slice(html.indexOf("ログイン中"), html.indexOf("ログアウト"));
+    expect(accountPanel).not.toContain('href="/admin"');
+  });
+
+  it("ロゴとアプリ名をホームへのリンクにし、ロゴは読み上げない。フッターにも置く", () => {
+    const html = renderShell({ canAccessAdmin: false });
+    const brands = html.match(/<a (?=[^>]*href="\/")(?=[^>]*aria-label="After School Project ホーム")[^>]*>[^]*?<\/a>/g) ?? [];
+    expect(brands).toHaveLength(2);
+    for (const brand of brands) {
+      expect(brand).toMatch(/<img [^>]*src="\/images\/logo\/school-logo.webp"[^>]*alt=""/);
+      expect(brand).toContain("After School Project</span>");
+    }
+    expect(html).toMatch(/<footer [^>]*>[^]*© AFTER SCHOOL PROJECT[^]*<\/footer>/);
+  });
+
+  it("マイメニューは本人の導線の後に、区切ってログアウトを置く", () => {
+    const html = renderShell({ canAccessAdmin: false });
+    const account = html.slice(html.indexOf("ログイン中"));
+    const lastItem = account.indexOf(`href="${ACCOUNT_NAV_ITEMS.at(-1)!.href}"`);
+    expect(lastItem).toBeGreaterThan(0);
+    expect(account.indexOf(">ログアウト</button>")).toBeGreaterThan(lastItem);
   });
 
   it("現在地の導線に aria-current を設定する", () => {
@@ -198,8 +222,12 @@ describe("AppShell（全画面を実装済みとした場合）", () => {
 
   it("開閉ボタンは閉じた状態で aria-expanded と aria-controls を持つ", () => {
     const html = renderShell({ canAccessAdmin: false });
-    expect(html).toMatch(/aria-expanded="false" aria-controls="[^"]+"[^>]*>メニュー</);
-    expect(html).toMatch(/aria-expanded="false" aria-controls="[^"]+"[^>]*>マイメニュー/);
+    expect(html).toMatch(/aria-expanded="false" aria-controls="([^"]+)"[^>]*><svg [^]*?<span class="[^"]+">メニュー<\/span><\/button>/);
+    expect(html).toMatch(/aria-expanded="false" aria-controls="[^"]+"[^>]*><svg [^]*?<span class="[^"]+">マイメニュー<\/span><\/button>/);
+    // 閉じている間は、開く対象を隠しておく。
+    for (const [, id] of html.matchAll(/aria-controls="([^"]+)"/g)) {
+      expect(html).toMatch(new RegExp(`id="${id}"[^>]*hidden=""`));
+    }
   });
 
   it("未読件数を数字と読み上げ用の文言で表示し、0件では表示しない", () => {

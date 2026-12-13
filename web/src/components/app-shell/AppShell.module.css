@@ -1,3 +1,5 @@
+/* 共通レイアウト（SCR-01。docs/DESIGN.md §4.2・§7）。 */
+
 .shell {
   min-height: 100vh;
   display: flex;
@@ -5,7 +7,7 @@
 }
 
 .skipLink {
-  position: absolute;
+  position: fixed;
   top: var(--space-2);
   left: var(--space-2);
   z-index: 100;
@@ -13,7 +15,7 @@
   border-radius: var(--radius-control);
   color: var(--color-on-primary);
   background: var(--color-primary);
-  font-weight: 600;
+  font-weight: 700;
   transform: translateY(-200%);
 }
 
@@ -21,320 +23,464 @@
   transform: none;
 }
 
+/*
+ * 本文へ移動は写真の上にも白い背景の上にも出るため、白の枠の外側にネイビーの縁を付けた二色の枠にする（§3.4・§11）。
+ */
+.skipLink:focus-visible {
+  outline: 3px solid var(--color-on-primary);
+  outline-offset: 0;
+  box-shadow: 0 0 0 6px var(--brand-navy);
+}
+
+/* ---------- ヘッダー ---------- */
+
 .header {
+  --header-fg: var(--color-heading);
+  --header-hover-bg: var(--color-surface-subtle);
+  --header-marker: var(--brand-navy);
   position: sticky;
   top: 0;
   z-index: 50;
+  color: var(--header-fg);
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
 }
 
 .headerInner {
-  --header-row-height: 56px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    "brand utilities"
-    "panel panel";
+  display: flex;
   align-items: center;
-  column-gap: var(--space-2);
+  gap: var(--space-4);
   max-width: var(--layout-max-width);
+  height: var(--header-height);
   margin-inline: auto;
   padding-inline: var(--space-4);
 }
 
+/* AppNavigation の外側。並びはヘッダーの行に任せる（開閉の判定とキー操作のためだけの要素）。 */
+.navigation {
+  display: contents;
+}
+
 .brand {
-  grid-area: brand;
   display: inline-flex;
-  align-items: center;
-  min-height: var(--header-row-height);
-  color: var(--color-heading);
-  font-size: 16px;
-  font-weight: 700;
-  line-height: 1.3;
-  text-decoration: none;
-}
-
-.utilities {
-  grid-area: utilities;
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-.utilityLink,
-.utilityButton,
-.navLink,
-.adminLink {
-  display: inline-flex;
+  min-width: 0;
+  min-height: var(--control-min-size);
   align-items: center;
   gap: var(--space-2);
-  min-height: var(--control-min-size);
-  min-width: var(--control-min-size);
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-control);
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.4;
+  margin-right: auto;
+  color: var(--header-fg);
   text-decoration: none;
-  transition: background-color var(--duration-fast) ease;
 }
 
-.utilityLink,
-.utilityButton,
-.navLink {
-  color: var(--color-text);
-}
-
-.utilityButton {
-  border: 1px solid var(--color-control-border);
-  background: var(--color-surface);
-  font: inherit;
+/* ロゴの右に添えるアプリ名（Inter・太さ700）。ロゴの色は変えず、文字だけヘッダー・フッターの文字色に合わせる。 */
+.brandName {
+  font-family: var(--font-display);
   font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.utilityLink:hover,
-.utilityButton:hover,
-.navLink:hover {
-  background: var(--color-surface-subtle);
-}
-
-.utilityLink[aria-current],
-.navLink[aria-current] {
-  color: var(--color-heading);
-  background: var(--color-surface-subtle);
   font-weight: 700;
-  box-shadow: inset 4px 0 0 var(--color-primary);
-}
-
-.utilityButton[aria-expanded="true"] {
-  background: var(--color-surface-subtle);
-}
-
-.chevron {
-  width: 8px;
-  height: 8px;
-  border-right: 2px solid currentcolor;
-  border-bottom: 2px solid currentcolor;
-  transform: translateY(-2px) rotate(45deg);
-  transition: transform var(--duration-fast) ease;
-}
-
-.utilityButton[aria-expanded="true"] .chevron {
-  transform: translateY(2px) rotate(-135deg);
-}
-
-.badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 24px;
-  height: 22px;
-  padding: 0 6px;
-  border-radius: 11px;
-  color: var(--color-on-primary);
-  background: var(--color-danger);
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.visuallyHidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
+  letter-spacing: -0.01em;
+  line-height: 1.2;
   white-space: nowrap;
-  border: 0;
 }
 
-/* 本人メニュー（PC幅のドロップダウン） */
-.accountMenu {
-  position: relative;
+@media (min-width: 1024px) {
+  .brandName {
+    font-size: 17px;
+  }
+}
+
+.primaryNav {
   display: none;
-}
-
-.accountPanel {
-  position: absolute;
-  top: calc(100% + var(--space-2));
-  right: 0;
-  z-index: 60;
-  width: max-content;
-  min-width: 220px;
-  max-width: min(320px, calc(100vw - 32px));
-  max-height: calc(100vh - var(--header-row-height) - 2 * var(--space-2));
-  max-height: calc(100dvh - var(--header-row-height) - 2 * var(--space-2));
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: var(--space-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-floating);
-}
-
-.accountPanel[hidden] {
-  display: none;
-}
-
-.accountPanel .navLink {
-  display: flex;
-}
-
-.signOutControl {
-  margin-top: var(--space-2);
-  padding-top: var(--space-2);
-  border-top: 1px solid var(--color-border);
-}
-
-.signOutButton {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  min-height: var(--control-min-size);
-  padding: 0 var(--space-3);
-  border: 1px solid var(--color-control-border);
-  border-radius: var(--radius-control);
-  color: var(--color-text);
-  background: var(--color-surface);
-  font: inherit;
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.4;
-  text-align: left;
-  cursor: pointer;
-}
-
-.signOutButton:hover:not([aria-disabled="true"]) {
-  background: var(--color-surface-subtle);
-}
-
-.signOutButton[aria-disabled="true"] {
-  color: var(--color-text-muted);
-  cursor: wait;
-}
-
-.signOutError {
-  margin: 0 0 var(--space-2);
-  padding: var(--space-2);
-  border-radius: var(--radius-control);
-  color: var(--color-danger);
-  background: var(--color-danger-bg);
-  font-size: 14px;
-}
-
-.accountName {
-  display: flex;
-  flex-direction: column;
-  margin: 0 0 var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--color-border);
-  color: var(--color-heading);
-  font-weight: 700;
-}
-
-.accountNameLabel {
-  color: var(--color-text-muted);
-  font-size: 14px;
-  font-weight: 400;
 }
 
 .navList {
   display: flex;
-  flex-direction: column;
   gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.navList .navLink {
-  display: flex;
-}
-
-/* 未実装の画面への導線：リンクにせず、位置を保ったまま「準備中」と表示する */
-.navUnavailable,
-.utilityUnavailable,
-.adminUnavailable {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
+.navLink {
+  position: relative;
+  display: inline-flex;
   min-height: var(--control-min-size);
+  align-items: center;
   padding: 0 var(--space-3);
   border-radius: var(--radius-control);
-  color: var(--color-text-muted);
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.4;
-  cursor: default;
+  color: var(--header-fg);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color var(--duration-fast) ease;
 }
 
-.utilityUnavailable {
+.navLink:hover {
+  background: var(--header-hover-bg);
+}
+
+/* 選択中：文字の下の線（マーカー）で示す。色ではなく形で区別できる（§7.3）。 */
+.navLink[aria-current]::after {
+  content: "";
+  position: absolute;
+  right: var(--space-3);
+  bottom: 6px;
+  left: var(--space-3);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--header-marker);
+}
+
+/* 管理エリアへの導線（幅960px以上・管理権限があるときだけ）。主要メニューと区別するため枠線のボタンにする。 */
+.adminLink {
+  display: none;
+  min-height: var(--control-min-size);
+  align-items: center;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--header-fg);
+  border-radius: var(--radius-control);
+  color: var(--header-fg);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color var(--duration-fast) ease;
+}
+
+.adminLink:hover {
+  background: var(--header-hover-bg);
+}
+
+/* 管理エリアにいるとき：ネイビーの面に白い文字にして現在地を示す（色だけでなく面の塗りで示す）。 */
+.adminLink[aria-current] {
+  border-color: var(--brand-navy);
+  color: var(--color-on-primary);
+  background: var(--brand-navy);
+}
+
+.utilities {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.iconButton {
+  position: relative;
+  display: inline-flex;
+  width: var(--control-min-size);
+  height: var(--control-min-size);
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--header-fg);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) ease;
+}
+
+.iconButton:hover,
+.iconButton[aria-expanded="true"],
+.iconButton[aria-current] {
+  background: var(--header-hover-bg);
+}
+
+/* 未読件数のバッジ。件数はリンクの名前にも含める（読み上げ用の文字）。 */
+.badge {
+  position: absolute;
+  top: 5px;
+  right: 3px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  color: var(--brand-navy);
+  background: var(--brand-orange);
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+.menuToggle {
   display: inline-flex;
 }
 
-.adminUnavailable {
-  justify-content: center;
-  border: 1px dashed var(--color-control-border);
+/* ---------- マイメニュー ---------- */
+
+.accountMenu {
+  position: relative;
 }
 
-.soonLabel {
-  padding: 0 var(--space-1);
-  border-radius: var(--radius-control);
-  color: var(--color-neutral);
-  background: var(--color-neutral-bg);
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-/* スマートフォン幅：主要メニューを折りたたむ */
-.menuPanel {
-  grid-area: panel;
-  display: none;
-  flex-direction: column;
-  gap: var(--space-4);
-  /* 左右の余白はフォーカス枠がスクロール領域の端で切れないようにするため */
-  padding: var(--space-2) var(--space-1) var(--space-4);
-  border-top: 1px solid var(--color-border);
-  /* 画面の高さが低くても開閉ボタン（ヘッダー1行目）を表示したまま、メニュー内だけをスクロールさせる。
-     ヘッダー1行目と下線を除いた高さを上限にする。dvh 非対応の環境は vh を使う。 */
-  max-height: calc(100vh - var(--header-row-height) - 1px);
-  max-height: calc(100dvh - var(--header-row-height) - 1px);
+/*
+ * 高さは表示領域に収め、収まらないときはメニューの中をスクロールする（背後の本文へスクロールを伝えない）。
+ * 幅960px未満では「…」ではなく「メニュー」のボタンが右端にあるため、ヘッダーの下に画面の右余白へそろえて固定し、
+ * 左にも同じ余白を残す（幅320pxでも切れない）。
+ */
+.popover {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  z-index: 60;
+  width: min(280px, calc(100vw - var(--space-8)));
+  max-height: calc(100dvh - var(--header-height) - var(--space-4));
   overflow-y: auto;
   overscroll-behavior: contain;
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  color: var(--color-text);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-floating);
 }
 
-.menuPanel[data-open="true"] {
-  display: flex;
+.popover[hidden] {
+  display: none;
 }
 
-.mobileAccountNav {
+@media (max-width: 959px) {
+  .popover {
+    position: fixed;
+    top: calc(var(--header-height) + var(--space-2));
+    right: var(--space-4);
+  }
+}
+
+@media (max-width: 359px) {
+  .popover {
+    right: var(--space-3);
+    width: calc(100vw - var(--space-6));
+  }
+}
+
+.signedInAs {
+  margin: 0;
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.signedInAs strong {
+  display: block;
+  color: var(--color-heading);
+  font-size: 16px;
+}
+
+.menuList {
+  margin: 0;
+  padding: var(--space-2) 0;
+  list-style: none;
+}
+
+/* ログアウトは区切って最後に置く。 */
+.signOutControl {
+  display: grid;
+  gap: var(--space-2);
   padding-top: var(--space-2);
   border-top: 1px solid var(--color-border);
 }
 
-.adminLink {
-  justify-content: center;
-  border: 1px solid var(--color-primary);
-  color: var(--color-primary);
-  background: var(--color-surface);
+.signOutError {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--color-danger);
+  color: var(--color-danger);
+  background: var(--color-danger-bg);
+  font-size: 14px;
 }
 
-.adminLink:hover {
+.menuLink,
+.menuButton {
+  display: flex;
+  width: 100%;
+  min-height: var(--control-min-size);
+  align-items: center;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--color-heading);
+  background: transparent;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.menuLink:hover,
+.menuButton:hover:not([aria-disabled="true"]) {
   background: var(--color-surface-subtle);
 }
 
-.adminLink[aria-current] {
-  color: var(--color-on-primary);
-  background: var(--color-primary);
+.menuLink[aria-current] {
+  font-weight: 700;
+  box-shadow: inset 3px 0 0 var(--brand-navy);
 }
 
+.menuButton[aria-disabled="true"] {
+  color: var(--color-text-muted);
+  cursor: wait;
+}
+
+/* ---------- 狭い画面のメニュー ---------- */
+
+.mobilePanel {
+  position: absolute;
+  inset: 100% 0 auto;
+  max-height: calc(100dvh - var(--header-height));
+  overflow-y: auto;
+  padding: var(--space-2) var(--space-4) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-floating);
+}
+
+.mobilePanel[hidden] {
+  display: none;
+}
+
+.mobileList {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mobileLink {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-heading);
+  font-size: 16px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.mobileLink[aria-current] {
+  padding-left: var(--space-4);
+  box-shadow: inset 3px 0 0 var(--brand-navy);
+}
+
+/* 管理エリアへの導線（狭い画面・管理権限があるときだけ）。主要メニューと区別するため、ネイビーの面のボタンにする。 */
+.mobileAdminLink {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-control);
+  color: var(--color-on-primary);
+  background: var(--brand-navy);
+  font-size: 16px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.mobileAdminLink:hover {
+  background: var(--color-primary-hover);
+}
+
+/* ---------- 未実装の画面への導線（押せない「準備中」） ---------- */
+
+.navUnavailable,
+.utilityUnavailable,
+.adminUnavailable,
+.mobileAdminUnavailable {
+  display: inline-flex;
+  min-height: var(--control-min-size);
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  color: var(--color-text-muted);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: not-allowed;
+}
+
+.adminUnavailable {
+  display: none;
+}
+
+.mobileAdminUnavailable {
+  margin-top: var(--space-4);
+}
+
+.soonLabel {
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-card);
+  color: var(--color-neutral);
+  background: var(--color-neutral-bg);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.7;
+}
+
+/*
+ * 幅360px未満（WCAG のリフローの基準の幅320pxまで）では、ヘッダーの間隔を詰め、アプリ名を2行に折り返して、
+ * 右端の「メニュー」まで横にスクロールせずに収める。操作の大きさ（44px）は変えない（§4.2）。
+ */
+@media (max-width: 359px) {
+  .headerInner {
+    gap: var(--space-2);
+    padding-inline: var(--space-3);
+  }
+
+  .headerInner .brandName {
+    max-width: 6.5em;
+    font-size: 14px;
+    white-space: normal;
+  }
+
+  .utilities {
+    gap: 0;
+  }
+}
+
+@media (min-width: 960px) {
+  .headerInner {
+    padding-inline: var(--space-8);
+  }
+
+  .primaryNav {
+    display: block;
+    margin-right: var(--space-6);
+  }
+
+  .adminLink,
+  .adminUnavailable {
+    display: inline-flex;
+  }
+
+  .menuToggle,
+  .mobilePanel {
+    display: none;
+  }
+
+  /* 幅960pxで横に並べたメニューが表示されている間は、開いたままの折りたたみメニューを出さない。 */
+  .mobilePanel:not([hidden]) {
+    display: none;
+  }
+}
+
+/* ---------- 本文 ---------- */
+
+/*
+ * 本文の余白と最大幅。フェーズ3で作り直す前の画面は、この中に置く前提でできているため変えない。
+ */
 .main {
   flex: 1;
   width: 100%;
@@ -348,56 +494,67 @@
 }
 
 @media (min-width: 768px) {
-  .headerInner {
-    --header-row-height: 64px;
-    padding-inline: var(--space-6);
-  }
-
-  .brand {
-    font-size: 18px;
-  }
-
-  .menuButton,
-  .mobileAccountNav {
-    display: none;
-  }
-
-  .accountMenu {
-    display: block;
-  }
-
-  .menuPanel,
-  .menuPanel[data-open="true"] {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-4);
-    padding: var(--space-1) 0;
-    max-height: none;
-    overflow: visible;
-  }
-
-  .primaryNav .navList {
-    flex-direction: row;
-    flex-wrap: wrap;
-  }
-
-  .primaryNav .navLink[aria-current] {
-    box-shadow: inset 0 -3px 0 var(--color-primary);
-  }
-
   .main {
     padding: var(--space-8) var(--space-6) var(--space-12);
   }
 }
 
 @media (min-width: 1024px) {
-  .headerInner {
-    padding-inline: var(--space-8);
-  }
-
   .main {
     padding-inline: var(--space-8);
+  }
+}
+
+/* ---------- フッター ---------- */
+
+.footer {
+  --color-focus: var(--color-on-primary); /* ネイビーの上ではフォーカスの枠を白にする（13.92:1。§3.4） */
+  color: var(--color-on-primary);
+  background: var(--brand-navy);
+}
+
+.footerInner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  max-width: var(--layout-max-width);
+  margin-inline: auto;
+  padding: var(--space-4);
+}
+
+.footerBrand {
+  display: inline-flex;
+  min-height: var(--control-min-size);
+  align-items: center;
+  gap: var(--space-2);
+  color: inherit;
+  text-decoration: none;
+}
+
+.footerLogo {
+  --school-logo-height: 40px;
+}
+
+.copyright {
+  margin: 0;
+  color: rgb(255 255 255 / 80%); /* 80% の白（9.43:1。§3.4） */
+  font-family: var(--font-display);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}
+
+@media (min-width: 960px) {
+  .footerInner {
+    padding: var(--space-6) var(--space-8);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .navLink,
+  .adminLink,
+  .iconButton {
+    transition: none;
   }
 }

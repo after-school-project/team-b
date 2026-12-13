@@ -1,0 +1,23 @@
+/* 学校のロゴマーク（docs/DESIGN.md §4.2）。背景は透過のまま置く（台紙なし）。 */
+.logo {
+  display: inline-flex;
+  flex: none;
+  line-height: 0;
+}
+
+/*
+ * ロゴの高さ。幅は画像の比率（396:480）から決まる。
+ * 置く場所で変えるときは、className で --school-logo-height を指定する（CSS の読み込み順に左右されない）。
+ */
+.mark {
+  display: block;
+  width: auto;
+  height: var(--school-logo-height, 40px);
+  aspect-ratio: 396 / 480;
+}
+
+@media (min-width: 1024px) {
+  .mark {
+    height: var(--school-logo-height, 48px);
+  }
+}

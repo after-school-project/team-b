@@ -25,6 +25,9 @@ services:
           path: ./web/src
           target: /app/src
         - action: sync
+          path: ./web/public
+          target: /app/public
+        - action: sync
           path: ./web/eslint.config.mjs
           target: /app/eslint.config.mjs
         - action: rebuild
