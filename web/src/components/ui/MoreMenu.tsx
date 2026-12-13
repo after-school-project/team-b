@@ -54,6 +54,8 @@ export function MoreMenu({ label, className, children }: MoreMenuProps) {
       ref={rootRef}
       onKeyDown={handleKeyDown}
       onBlur={(event) => {
+        // 別のタブ・ウィンドウへ移ったとき（ページ自体がフォーカスを失ったとき）は閉じない。戻ったときに同じ項目から続けられる。
+        if (!document.hasFocus()) return;
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false);
       }}
     >
@@ -108,12 +110,24 @@ export function MenuButton({ danger = false, dialog = false, onSelect, children 
   );
 }
 
-/** メニューの中のリンクの項目（編集の画面へなど）。 */
+/**
+ * メニューの中のリンクの項目（編集の画面へなど）。
+ * 修飾キー付きのクリック（Ctrl・⌘・Shift・Alt。別のタブ・ウィンドウで開く）では、元のページに残るため
+ * メニューを開いたままにし、フォーカスもリンクに残す。同じタブで開くときは、閉じる前に「…」へフォーカスを移す。
+ */
 export function MenuLink({ href, children }: { href: string; children: ReactNode }) {
   const menu = useContext(MenuContext);
   return (
     <li>
-      <Link className={styles.moreItem} href={href} onClick={() => menu?.close()}>
+      <Link
+        className={styles.moreItem}
+        href={href}
+        onClick={(event) => {
+          if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+          menu?.focusButton();
+          menu?.close();
+        }}
+      >
         {children}
       </Link>
     </li>
