@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { requestSignOut, signOutError as logoutError } from "@/auth/sign-out";
+import { EyeIcon, EyeOffIcon } from "@/components/icons/Icons";
 import { Button, Field, FieldError, FieldLabel, TextInput } from "@/components/ui";
 import styles from "./page.module.css";
 
@@ -287,138 +288,110 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
   // ログアウトの完了まではフォームも操作できないようにする。
   const formLocked = checking || loggingOut;
 
-  return (
-    <main className={styles.page}>
-      <div className={styles.card}>
-        <header className={styles.brand}>
-          <p className={styles.appName}>After School Project</p>
-          <h1 id="login-title" className={styles.title}>
-            ログイン
-          </h1>
-          <p className={styles.lead}>学校から配布されたログインIDでログインします。</p>
-        </header>
+  // 利用停止中・利用準備中・ログイン処理を完了できなかったときは、案内とログアウトだけを出す（§9.1）。
+  if (view === "not-ready") return accountNotice("このアカウントは利用準備中です。");
+  if (view === "suspended") {
+    return accountNotice("このアカウントは利用停止中です。", <p className={styles.reason}>{publicReason}</p>);
+  }
+  if (view === "logout-required") {
+    return accountNotice(
+      "ログイン処理を完了できませんでした。",
+      <p className={styles.reason}>ログアウトしてから、もう一度ログインしてください。</p>,
+    );
+  }
 
-        {view === "not-ready" ? (
-          accountNotice("このアカウントは利用準備中です。")
-        ) : view === "suspended" ? (
-          accountNotice("このアカウントは利用停止中です。", <p className={styles.reason}>{publicReason}</p>)
-        ) : view === "logout-required" ? (
-          accountNotice(
-            "ログイン処理を完了できませんでした。",
-            <p className={styles.reason}>ログアウトしてから、もう一度ログインしてください。</p>,
-          )
-        ) : (
-          <>
-            {sessionUnknown && (
-              <section className={styles.sessionNotice} aria-labelledby="session-notice-title">
-                <div role="status">
-                  <h2 id="session-notice-title" className={styles.noticeTitle}>
-                    利用状態を確認できませんでした。
-                  </h2>
-                </div>
-                <p className={styles.reason}>
-                  ログイン中のアカウントがある場合は、ログアウトしてからもう一度お試しください。
-                </p>
-                <Button
-                  variant="secondary"
-                  type="button"
-                  onClick={signOut}
-                  disabled={loggingOut || checking}
-                >
-                  {loggingOut ? "ログアウト中..." : "ログアウト"}
-                </Button>
-              </section>
-            )}
-            {/* method="post": JavaScript が動く前に送信されても、認証情報を URL に含めない。 */}
-            <form className={styles.form} method="post" onSubmit={submit} noValidate aria-labelledby="login-title">
-              {fieldErrorCount > 1 && (
-                <p className={styles.summary} role="alert">
-                  {fieldErrorCount}件の入力内容を確認してください。
-                </p>
-              )}
-  
-              <Field>
-                <FieldLabel htmlFor="username" required>
-                  ログインID
-                </FieldLabel>
-                <TextInput
-                  autoComplete="username"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  id="username"
-                  name="username"
-                  type="text"
-                  value={username}
-                  aria-invalid={Boolean(fieldErrors.username)}
-                  aria-describedby={fieldErrors.username ? "username-error" : undefined}
-                  disabled={formLocked}
-                  onChange={(event) => {
-                    setUsername(event.target.value);
-                    setFieldErrors((current) => ({ ...current, username: undefined }));
-                  }}
-                />
-                {fieldErrors.username && (
-                  <FieldError id="username-error">
-                    {fieldErrors.username}
-                  </FieldError>
-                )}
-              </Field>
-  
-              <Field>
-                <FieldLabel htmlFor="password" required>
-                  パスワード
-                </FieldLabel>
-                <div className={styles.passwordRow}>
-                  <TextInput
-                    className={styles.passwordInput}
-                    autoComplete="current-password"
-                    id="password"
-                    name="password"
-                    type={passwordVisible ? "text" : "password"}
-                    value={password}
-                    aria-invalid={Boolean(fieldErrors.password)}
-                    aria-describedby={fieldErrors.password ? "password-error" : undefined}
-                    disabled={formLocked}
-                    onChange={(event) => {
-                      setPassword(event.target.value);
-                      setFieldErrors((current) => ({ ...current, password: undefined }));
-                    }}
-                  />
-                  <Button
-                    variant="secondary"
-                    className={styles.toggleButton}
-                    type="button"
-                    aria-controls="password"
-                    disabled={formLocked}
-                    onClick={() => setPasswordVisible((visible) => !visible)}
-                  >
-                    {passwordVisible ? "非表示" : "表示"}
-                  </Button>
-                </div>
-                {fieldErrors.password && (
-                  <FieldError id="password-error">
-                    {fieldErrors.password}
-                  </FieldError>
-                )}
-              </Field>
-  
-              {formError && (
-                <p className={styles.formError} role="alert">
-                  {formError}
-                </p>
-              )}
-  
-              <Button type="submit" disabled={formLocked}>
-                {checking ? "確認中..." : "ログイン"}
-              </Button>
-            </form>
-          </>
+  return (
+    <>
+      {sessionUnknown && (
+        <section className={styles.notice} aria-labelledby="session-notice-title">
+          <div role="status">
+            <h2 id="session-notice-title" className={styles.noticeTitle}>
+              利用状態を確認できませんでした。
+            </h2>
+          </div>
+          <p className={styles.reason}>ログイン中のアカウントがある場合は、ログアウトしてからもう一度お試しください。</p>
+          <Button variant="secondary" type="button" onClick={signOut} disabled={loggingOut || checking}>
+            {loggingOut ? "ログアウト中..." : "ログアウト"}
+          </Button>
+        </section>
+      )}
+      {/* method="post": JavaScript が動く前に送信されても、認証情報を URL に含めない。 */}
+      <form className={styles.form} method="post" onSubmit={submit} noValidate aria-labelledby="login-title">
+        {fieldErrorCount > 1 && (
+          <p className={styles.summary} role="alert">
+            {fieldErrorCount}件の入力内容を確認してください。
+          </p>
         )}
 
-        <p className={styles.contact}>
-          パスワードを忘れた場合やログインできない場合は、開発担当へ連絡してください。
-        </p>
-      </div>
-    </main>
+        <Field>
+          <FieldLabel htmlFor="username" required>
+            ログインID
+          </FieldLabel>
+          <TextInput
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            id="username"
+            name="username"
+            type="text"
+            value={username}
+            aria-invalid={Boolean(fieldErrors.username)}
+            aria-describedby={fieldErrors.username ? "username-error" : undefined}
+            disabled={formLocked}
+            onChange={(event) => {
+              setUsername(event.target.value);
+              setFieldErrors((current) => ({ ...current, username: undefined }));
+            }}
+          />
+          {fieldErrors.username && <FieldError id="username-error">{fieldErrors.username}</FieldError>}
+        </Field>
+
+        <Field>
+          <FieldLabel htmlFor="password" required>
+            パスワード
+          </FieldLabel>
+          <div className={styles.passwordRow}>
+            <TextInput
+              className={styles.passwordInput}
+              autoComplete="current-password"
+              id="password"
+              name="password"
+              type={passwordVisible ? "text" : "password"}
+              value={password}
+              aria-invalid={Boolean(fieldErrors.password)}
+              aria-describedby={fieldErrors.password ? "password-error" : undefined}
+              disabled={formLocked}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                setFieldErrors((current) => ({ ...current, password: undefined }));
+              }}
+            />
+            {/* 欄の内側の右端に置く表示切り替え。アイコンに文字を添え、名前を「表示」「非表示」にする（§8.2）。 */}
+            <Button
+              variant="quiet"
+              className={styles.toggleButton}
+              type="button"
+              aria-controls="password"
+              disabled={formLocked}
+              onClick={() => setPasswordVisible((visible) => !visible)}
+            >
+              {passwordVisible ? <EyeOffIcon size={20} /> : <EyeIcon size={20} />}
+              {passwordVisible ? "非表示" : "表示"}
+            </Button>
+          </div>
+          {fieldErrors.password && <FieldError id="password-error">{fieldErrors.password}</FieldError>}
+        </Field>
+
+        {formError && (
+          <p className={styles.formError} role="alert">
+            {formError}
+          </p>
+        )}
+
+        <Button type="submit" pill className={styles.submit} disabled={formLocked}>
+          {checking ? "確認中..." : "ログイン"}
+        </Button>
+      </form>
+    </>
   );
 }

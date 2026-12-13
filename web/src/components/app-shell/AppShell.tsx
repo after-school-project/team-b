@@ -23,9 +23,7 @@ export type AppShellProps = {
 export function AppShell({ viewer, unreadNotificationCount = viewer.unreadNotificationCount, children }: AppShellProps) {
   return (
     <div className={styles.shell}>
-      <a className={styles.skipLink} href="#main-content">
-        本文へ移動
-      </a>
+      <SkipLink href="#main-content" />
       <header className={styles.header}>
         <div className={styles.headerInner}>
           <AppBrandLink className={styles.brand} />
@@ -42,6 +40,19 @@ export function AppShell({ viewer, unreadNotificationCount = viewer.unreadNotifi
         </div>
       </footer>
     </div>
+  );
+}
+
+/**
+ * 「本文へ移動」のリンク。フォーカスしたときだけ左上に表示する（§11）。
+ * 写真の上と白い背景の上のどちらにも出るため、白の枠の外側にネイビーの縁を付けた二色の枠にする（§3.4）。
+ * AppShell を使わないログイン画面（AU-01）でも使う。
+ */
+export function SkipLink({ href }: { href: `#${string}` }) {
+  return (
+    <a className={styles.skipLink} href={href}>
+      本文へ移動
+    </a>
   );
 }
 
