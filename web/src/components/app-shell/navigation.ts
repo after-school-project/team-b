@@ -36,10 +36,13 @@ export const ACCOUNT_NAV_ITEMS: readonly NavItem[] = [
   { screenId: "EV-04", label: "自分のイベント", href: "/me/events" },
 ];
 
-/** 管理エリアへの導線（AD-01）。有効な管理権限がある場合だけ表示する。 */
+/**
+ * 管理エリアへの導線（AD-01）。有効な管理権限がある場合だけ表示する。
+ * 文言は「管理エリア」（2026-12-10 承認者の指示。docs/DESIGN.md §7.3）。管理画面の戻るリンクは「管理エリアへ」のまま。
+ */
 export const ADMIN_NAV_ITEM: NavItem = {
   screenId: "AD-01",
-  label: "管理エリアへ",
+  label: "管理エリア",
   href: "/admin",
 };
 

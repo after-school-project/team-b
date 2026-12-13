@@ -73,7 +73,7 @@ test("AC-12 モバイルで自分の投稿を種類で絞り込み、残存す�
   await signIn(page, baseURL!, "poc_s001");
   // 本人メニュー（モバイルではメニューの中）から開ける。
   await page.goto("/");
-  await page.getByRole("button", { name: "メニュー", exact: true }).click();
+  await page.getByRole("button", { name: "マイメニュー", exact: true }).click();
   await page.getByRole("navigation", { name: "マイメニュー" }).getByRole("link", { name: "自分のQ&A" }).click();
   await expect(page).toHaveURL(/\/me\/questions$/);
 

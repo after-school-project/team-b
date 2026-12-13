@@ -45,7 +45,7 @@ test("AC-03 ヘッダーから一覧を開いても既読にならず、キー�
   ]);
   await signInWithCanonicalOrigin(page, baseURL!, user);
   await page.goto("/");
-  await expect(headerLink(page)).toHaveAccessibleName("通知 （未読2件）");
+  await expect(headerLink(page)).toHaveAccessibleName("通知（未読2件）");
   await headerLink(page).click();
   await expect(page).toHaveURL("/notifications");
   await expect(page.getByRole("heading", { level: 1, name: "通知" })).toBeVisible();
@@ -63,7 +63,7 @@ test("AC-03 ヘッダーから一覧を開いても既読にならず、キー�
 
   // 開いただけ・再読み込みしただけでは既読にならない。
   await page.reload();
-  await expect(headerLink(page)).toHaveAccessibleName("通知 （未読2件）");
+  await expect(headerLink(page)).toHaveAccessibleName("通知（未読2件）");
   await expect(page.getByRole("button", { name: "既読にする" })).toHaveCount(2);
 
   const button = items.nth(0).getByRole("button", { name: "既読にする" });
@@ -72,13 +72,13 @@ test("AC-03 ヘッダーから一覧を開いても既読にならず、キー�
   await page.keyboard.press("Enter");
   await expect(page.getByRole("status").filter({ hasText: "通知を既読にしました。" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "通知 3件" })).toBeFocused();
-  await expect(headerLink(page)).toHaveAccessibleName("通知 （未読1件）");
+  await expect(headerLink(page)).toHaveAccessibleName("通知（未読1件）");
   await expect(items.nth(0).getByText("既読", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "既読にする" })).toHaveCount(1);
 
   // 再読み込みしても既読のまま。
   await page.reload();
-  await expect(headerLink(page)).toHaveAccessibleName("通知 （未読1件）");
+  await expect(headerLink(page)).toHaveAccessibleName("通知（未読1件）");
   await expect(list(page).nth(0).getByText("既読", { exact: true })).toBeVisible();
 });
 
@@ -144,5 +144,5 @@ test("AC-05 「対象を表示する」で、サーバーが確認した遷移�
   await button.focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL("/me/profile");
-  await expect(headerLink(page)).toHaveAccessibleName("通知 （未読1件）");
+  await expect(headerLink(page)).toHaveAccessibleName("通知（未読1件）");
 });

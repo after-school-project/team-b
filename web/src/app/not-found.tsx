@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { buttonClassName } from "@/components/ui";
+import { StatePageFrame } from "./state-page-frame";
 import styles from "./state-page.module.css";
 
 export const metadata: Metadata = { title: "ページが見つかりません | After School Project" };
@@ -10,11 +12,12 @@ export const metadata: Metadata = { title: "ページが見つかりません | 
  */
 export default function NotFound() {
   return (
-    <main className={styles.page}>
-      <p className={styles.brand}>After School Project</p>
+    <StatePageFrame>
       <h1 className={styles.title}>ページが見つかりません</h1>
       <p className={styles.text}>URLが正しくないか、表示できないページです。</p>
-      <Link className={styles.link} href="/">ホームへ戻る</Link>
-    </main>
+      <div className={styles.actions}>
+        <Link className={buttonClassName()} href="/">ホームへ戻る</Link>
+      </div>
+    </StatePageFrame>
   );
 }

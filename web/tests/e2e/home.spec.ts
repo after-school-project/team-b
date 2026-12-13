@@ -70,7 +70,7 @@ test("ホームに共通レイアウトを表示し、本人メニューに自�
   await accountButton.click();
   await expect(accountButton).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByText(/^ログイン中\s*はる$/).filter({ visible: true })).toHaveCount(1);
-  await expect(page.getByText("管理エリアへ")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "管理エリア", exact: true })).toHaveCount(0);
 });
 
 for (const username of ["poc_s001", "poc_a001", "poc_staff", "poc_school"]) {
@@ -105,7 +105,8 @@ test("スマートフォンのマイメニューでキーボードからログ�
   await page.setViewportSize({ width: 375, height: 812 });
   await signIn(page, baseURL!, "poc_a001");
   await page.goto("/");
-  const menuButton = page.getByRole("button", { name: "メニュー", exact: true });
+  // ログアウトは、どの画面幅でもヘッダーのマイメニューの最後に置く（docs/DESIGN.md §7.3）。
+  const menuButton = page.getByRole("button", { name: "マイメニュー", exact: true });
   await menuButton.focus();
   await page.keyboard.press("Enter");
 
@@ -129,8 +130,8 @@ for (const { layout, viewport, menuName, firstLinkName } of [
   {
     layout: "縦向き",
     viewport: { width: 375, height: 812 },
-    menuName: "メニュー",
-    firstLinkName: "ホーム",
+    menuName: "マイメニュー",
+    firstLinkName: "マイプロフィール",
   },
 ]) {
   test(`${layout}のメニューでログアウト失敗後に通常のTab順序を保ち、再試行できる`, async ({ page, baseURL }) => {
@@ -439,7 +440,7 @@ test("ログイン中に保護画面がキャッシュから復元されても�
 test("学校管理者には実装済みの管理画面への導線を表示する", async ({ page, baseURL }) => {
   await signIn(page, baseURL!, "poc_school");
   await page.goto("/");
-  await expect(page.getByRole("link", { name: "管理エリアへ" })).toHaveAttribute("href", "/admin");
+  await expect(page.getByRole("link", { name: "管理エリア", exact: true })).toHaveAttribute("href", "/admin");
 });
 
 test("モバイル幅でもキーボードだけでメニューを開閉し、主要導線と管理導線を使える", async ({ page, baseURL }) => {
@@ -448,37 +449,39 @@ test("モバイル幅でもキーボードだけでメニューを開閉し、�
   await page.goto("/");
 
   const menuButton = page.getByRole("button", { name: "メニュー", exact: true });
+  const homeLink = page.getByRole("link", { name: "ホーム", exact: true });
   await expect(menuButton).toBeVisible();
-  await expect(page.getByRole("link", { name: "ホーム" })).toBeHidden();
+  await expect(homeLink).toBeHidden();
 
   await menuButton.focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("button", { name: "閉じる" })).toHaveAttribute("aria-expanded", "true");
-  await expect(page.getByRole("link", { name: "ホーム" })).toBeVisible();
-  await expect(page.getByText("管理エリアへ")).toBeVisible();
-  await expect(page.getByText(/^ログイン中\s*在校生アプリ管理者$/).filter({ visible: true })).toHaveCount(1);
+  await expect(menuButton).toHaveAttribute("aria-expanded", "true");
+  await expect(homeLink).toBeVisible();
+  // 管理エリアへの導線は、狭い画面ではメニューの末尾に置く。
+  await expect(page.getByRole("link", { name: "管理エリア", exact: true })).toBeVisible();
 
   // 開いたメニュー内のリンクへ Tab で移動でき、Escape で閉じてボタンへ戻る。
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("link", { name: "ホーム" })).toBeFocused();
+  await expect(homeLink).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(menuButton).toHaveAttribute("aria-expanded", "false");
   await expect(menuButton).toBeFocused();
 });
 
-test("画面の高さが低いモバイルでも、開いたメニュー内だけをスクロールし、閉じるボタンを表示したまま全項目を確認できる", async ({ page, baseURL }) => {
+test("画面の高さが低いモバイルでも、開いたメニュー内だけをスクロールし、メニューボタンを表示したまま全項目を確認できる", async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 375, height: 500 });
   await signIn(page, baseURL!, "poc_school");
   await page.goto("/");
 
-  await page.getByRole("button", { name: "メニュー", exact: true }).click();
-  const closeButton = page.getByRole("button", { name: "閉じる" });
+  const closeButton = page.getByRole("button", { name: "メニュー", exact: true });
+  await closeButton.click();
+  await expect(closeButton).toHaveAttribute("aria-expanded", "true");
   await expect(closeButton).toBeInViewport();
   const header = await page.locator("header").boundingBox();
   expect(header!.height).toBeLessThanOrEqual(500);
 
-  // メニューの最後の項目（管理導線）までメニュー内でスクロールしても、閉じるボタンは画面内に残る。
-  const adminItem = page.getByText("管理エリアへ");
+  // メニューの最後の項目（管理導線）までメニュー内でスクロールしても、メニューボタンは画面内に残る。
+  const adminItem = page.getByRole("link", { name: "管理エリア", exact: true });
   await adminItem.scrollIntoViewIfNeeded();
   await expect(adminItem).toBeInViewport();
   await expect(closeButton).toBeInViewport();
