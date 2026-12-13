@@ -44,7 +44,7 @@ export function ProfileStatus({ profile, headingId }: { profile: MyProfile; head
               </div>
               <div>
                 <dt>申請日時</dt>
-                <dd>{formatDateTime(pending.submittedAt)}</dd>
+                <dd><time dateTime={pending.submittedAt}>{formatDateTime(pending.submittedAt)}</time></dd>
               </div>
             </dl>
           ) : hidden ? (
@@ -69,7 +69,7 @@ export function ProfileStatus({ profile, headingId }: { profile: MyProfile; head
               {decided.decidedAt ? (
                 <div>
                   <dt>審査日時</dt>
-                  <dd>{formatDateTime(decided.decidedAt)}</dd>
+                  <dd><time dateTime={decided.decidedAt}>{formatDateTime(decided.decidedAt)}</time></dd>
                 </div>
               ) : null}
               {decided.status === "rejected" && decided.decisionReason ? (
