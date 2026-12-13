@@ -22,6 +22,7 @@ import styles from "../../admin.module.css";
 import { baseRoleLabels, formatDateTime } from "../../labels";
 import reportStyles from "../reports.module.css";
 import { CaseOperations } from "./case-operations";
+import { htmlDateTime } from "@/app/html-date-time";
 
 export const metadata: Metadata = { title: "通報案件の詳細" };
 
@@ -182,8 +183,8 @@ export default async function ReportCasePage({ params, searchParams }: {
             <div><dt>対象者ID</dt><dd>{target.subjectUserId}</dd></div>
             <div><dt>優先度</dt><dd>{casePriorityLabels[reportCase.priority]}</dd></div>
             <div><dt>担当者</dt><dd>{reportCase.assignee ? `${reportCase.assignee.displayName}（${reportCase.assignee.userId}）` : "未割当"}</dd></div>
-            <div><dt>受付日時</dt><dd><time dateTime={reportCase.createdAt}>{formatDateTime(reportCase.createdAt)}</time></dd></div>
-            {reportCase.closedAt ? <div><dt>終了日時</dt><dd><time dateTime={reportCase.closedAt}>{formatDateTime(reportCase.closedAt)}</time></dd></div> : null}
+            <div><dt>受付日時</dt><dd><time dateTime={htmlDateTime(reportCase.createdAt)}>{formatDateTime(reportCase.createdAt)}</time></dd></div>
+            {reportCase.closedAt ? <div><dt>終了日時</dt><dd><time dateTime={htmlDateTime(reportCase.closedAt)}>{formatDateTime(reportCase.closedAt)}</time></dd></div> : null}
           </dl>
           <div className={styles.actions}>
             {targetPath && target.sourceState !== "deleted" ? <Link className={styles.itemLink} href={targetPath}>対象を開く</Link> : null}
@@ -205,7 +206,7 @@ export default async function ReportCasePage({ params, searchParams }: {
           {reports.data.items.length ? <ul className={styles.list}>{reports.data.items.map((item) => (
             <li className={reportStyles.caseRow} key={item.id}>
               <strong>{reportReasonLabels[item.reason]}</strong>
-              <p className={styles.meta}>{item.reporter.displayName}（{item.reporter.userId}） · {formatDateTime(item.createdAt)}</p>
+              <p className={styles.meta}>{item.reporter.displayName}（{item.reporter.userId}） · <time dateTime={htmlDateTime(item.createdAt)}>{formatDateTime(item.createdAt)}</time></p>
               <p className={reportStyles.itemText}>{item.detailRedacted ? "詳細は学校管理者が確認できます。" : item.detail ?? "詳細なし"}</p>
             </li>
           ))}</ul> : <p className={styles.text}>通報明細はありません。</p>}
@@ -223,8 +224,8 @@ export default async function ReportCasePage({ params, searchParams }: {
           {evidence.data.items.length ? <ul className={styles.list}>{evidence.data.items.map((item) => (
             <li className={reportStyles.caseRow} key={item.id}>
               <Link className={styles.itemLink} aria-current={snapshot?.id === item.id ? "true" : undefined}
-                href={href({ evidenceId: item.id }, "evidence-content")}>取得日時 {formatDateTime(item.capturedAt)} の証拠</Link>
-              {item.retentionExpiresAt ? <p className={styles.meta}>閲覧期限 {formatDateTime(item.retentionExpiresAt)}</p> : null}
+                href={href({ evidenceId: item.id }, "evidence-content")}>取得日時 <time dateTime={htmlDateTime(item.capturedAt)}>{formatDateTime(item.capturedAt)}</time> の証拠</Link>
+              {item.retentionExpiresAt ? <p className={styles.meta}>閲覧期限 <time dateTime={htmlDateTime(item.retentionExpiresAt)}>{formatDateTime(item.retentionExpiresAt)}</time></p> : null}
             </li>
           ))}</ul> : <p className={styles.text}>閲覧できる証拠はありません。</p>}
           {navigation("evidenceCursor", evidence.page, "証拠")}
@@ -242,7 +243,7 @@ function HistoryItem({ item }: { item: History }) {
   const changes = historyDetails(item);
   return <li className={reportStyles.caseRow}>
     <strong>{actionLabels[item.actionType] ?? "案件の変更"}</strong>
-    <p className={styles.meta}>{item.actor?.displayName ?? "システム"} · {formatDateTime(item.createdAt)}</p>
+    <p className={styles.meta}>{item.actor?.displayName ?? "システム"} · <time dateTime={htmlDateTime(item.createdAt)}>{formatDateTime(item.createdAt)}</time></p>
     {changes.length ? <p>{changes.join(" · ")}</p> : null}
     {item.noteRedacted ? <p className={styles.meta}>メモは学校管理者が確認できます。</p>
       : item.note ? <p className={reportStyles.itemText}>{item.note}</p> : null}

@@ -16,6 +16,7 @@ import styles from "../admin.module.css";
 import { formatDateTime, reviewStatusLabels } from "../labels";
 import { ReviewDetail } from "./review-detail";
 import { reviewsPath, reviewStatuses, type ReviewStatus } from "./reviews-path";
+import { htmlDateTime } from "@/app/html-date-time";
 
 export const metadata: Metadata = { title: "プロフィール再公開審査" };
 
@@ -140,7 +141,7 @@ export default async function ProfileReviewsPage({ searchParams }: { searchParam
                   >
                     {displayName}
                   </Link>
-                  <span className={styles.meta}>申請日時：{formatDateTime(review.submittedAt)}</span>
+                  <span className={styles.meta}>申請日時：<time dateTime={htmlDateTime(review.submittedAt)}>{formatDateTime(review.submittedAt)}</time></span>
                 </li>
               ))}
             </ul>

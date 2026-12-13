@@ -10,6 +10,7 @@ import { formatDateTime, reviewStatusLabels } from "../labels";
 import { ReasonField, reasonError } from "../reason-field";
 import { outcomeMessage } from "../submit-outcome";
 import { useSubmission } from "../use-submission";
+import { htmlDateTime } from "@/app/html-date-time";
 
 const statusBadges = { pending: statusBadgeClassName("warning"), approved: statusBadgeClassName("success"), rejected: statusBadgeClassName("danger") } as const;
 const optionalFieldLabels = { bio: "自己紹介", occupation: "職種", interests: "関心分野" } as const;
@@ -80,8 +81,8 @@ export function ReviewDetail({ review, closeHref }: { review: ProfileReview; clo
       {done ? <p ref={result} className={styles.success} role="status" tabIndex={-1}>{doneMessages[done]}</p> : null}
 
       <dl className={styles.details}>
-        <div><dt>申請日時</dt><dd>{formatDateTime(review.submittedAt)}</dd></div>
-        {review.decidedAt ? <div><dt>審査日時</dt><dd>{formatDateTime(review.decidedAt)}</dd></div> : null}
+        <div><dt>申請日時</dt><dd><time dateTime={htmlDateTime(review.submittedAt)}>{formatDateTime(review.submittedAt)}</time></dd></div>
+        {review.decidedAt ? <div><dt>審査日時</dt><dd><time dateTime={htmlDateTime(review.decidedAt)}>{formatDateTime(review.decidedAt)}</time></dd></div> : null}
         {review.status === "rejected" && review.decisionReason
           ? <div><dt>却下の理由</dt><dd className={styles.multiline}>{review.decisionReason}</dd></div> : null}
       </dl>

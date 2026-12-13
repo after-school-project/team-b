@@ -11,6 +11,7 @@ import type { ResponseKind, ResponseView } from "@/qa/responses";
 import { formatDateTime } from "../labels";
 import { DeleteConfirm } from "./delete-confirm";
 import styles from "./response-thread.module.css";
+import { htmlDateTime } from "@/app/html-date-time";
 
 /**
  * 回答・コメント・返信のスレッドと投稿・削除の操作（QA-02、API-QA-07〜11）。
@@ -234,7 +235,7 @@ function ResponseItem({ response, childrenOf, depth, questionId, forms, onSaved,
             {response.publicationState === "hidden" ? <StatusBadge tone="neutral">非表示</StatusBadge> : null}
             <span className={styles.meta}>
               <Link href={`/users/${encodeURIComponent(response.author.userId)}`}>{response.author.displayName}</Link>・
-              <time dateTime={response.createdAt}>{formatDateTime(response.createdAt)}</time>
+              <time dateTime={htmlDateTime(response.createdAt)}>{formatDateTime(response.createdAt)}</time>
               {response.updatedAt !== response.createdAt ? "（編集済み）" : null}
             </span>
           </p>

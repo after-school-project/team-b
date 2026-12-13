@@ -24,6 +24,13 @@
   --color-link: #176b91;
   --color-focus: #176b91;
 
+  /* 写真（ヒーロー・ログイン画面）の上の文字・面（docs/DESIGN.md §3.2） */
+  --color-on-hero: #ffffff;
+  --color-on-hero-muted: rgb(255 255 255 / 82%);
+  --color-hero-scrim: rgb(20 31 64 / 88%);
+  --color-hero-sky-top: #8fb9d6;
+  --color-hero-horizon: #dfe8ee;
+
   /* 状態カラー */
   --color-info: #176b91;
   --color-info-bg: #eaf5fb;
@@ -44,22 +51,54 @@
   --space-6: 24px;
   --space-8: 32px;
   --space-12: 48px;
+  --space-16: 64px; /* セクションの上下余白 */
+  --space-24: 96px; /* 広い画面のセクションの上下余白 */
   --radius-control: 8px;
   --radius-card: 5px;
   --radius-dialog: 16px;
+  --radius-pill: 999px; /* ピル型のボタン・選択肢 */
 
   /* レイアウト */
-  --layout-max-width: 1200px;
+  --layout-max-width: 1200px; /* ヘッダー・フッターの最大幅 */
+  --layout-content-width: 1048px; /* 本文・一覧・フォームの最大幅 */
+  --header-height: 64px; /* 固定ヘッダーの高さ。幅1024px以上は76px */
   --control-min-size: 44px;
   --shadow-floating: 0 8px 24px rgb(28 42 84 / 16%);
   --duration-fast: 150ms;
 
+  /*
+   * 文字（docs/DESIGN.md §5）。--font-noto-sans-jp・--font-inter は layout.tsx の next/font が <html> に付ける。
+   * next/font の生成するフォントファミリー名は書体名と異なるため、書体名の文字列は書かない。
+   */
   --font-sans:
-    system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Yu Gothic", Meiryo, sans-serif;
+    var(--font-noto-sans-jp), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Yu Gothic", Meiryo, sans-serif;
+  /* 英字の見出し・アプリ名・日付・件数 */
+  --font-display: var(--font-inter), var(--font-noto-sans-jp), system-ui, sans-serif;
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --header-height: 76px;
+  }
 }
 
 * {
   box-sizing: border-box;
+}
+
+html {
+  /*
+   * 追従するヘッダーの下に、フォーカスした要素やページ内リンクの移動先が隠れないようにする（§7.1）。
+   * ヘッダーを v0.2 の高さ（--header-height）に切り替えるまでは、今のヘッダーの高さ
+   * （1段で57px。幅768px以上はメニューの段を含めて118px）に合わせる。
+   */
+  scroll-padding-top: calc(57px + var(--space-4));
+}
+
+@media (min-width: 768px) {
+  html {
+    scroll-padding-top: calc(118px + var(--space-4));
+  }
 }
 
 body {
@@ -76,6 +115,11 @@ h1,
 h2,
 h3 {
   color: var(--color-heading);
+}
+
+/* 日付・時刻は Inter で示す（§5）。日本語の文字は Noto Sans JP で表示する。 */
+time {
+  font-family: var(--font-display);
 }
 
 a {

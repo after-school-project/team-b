@@ -19,6 +19,7 @@ import {
   holdingBadge, holdingLabels, originLabels, publicationBadge, publicationLabels, requestKindLabels, reviewBadge,
   reviewLabels,
 } from "./labels";
+import { htmlDateTime } from "@/app/html-date-time";
 
 export const metadata: Metadata = { title: "イベントの審査・公開管理" };
 
@@ -127,7 +128,7 @@ export default async function AdminEventsPage({ searchParams }: { searchParams: 
                 <span className={holdingBadge[event.holdingState]}>{holdingLabels[event.holdingState]}</span>
               ) : null}
               <Link className={styles.itemLink} href={`${listPath}/${event.id}`}>{event.title}</Link>
-              <span className={styles.meta}>{originLabels[event.originKind]} · 開始 {formatDateTime(event.startsAt)}
+              <span className={styles.meta}>{originLabels[event.originKind]} · 開始 <time dateTime={htmlDateTime(event.startsAt)}>{formatDateTime(event.startsAt)}</time>
                 {event.pendingRequest ? " · 編集申請あり" : ""}</span>
             </li>
           ))}
@@ -151,7 +152,7 @@ export default async function AdminEventsPage({ searchParams }: { searchParams: 
               <span className={reviewBadge[request.status]}>{reviewLabels[request.status]}</span>
               {request.needsDateCorrection ? <span className={statusBadgeClassName("danger")}>要開催日修正</span> : null}
               <Link className={styles.itemLink} href={`${listPath}/${request.resourceId}?request=${request.id}`}>{title}</Link>
-              <span className={styles.meta}>{requestKindLabels[request.kind]} · {formatDateTime(request.submittedAt)}
+              <span className={styles.meta}>{requestKindLabels[request.kind]} · <time dateTime={htmlDateTime(request.submittedAt)}>{formatDateTime(request.submittedAt)}</time>
                 {request.status === "pending" && !canReview ? " · 審査不可" : ""}</span>
             </li>
           ))}

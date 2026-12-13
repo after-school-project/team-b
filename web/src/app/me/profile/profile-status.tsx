@@ -1,6 +1,7 @@
 import { Card, SectionHeading, StatusBadge } from "@/components/ui";
 import type { MyProfile } from "@/profile/my-profile";
 import styles from "./page.module.css";
+import { htmlDateTime } from "@/app/html-date-time";
 
 const decisionLabels = { approved: "承認済み", rejected: "却下" } as const;
 
@@ -44,7 +45,7 @@ export function ProfileStatus({ profile, headingId }: { profile: MyProfile; head
               </div>
               <div>
                 <dt>申請日時</dt>
-                <dd>{formatDateTime(pending.submittedAt)}</dd>
+                <dd><time dateTime={htmlDateTime(pending.submittedAt)}>{formatDateTime(pending.submittedAt)}</time></dd>
               </div>
             </dl>
           ) : hidden ? (
@@ -69,7 +70,7 @@ export function ProfileStatus({ profile, headingId }: { profile: MyProfile; head
               {decided.decidedAt ? (
                 <div>
                   <dt>審査日時</dt>
-                  <dd>{formatDateTime(decided.decidedAt)}</dd>
+                  <dd><time dateTime={htmlDateTime(decided.decidedAt)}>{formatDateTime(decided.decidedAt)}</time></dd>
                 </div>
               ) : null}
               {decided.status === "rejected" && decided.decisionReason ? (
