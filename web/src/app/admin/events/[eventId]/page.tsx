@@ -21,6 +21,7 @@ import {
   holdingBadge, holdingLabels, originLabels, publicationBadge, publicationLabels, requestKindLabels, reviewBadge,
   reviewLabels,
 } from "../labels";
+import { htmlDateTime } from "@/app/html-date-time";
 
 export const metadata: Metadata = { title: "イベントの管理詳細" };
 
@@ -46,8 +47,8 @@ function Review({ request, viewerId }: { request: EventReviewRequest; viewerId: 
       <dl className={styles.details}>
         <div><dt>申請種別</dt><dd>{requestKindLabels[request.kind]}</dd></div>
         <div><dt>申請者</dt><dd>{request.applicant.displayName}</dd></div>
-        <div><dt>申請日時</dt><dd><time dateTime={request.submittedAt}>{formatDateTime(request.submittedAt)}</time></dd></div>
-        {request.decidedAt ? <div><dt>審査日時</dt><dd><time dateTime={request.decidedAt}>{formatDateTime(request.decidedAt)}</time></dd></div> : null}
+        <div><dt>申請日時</dt><dd><time dateTime={htmlDateTime(request.submittedAt)}>{formatDateTime(request.submittedAt)}</time></dd></div>
+        {request.decidedAt ? <div><dt>審査日時</dt><dd><time dateTime={htmlDateTime(request.decidedAt)}>{formatDateTime(request.decidedAt)}</time></dd></div> : null}
         {request.decisionReason ? <div><dt>却下の理由</dt><dd className={styles.multiline}>{request.decisionReason}</dd></div> : null}
         {request.withdrawalReason ? <div><dt>取り下げの理由</dt><dd className={styles.multiline}>{request.withdrawalReason}</dd></div> : null}
       </dl>

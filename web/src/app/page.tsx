@@ -53,7 +53,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Scr
                     <h3 className={styles.itemTitle}><Link href={`/questions/${question.id}`}>{question.title}</Link></h3>
                     <p className={styles.meta}>
                       {question.author.displayName}・
-                      <time dateTime={question.createdAt}>{formatDateTime(question.createdAt)}</time>
+                      <time dateTime={htmlDateTime(question.createdAt)}>{formatDateTime(question.createdAt)}</time>
                     </p>
                   </li>
                 ))}
@@ -72,7 +72,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Scr
                     <h3 className={styles.itemTitle}><Link href={`/notices/${notice.id}`}>{notice.title}</Link></h3>
                     <p className={styles.meta}>
                       {notice.author.displayName}・
-                      <time dateTime={notice.firstPublishedAt}>{formatDateTime(notice.firstPublishedAt)}</time>
+                      <time dateTime={htmlDateTime(notice.firstPublishedAt)}>{formatDateTime(notice.firstPublishedAt)}</time>
                     </p>
                   </li>
                 ))}
