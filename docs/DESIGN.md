@@ -608,7 +608,7 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "sw
 | `TextInput`・`TextArea`・`Select` | 入力欄・複数行入力・選択肢 | エラー時は `aria-invalid` を付ける（枠と左端の線をエラーの色にする）。読み取り専用・操作できない間は、背景を `--color-neutral-bg`、文字を補足色にする。選択肢の矢印は CSS で描き、強制カラー（ハイコントラスト）ではブラウザーの既定の矢印に戻す。複数行入力の高さはページ側で指定してよい。`controlClassName()` で同じ見た目のクラス名を返す |
 | `ChoiceChips` | ピル型の選択肢（ラジオボタン）（§8.2） | `name`・`legend`・`options`。`defaultValue`（GET の絞り込み）か `value`・`onChange`（状態を持つフォーム） |
 | `FilterDisclosure` | 絞り込みの折りたたみ（`<details>`）（§8.2） | `summary`：見出し「絞り込み」の右の現在の条件。`applied`：条件を指定しているか（表示した後と値が変わったときに、指定していれば開き、指定していなければ閉じる） |
-| `Pager` | 一覧のページ送り（§8.3） | `label`（ナビゲーションの名前）・`page`・`pageSize`・`totalCount`・`itemCount`（このページで取得した件数）・`prevHref`・`nextHref`・`firstHref`（最初のページ）・`onNavigate`（結果の見出しへフォーカスを移すなど）。ページ送りの途中で結果が変わり、2ページ目以降に表示できるものがなくなったとき（取得した件数が0件、または開始位置が全体の件数を超えた）は、案内（`changedMessage` で変えられる）と「最初のページを表示」だけを出す |
+| `Pager` | 一覧のページ送り（§8.3） | `label`（ナビゲーションの名前）・`page`・`pageSize`・`totalCount`・`itemCount`（このページで取得した件数）・`prevHref`・`nextHref`・`firstHref`（最初のページ）・`onNavigate`（結果の見出しへフォーカスを移すなど）。2ページ目以降で、ページ送りの途中で結果が変わり、取得した件数・次のページの有無が全体の件数と合わないとき（取得した件数が0件、今のページの終わりが全体の件数を超える、次のページがあるのに今のページが満杯でないか全体の件数に届いている、次のページがないのに全体の件数に届かない）は、案内（`changedMessage` で変えられる）と「最初のページを表示」だけを出す |
 | `StatusBadge` | 状態ラベル | `tone`：`info`（案内）・`success`（成功）・`warning`（注意）・`danger`（エラー）・`neutral`（終了）・`emphasis`（強調。通知の未読）。`plain`：背景を白にする（通知の種別） |
 | `Card` | 白背景・薄い境界線のカード | `as`：`section`・`article` など。`stack`：中身を縦に並べる |
 | `PageHeader` | ページの見出し（§8.6） | `title`（`<h1>`）・`description`・`actions`（主要操作）。`label`（英字の見出し）を指定すると見出しの帯にし、`back`（戻るリンク）・`tone`（`admin`：管理画面のネイビーの帯）・`even`（一覧の画面の帯の高さをそろえる）・`compact`（作成・編集の画面の低い帯）を使える。`label` を指定しない画面は、フェーズ3で作り直すまで置き換え前の見出しのまま表示する |
