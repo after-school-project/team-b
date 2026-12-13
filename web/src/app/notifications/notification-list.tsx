@@ -11,6 +11,7 @@ import {
   canOpenTarget, formatDateTime, isAppPath, kindLabels, listedTargetNote, splitMessage, targetStateNotes,
 } from "./labels";
 import styles from "./page.module.css";
+import { htmlDateTime } from "@/app/html-date-time";
 
 const readStates = ["read"] as const;
 
@@ -73,7 +74,7 @@ function NotificationItem({ notification, read, onRead, onStart }: {
       <p id={messageId} className={read ? styles.message : styles.messageUnread}>{summary}</p>
       {detail ? <p className={styles.detail}>{detail}</p> : null}
       <p className={styles.meta}>
-        <time dateTime={notification.createdAt}>{formatDateTime(notification.createdAt)}</time>
+        <time dateTime={htmlDateTime(notification.createdAt)}>{formatDateTime(notification.createdAt)}</time>
       </p>
       <TargetNote state={notification.targetState} screenPending={notification.screenPending} />
       {openable || !read ? (

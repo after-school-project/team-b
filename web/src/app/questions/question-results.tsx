@@ -5,6 +5,7 @@ import { buttonClassName, SectionHeading, StatusBadge } from "@/components/ui";
 import type { QuestionListItem } from "@/qa/questions";
 import { formatDateTime, resolutionLabels } from "./labels";
 import styles from "./page.module.css";
+import { htmlDateTime } from "@/app/html-date-time";
 
 type QuestionResultsProps = {
   items: QuestionListItem[];
@@ -52,7 +53,7 @@ export function QuestionResults({ items, page, filtered, continued, firstPageHre
               <h3 className={styles.itemTitle}><Link href={`/questions/${question.id}`}>{question.title}</Link></h3>
               <p className={styles.meta}>
                 {question.author.displayName}・
-                <time dateTime={question.createdAt}>{formatDateTime(question.createdAt)}</time>
+                <time dateTime={htmlDateTime(question.createdAt)}>{formatDateTime(question.createdAt)}</time>
                 ・回答・コメント {question.responseCount}件
               </p>
             </li>

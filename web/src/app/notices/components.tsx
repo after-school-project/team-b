@@ -9,6 +9,7 @@ import { Button, buttonClassName, Field, FieldLabel, Select, TextInput } from "@
 import { ConfirmNoticeAction } from "./notice-forms";
 import { myNoticeHref } from "./notice-links";
 import styles from "./notices.module.css";
+import { htmlDateTime } from "@/app/html-date-time";
 
 const dateOnly = new Intl.DateTimeFormat("ja-JP", {
   timeZone: "Asia/Tokyo", year: "numeric", month: "long", day: "numeric",
@@ -18,7 +19,7 @@ const dateAndTime = new Intl.DateTimeFormat("ja-JP", {
 });
 
 function NoticeDate({ value, detailed = false }: { value: string; detailed?: boolean }) {
-  return <time dateTime={value}>{(detailed ? dateAndTime : dateOnly).format(new Date(value))}</time>;
+  return <time dateTime={htmlDateTime(value)}>{(detailed ? dateAndTime : dateOnly).format(new Date(value))}</time>;
 }
 
 const publication = {

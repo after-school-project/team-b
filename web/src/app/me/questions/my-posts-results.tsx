@@ -6,6 +6,7 @@ import type { MyQaItem, MyQaKind } from "@/qa/my-posts";
 import { formatDateTime } from "../../questions/labels";
 import listStyles from "../../questions/page.module.css";
 import styles from "./page.module.css";
+import { htmlDateTime } from "@/app/html-date-time";
 
 export const myQaKindLabels: Record<MyQaKind, string> = {
   question: "質問", answer: "回答", comment: "コメント", reply: "返信",
@@ -60,7 +61,7 @@ export function MyPostsResults({ items, page, kind, continued, firstPageHref, ne
               <h3 className={listStyles.itemTitle}><Link href={item.targetPath}>{itemTitle(item)}</Link></h3>
               {item.excerpt ? <p className={styles.excerpt}>{item.excerpt}</p> : null}
               <p className={listStyles.meta}>
-                <time dateTime={item.createdAt}>{formatDateTime(item.createdAt)}</time>
+                <time dateTime={htmlDateTime(item.createdAt)}>{formatDateTime(item.createdAt)}</time>
               </p>
             </li>
           ))}

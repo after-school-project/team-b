@@ -14,6 +14,7 @@ import {
 import styles from "../admin.module.css";
 import { formatDateTime } from "../labels";
 import { originLabels, publicationBadge, publicationLabels, requestKindLabels, reviewBadge, reviewLabels } from "./labels";
+import { htmlDateTime } from "@/app/html-date-time";
 
 export const metadata: Metadata = { title: "お知らせの審査・公開管理" };
 
@@ -133,7 +134,7 @@ export default async function AdminNoticesPage({ searchParams }: { searchParams:
             <li className={styles.listItem} key={request.id}>
               <span className={reviewBadge[request.status]}>{reviewLabels[request.status]}</span>
               <Link className={styles.itemLink} href={`${listPath}/${request.resourceId}?request=${request.id}`}>{title}</Link>
-              <span className={styles.meta}>{requestKindLabels[request.kind]} · <time dateTime={request.submittedAt}>{formatDateTime(request.submittedAt)}</time>
+              <span className={styles.meta}>{requestKindLabels[request.kind]} · <time dateTime={htmlDateTime(request.submittedAt)}>{formatDateTime(request.submittedAt)}</time>
                 {request.status === "pending" && !request.canReview ? " · 審査不可" : ""}</span>
             </li>
           ))}

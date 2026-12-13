@@ -12,6 +12,7 @@ import { readForScreen } from "@/db/screen-read";
 import styles from "../admin.module.css";
 import { formatDateTime } from "../labels";
 import auditStyles from "../user-administration.module.css";
+import { htmlDateTime } from "@/app/html-date-time";
 
 export const metadata: Metadata = { title: "監査ログ" };
 const path = "/admin/audit-logs";
@@ -125,7 +126,7 @@ export default async function AuditLogsPage({ searchParams }: { searchParams: Pr
               <li className={auditStyles.row} key={log.id}>
                 <Link className={styles.itemLink} href={href(filters.get("cursor") ?? undefined, log.id)}
                   aria-current={log.id === selected?.id ? "true" : undefined}>
-                  {label(actions, log.actionType)} · <time dateTime={log.createdAt}>{formatDateTime(log.createdAt)}</time>
+                  {label(actions, log.actionType)} · <time dateTime={htmlDateTime(log.createdAt)}>{formatDateTime(log.createdAt)}</time>
                 </Link>
                 <p className={styles.meta}>{actorName(log)} · {label(targets, log.target.type)} {log.target.id}</p>
               </li>
@@ -143,7 +144,7 @@ export default async function AuditLogsPage({ searchParams }: { searchParams: Pr
               {selected ? <>
                 <dl className={`${styles.details} ${auditStyles.breakText}`}>
                   <div><dt>操作</dt><dd>{label(actions, selected.actionType)}</dd></div>
-                  <div><dt>日時</dt><dd><time dateTime={selected.createdAt}>{formatDateTime(selected.createdAt)}</time></dd></div>
+                  <div><dt>日時</dt><dd><time dateTime={htmlDateTime(selected.createdAt)}>{formatDateTime(selected.createdAt)}</time></dd></div>
                   <div><dt>操作者</dt><dd>{actorName(selected)}</dd></div>
                   <div><dt>対象</dt><dd>{label(targets, selected.target.type)} {selected.target.id}</dd></div>
                   {selected.publicReason ? <div><dt>公開理由</dt><dd>{selected.publicReason}</dd></div> : null}
