@@ -98,6 +98,7 @@ export function AppNavigation({ viewer, unreadNotificationCount }: AppNavigation
   const accountButtonRef = useRef<HTMLButtonElement>(null);
   const accountRef = useRef<HTMLDivElement>(null);
   const navigationRef = useRef<HTMLDivElement>(null);
+  const mobilePanelRef = useRef<HTMLElement>(null);
 
   const closeAccountMenu = () => {
     if (!accountOpen) return;
@@ -182,7 +183,19 @@ export function AppNavigation({ viewer, unreadNotificationCount }: AppNavigation
   );
 
   return (
-    <div className={styles.navigation} ref={navigationRef} onKeyDown={handleKeyDown}>
+    <div
+      className={styles.navigation}
+      ref={navigationRef}
+      onKeyDown={handleKeyDown}
+      onBlur={(event) => {
+        // 折りたたみメニューは本文に重なるため、同じページの中でフォーカスがメニューと「メニュー」のボタンの外へ移ったら閉じる
+        // （Tab で本文へ進んだときに、フォーカスした要素を覆わない）。別のタブへ移ったときと、移る先がないときは閉じない。
+        const next = event.relatedTarget as Node | null;
+        if (!menuOpen || !document.hasFocus() || !next) return;
+        if (mobilePanelRef.current?.contains(next) || menuButtonRef.current?.contains(next)) return;
+        closeMainMenu();
+      }}
+    >
       <nav className={styles.primaryNav} aria-label="主要メニュー">
         <NavList items={PRIMARY_NAV_ITEMS} pathname={pathname} onNavigate={closeAll}
           listClassName={styles.navList} linkClassName={styles.navLink} />
@@ -266,7 +279,7 @@ export function AppNavigation({ viewer, unreadNotificationCount }: AppNavigation
       </div>
 
       {/* 狭い画面の折りたたみメニュー。主要メニューの下に、管理エリアへの導線をネイビーの面のボタンで置く。 */}
-      <nav id={menuId} className={styles.mobilePanel} aria-label="主要メニュー" hidden={!menuOpen}>
+      <nav id={menuId} ref={mobilePanelRef} className={styles.mobilePanel} aria-label="主要メニュー" hidden={!menuOpen}>
         <NavList items={PRIMARY_NAV_ITEMS} pathname={pathname} onNavigate={closeAll}
           listClassName={styles.mobileList} linkClassName={styles.mobileLink} />
         {adminEntry(styles.mobileAdminLink, styles.mobileAdminUnavailable, <ArrowRightIcon size={18} />)}

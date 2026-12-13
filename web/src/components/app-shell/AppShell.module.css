@@ -218,12 +218,20 @@
   position: relative;
 }
 
+/*
+ * 高さは表示領域に収め、収まらないときはメニューの中をスクロールする（背後の本文へスクロールを伝えない）。
+ * 幅960px未満では「…」ではなく「メニュー」のボタンが右端にあるため、ヘッダーの下に画面の右余白へそろえて固定し、
+ * 左にも同じ余白を残す（幅320pxでも切れない）。
+ */
 .popover {
   position: absolute;
   top: calc(100% + var(--space-2));
   right: 0;
   z-index: 60;
   width: min(280px, calc(100vw - var(--space-8)));
+  max-height: calc(100dvh - var(--header-height) - var(--space-4));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: var(--space-2);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-control);
@@ -234,6 +242,21 @@
 
 .popover[hidden] {
   display: none;
+}
+
+@media (max-width: 959px) {
+  .popover {
+    position: fixed;
+    top: calc(var(--header-height) + var(--space-2));
+    right: var(--space-4);
+  }
+}
+
+@media (max-width: 359px) {
+  .popover {
+    right: var(--space-3);
+    width: calc(100vw - var(--space-6));
+  }
 }
 
 .signedInAs {
