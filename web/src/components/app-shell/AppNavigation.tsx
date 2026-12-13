@@ -9,6 +9,7 @@ import {
   useState,
   useSyncExternalStore,
   type KeyboardEvent,
+  type MouseEvent,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -143,7 +144,9 @@ export function AppNavigation({ viewer, unreadNotificationCount }: AppNavigation
     </VisuallyHidden>
   );
   const unreadBadge = unreadLabel ? <span className={styles.badge} aria-hidden="true">{unreadLabel}</span> : null;
-  const closeAll = () => {
+  // 修飾キー付きのクリック（別のタブ・ウィンドウで開く）では、元のページに残るためメニューを閉じない。
+  const closeAll = (event?: MouseEvent<HTMLElement>) => {
+    if (event && (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0)) return;
     closeMainMenu();
     closeAccountMenu();
   };
@@ -210,6 +213,8 @@ export function AppNavigation({ viewer, unreadNotificationCount }: AppNavigation
           className={styles.accountMenu}
           ref={accountRef}
           onBlur={(event) => {
+            // 別のタブ・ウィンドウへ移ったとき（ページ自体がフォーカスを失ったとき）は閉じない。
+            if (!document.hasFocus()) return;
             if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
               closeAccountMenu();
             }
@@ -302,7 +307,7 @@ function NavList({
 }: {
   items: readonly NavItem[];
   pathname: string;
-  onNavigate: () => void;
+  onNavigate: (event: MouseEvent<HTMLElement>) => void;
   listClassName: string;
   linkClassName: string;
 }) {
