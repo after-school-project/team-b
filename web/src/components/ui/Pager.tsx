@@ -20,7 +20,7 @@ export type PagerProps = {
   /** 前・次のページのリンク先。端のページでは null。 */
   prevHref: string | null;
   nextHref: string | null;
-  /** 最初のページのリンク先。ページ送りの途中で結果が変わり、このページに表示できるものがなくなったときに出す。 */
+  /** 最初のページのリンク先。結果が変わり、取得した件数・次のページの有無が全体の件数と合わないときに出す。 */
   firstHref: string;
   /** ページ送りの途中で結果が変わったときの案内。既定は一般的な文言。 */
   changedMessage?: string;
@@ -34,9 +34,11 @@ export type PagerProps = {
  * 「全47件中 21〜40件目」と「2 / 3」で今の位置を示し、左右に「前へ」「次へ」を置く。
  * - 端のページでは、その側のボタンを出さずに場所だけ空ける（位置の表示が左右に動かないように）。
  * - 結果が1ページに収まるときは何も表示しない。
- * - 2ページ目以降で、ページ送りの途中で結果が変わり、取得した件数・次のページの有無が全体の件数と合わないときは、
- *   位置の表示とボタンの代わりに、案内と「最初のページを表示」だけを出す（§8.3）。次のどれかに当たるとき：
- *   - 取得した件数が0件（例：2ページ目のカーソルの先が空になった）
+ * - 結果が変わり、取得した件数・次のページの有無が全体の件数と合わないときは、位置の表示とボタンの代わりに、
+ *   案内と「最初のページを表示」だけを出す（§8.3）。一覧の API は行の取得と件数の集計を別々に行うため、
+ *   1ページ目でもその間に結果が変わることがある（例：21件あって次のカーソルが返った後、集計までに1件削除され全20件）。
+ *   次のどれかに当たるとき：
+ *   - 2ページ目以降で、取得した件数が0件（例：2ページ目のカーソルの先が空になった）。1ページ目の0件は結果なしとして何も出さない
  *   - 今のページの終わりが全体の件数を超える（例：先頭側が削除され、全25件で2ページ目に20件が返った）
  *   - 次のページがあるのに、今のページが満杯でない、または今のページで全体の件数に届いている
  *   - 次のページがないのに、今のページで全体の件数に届かない（例：先頭側に追加され、最後のページで全体に届かない）
@@ -50,11 +52,9 @@ export function Pager({
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
   const start = (page - 1) * pageSize + 1;
   const end = start + itemCount - 1;
-  const changed = page > 1 && (
-    itemCount === 0
-    || end > totalCount
-    || (nextHref ? itemCount < pageSize || end >= totalCount : end < totalCount)
-  );
+  const changed = itemCount === 0
+    ? page > 1
+    : end > totalCount || (nextHref ? itemCount < pageSize || end >= totalCount : end < totalCount);
   if (changed) {
     return (
       <nav className={cx(styles.pager, className)} aria-label={label}>
