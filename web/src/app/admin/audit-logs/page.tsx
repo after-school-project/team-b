@@ -125,7 +125,7 @@ export default async function AuditLogsPage({ searchParams }: { searchParams: Pr
               <li className={auditStyles.row} key={log.id}>
                 <Link className={styles.itemLink} href={href(filters.get("cursor") ?? undefined, log.id)}
                   aria-current={log.id === selected?.id ? "true" : undefined}>
-                  {label(actions, log.actionType)} · {formatDateTime(log.createdAt)}
+                  {label(actions, log.actionType)} · <time dateTime={log.createdAt}>{formatDateTime(log.createdAt)}</time>
                 </Link>
                 <p className={styles.meta}>{actorName(log)} · {label(targets, log.target.type)} {log.target.id}</p>
               </li>

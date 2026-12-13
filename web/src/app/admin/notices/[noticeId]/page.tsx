@@ -35,8 +35,8 @@ function Review({ request }: { request: ReviewRequest }) {
       <dl className={styles.details}>
         <div><dt>申請種別</dt><dd>{requestKindLabels[request.kind]}</dd></div>
         <div><dt>申請者</dt><dd>{request.applicant.displayName}</dd></div>
-        <div><dt>申請日時</dt><dd>{formatDateTime(request.submittedAt)}</dd></div>
-        {request.decidedAt ? <div><dt>審査日時</dt><dd>{formatDateTime(request.decidedAt)}</dd></div> : null}
+        <div><dt>申請日時</dt><dd><time dateTime={request.submittedAt}>{formatDateTime(request.submittedAt)}</time></dd></div>
+        {request.decidedAt ? <div><dt>審査日時</dt><dd><time dateTime={request.decidedAt}>{formatDateTime(request.decidedAt)}</time></dd></div> : null}
         {request.decisionReason ? <div><dt>却下の理由</dt><dd className={styles.multiline}>{request.decisionReason}</dd></div> : null}
       </dl>
       <Content content={request.content} />
@@ -64,8 +64,8 @@ function Publication({ notice }: { notice: ManagedContent }) {
       <dl className={styles.details}>
         <div><dt>投稿区分</dt><dd>{originLabels[notice.originKind]}</dd></div>
         <div><dt>投稿者</dt><dd>{notice.author.displayName}</dd></div>
-        {notice.deletedAt ? <div><dt>削除日時</dt><dd>{formatDateTime(notice.deletedAt)}</dd></div> : null}
-        {notice.retentionExpiresAt ? <div><dt>閲覧期限</dt><dd>{formatDateTime(notice.retentionExpiresAt)}</dd></div> : null}
+        {notice.deletedAt ? <div><dt>削除日時</dt><dd><time dateTime={notice.deletedAt}>{formatDateTime(notice.deletedAt)}</time></dd></div> : null}
+        {notice.retentionExpiresAt ? <div><dt>閲覧期限</dt><dd><time dateTime={notice.retentionExpiresAt}>{formatDateTime(notice.retentionExpiresAt)}</time></dd></div> : null}
       </dl>
       <Content content={content} />
       {notice.pendingRequest ? <p className={styles.links}>

@@ -221,7 +221,7 @@ async function HistoryView({ viewer, params }: ViewProps) {
                 <span className={admin.meta}>（ID：{change.userId}）</span>
               </p>
               <p className={styles.changeState}>{stateLabel(change.before)} → {stateLabel(change.after)}</p>
-              <p className={admin.meta}>{formatDateTime(change.createdAt)}・実行者：{change.actor.displayName}</p>
+              <p className={admin.meta}><time dateTime={change.createdAt}>{formatDateTime(change.createdAt)}</time>・実行者：{change.actor.displayName}</p>
               <p className={admin.links}>
                 <Link href={graduationPath("history", { batchId: change.batchId })}>同じ操作の変更を表示</Link>
                 <Link href={graduationPath("correction", { user: change.userId })}>この利用者の区分を修正</Link>

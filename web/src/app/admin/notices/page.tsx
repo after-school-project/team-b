@@ -133,7 +133,7 @@ export default async function AdminNoticesPage({ searchParams }: { searchParams:
             <li className={styles.listItem} key={request.id}>
               <span className={reviewBadge[request.status]}>{reviewLabels[request.status]}</span>
               <Link className={styles.itemLink} href={`${listPath}/${request.resourceId}?request=${request.id}`}>{title}</Link>
-              <span className={styles.meta}>{requestKindLabels[request.kind]} · {formatDateTime(request.submittedAt)}
+              <span className={styles.meta}>{requestKindLabels[request.kind]} · <time dateTime={request.submittedAt}>{formatDateTime(request.submittedAt)}</time>
                 {request.status === "pending" && !request.canReview ? " · 審査不可" : ""}</span>
             </li>
           ))}

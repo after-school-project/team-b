@@ -140,7 +140,7 @@ export default async function ProfileReviewsPage({ searchParams }: { searchParam
                   >
                     {displayName}
                   </Link>
-                  <span className={styles.meta}>申請日時：{formatDateTime(review.submittedAt)}</span>
+                  <span className={styles.meta}>申請日時：<time dateTime={review.submittedAt}>{formatDateTime(review.submittedAt)}</time></span>
                 </li>
               ))}
             </ul>

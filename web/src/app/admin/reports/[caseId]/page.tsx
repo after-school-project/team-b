@@ -205,7 +205,7 @@ export default async function ReportCasePage({ params, searchParams }: {
           {reports.data.items.length ? <ul className={styles.list}>{reports.data.items.map((item) => (
             <li className={reportStyles.caseRow} key={item.id}>
               <strong>{reportReasonLabels[item.reason]}</strong>
-              <p className={styles.meta}>{item.reporter.displayName}（{item.reporter.userId}） · {formatDateTime(item.createdAt)}</p>
+              <p className={styles.meta}>{item.reporter.displayName}（{item.reporter.userId}） · <time dateTime={item.createdAt}>{formatDateTime(item.createdAt)}</time></p>
               <p className={reportStyles.itemText}>{item.detailRedacted ? "詳細は学校管理者が確認できます。" : item.detail ?? "詳細なし"}</p>
             </li>
           ))}</ul> : <p className={styles.text}>通報明細はありません。</p>}
@@ -223,8 +223,8 @@ export default async function ReportCasePage({ params, searchParams }: {
           {evidence.data.items.length ? <ul className={styles.list}>{evidence.data.items.map((item) => (
             <li className={reportStyles.caseRow} key={item.id}>
               <Link className={styles.itemLink} aria-current={snapshot?.id === item.id ? "true" : undefined}
-                href={href({ evidenceId: item.id }, "evidence-content")}>取得日時 {formatDateTime(item.capturedAt)} の証拠</Link>
-              {item.retentionExpiresAt ? <p className={styles.meta}>閲覧期限 {formatDateTime(item.retentionExpiresAt)}</p> : null}
+                href={href({ evidenceId: item.id }, "evidence-content")}>取得日時 <time dateTime={item.capturedAt}>{formatDateTime(item.capturedAt)}</time> の証拠</Link>
+              {item.retentionExpiresAt ? <p className={styles.meta}>閲覧期限 <time dateTime={item.retentionExpiresAt}>{formatDateTime(item.retentionExpiresAt)}</time></p> : null}
             </li>
           ))}</ul> : <p className={styles.text}>閲覧できる証拠はありません。</p>}
           {navigation("evidenceCursor", evidence.page, "証拠")}
@@ -242,7 +242,7 @@ function HistoryItem({ item }: { item: History }) {
   const changes = historyDetails(item);
   return <li className={reportStyles.caseRow}>
     <strong>{actionLabels[item.actionType] ?? "案件の変更"}</strong>
-    <p className={styles.meta}>{item.actor?.displayName ?? "システム"} · {formatDateTime(item.createdAt)}</p>
+    <p className={styles.meta}>{item.actor?.displayName ?? "システム"} · <time dateTime={item.createdAt}>{formatDateTime(item.createdAt)}</time></p>
     {changes.length ? <p>{changes.join(" · ")}</p> : null}
     {item.noteRedacted ? <p className={styles.meta}>メモは学校管理者が確認できます。</p>
       : item.note ? <p className={reportStyles.itemText}>{item.note}</p> : null}
