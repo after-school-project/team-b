@@ -44,7 +44,6 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           />
           <source media="(min-width: 960px)" srcSet={heroSrcSet("portrait", "jpg", [720, 1080])} sizes="50vw" />
           <source type="image/webp" srcSet={heroSrcSet("landscape", "webp", [1280, 1920])} sizes="100vw" />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             className={styles.visualImage}
             src={`${HERO_DIR}landscape-1280.jpg`}

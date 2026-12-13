@@ -242,8 +242,14 @@
     padding: var(--space-8) var(--space-12) var(--space-12);
   }
 
+  /*
+   * 見出しは幅に合わせて大きくするが、高さの低い画面では高さに合わせて抑える。
+   * 下からのスクリムは写真の高さに対する割合で濃くなるため、見出しが高い位置まで伸びると、
+   * 上の行が写真の明るい部分にかかって 3:1 を下回る（1440×600 で 1.89:1）。§3.4 で確認した値。
+   */
   .visualTitle {
-    font-size: clamp(56px, 6.4vw, 96px);
+    font-size: clamp(56px, min(6.4vw, calc(14.5vh - 34px)), 96px);
+    font-size: clamp(56px, min(6.4vw, calc(14.5svh - 34px)), 96px);
   }
 
   .caption {

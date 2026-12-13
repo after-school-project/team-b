@@ -109,6 +109,8 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState("");
+  /** 「ログアウト」を押して失敗したときのエラー。再試行する「ログアウト」の近く（案内の中）に出す。 */
+  const [signOutError, setSignOutError] = useState("");
   const [publicReason, setPublicReason] = useState("");
   const [view, setView] = useState<View>("form");
   const [loggingOut, setLoggingOut] = useState(false);
@@ -159,6 +161,7 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
     const errors = validate(username, password);
     setFieldErrors(errors);
     setFormError("");
+    setSignOutError("");
     if (Object.keys(errors).length > 0) return;
 
     authRequestInFlight.current = true;
@@ -244,9 +247,10 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
     authRequestInFlight.current = true;
     setLoggingOut(true);
     setFormError("");
+    setSignOutError("");
     try {
       if (!(await requestSignOut())) {
-        setFormError(logoutError);
+        setSignOutError(logoutError);
         return;
       }
       setUsername("");
@@ -263,6 +267,8 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
   }
 
   function accountNotice(title: string, body?: ReactNode) {
+    // ログイン処理の後の自動ログアウトの失敗（formError）と「ログアウト」の失敗（signOutError）を、どちらもボタンの上に出す。
+    const noticeError = formError || signOutError;
     return (
       <section className={styles.notice} aria-labelledby="account-notice-title">
         <div role="status">
@@ -271,9 +277,9 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
           </h2>
         </div>
         {body}
-        {formError && (
+        {noticeError && (
           <p className={styles.formError} role="alert">
-            {formError}
+            {noticeError}
           </p>
         )}
         <Button variant="secondary" type="button" onClick={signOut} disabled={loggingOut}>
@@ -310,6 +316,11 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
             </h2>
           </div>
           <p className={styles.reason}>ログイン中のアカウントがある場合は、ログアウトしてからもう一度お試しください。</p>
+          {signOutError && (
+            <p className={styles.formError} role="alert">
+              {signOutError}
+            </p>
+          )}
           <Button variant="secondary" type="button" onClick={signOut} disabled={loggingOut || checking}>
             {loggingOut ? "ログアウト中..." : "ログアウト"}
           </Button>
