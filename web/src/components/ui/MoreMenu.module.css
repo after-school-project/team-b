@@ -1,0 +1,75 @@
+/* 「その他の操作」（…）のメニュー（docs/DESIGN.md §8.9）。 */
+
+.more {
+  position: relative;
+  flex: none;
+}
+
+.moreButton {
+  display: grid;
+  place-items: center;
+  width: var(--control-min-size);
+  height: var(--control-min-size);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--color-text-muted);
+  background: transparent;
+  cursor: pointer;
+}
+
+.moreButton:hover,
+.moreButton[aria-expanded="true"] {
+  color: var(--color-heading);
+  background: var(--color-surface-subtle);
+}
+
+.moreList {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  right: 0;
+  z-index: 20;
+  min-width: 200px;
+  margin: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-floating);
+  list-style: none;
+}
+
+.moreList[hidden] {
+  display: none;
+}
+
+.moreItem {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: var(--control-min-size);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--color-heading);
+  background: transparent;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.moreItem:hover {
+  background: var(--color-surface-subtle);
+}
+
+.moreItemDanger {
+  color: var(--color-danger);
+}
+
+.moreItemDanger:hover {
+  background: var(--color-danger-bg);
+}

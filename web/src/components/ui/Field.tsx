@@ -30,7 +30,7 @@ export function fieldClassName({ relaxed = false, className }: { relaxed?: boole
 }
 
 type LabelOptions = {
-  /** 文字を小さくし、見出しの色にする。絞り込みや投稿フォームなど、項目名を控えめに示す画面で使う。 */
+  /** 文字を小さくする。絞り込みや投稿フォームなど、項目名を控えめに示す画面で使う。 */
   compact?: boolean;
 };
 
@@ -49,7 +49,7 @@ function marker({ required, optional }: MarkerProps): ReactNode {
 
 export type FieldLabelProps = ComponentPropsWithRef<"label"> & LabelOptions & MarkerProps;
 
-/** 入力欄のラベル。「必須」「任意」はラベルの末尾に表示し、アクセシブルな名前にも含める。 */
+/** 入力欄のラベル。「必須」「任意」はラベルの末尾に札で表示し、アクセシブルな名前にも含める。 */
 export function FieldLabel({ compact = false, required, optional, className, children, ...props }: FieldLabelProps) {
   return (
     <label {...props} className={cx(styles.label, compact && styles.compact, className)}>
@@ -69,49 +69,40 @@ export function FieldLegend({ compact = false, required, optional, className, ch
   );
 }
 
-export type FieldMessageProps = ComponentPropsWithRef<"p"> & {
-  /**
-   * 文字サイズをブラウザーの文字サイズの設定に追従させる（rem で指定）。既定は 14px で固定する。
-   * 置き換え前に rem で指定していた画面（通報フォームなど）で使う。どちらにそろえるかはデザイン改修のフェーズ2で決める。
-   */
-  scalable?: boolean;
-};
+export type FieldMessageProps = ComponentPropsWithRef<"p">;
 
 /** 入力欄の補足説明。入力欄の `aria-describedby` から id で参照する。 */
-export function FieldHint({ scalable = false, className, ...props }: FieldMessageProps) {
-  return <p {...props} className={cx(styles.hint, scalable && styles.scalable, className)} />;
+export function FieldHint({ className, ...props }: FieldMessageProps) {
+  return <p {...props} className={cx(styles.hint, className)} />;
 }
 
-/** 項目のエラー。入力欄の `aria-describedby` から id で参照し、入力欄には `aria-invalid` を付ける。 */
-export function FieldError({ scalable = false, className, ...props }: FieldMessageProps) {
-  return <p {...props} className={cx(styles.error, scalable && styles.scalable, className)} />;
+/**
+ * 項目のエラー。入力欄の `aria-describedby` から id で参照し、入力欄には `aria-invalid` を付ける。
+ * 色だけに頼らないよう「!」の印を CSS で添える（印は読み上げず、文字の内容も変えない）。
+ */
+export function FieldError({ className, ...props }: FieldMessageProps) {
+  return <p {...props} className={cx(styles.error, className)} />;
 }
 
-export type ControlOptions = {
-  /**
-   * 読み取り専用（readOnly）の間は薄い背景色、操作できない（disabled）間は灰色の背景にする。
-   * 既定では背景色を変えない。置き換え前に背景色を変えていた画面（ログイン、お知らせ・イベントの投稿フォーム）で使う。
-   * ほかの画面にそろえるかはデザイン改修のフェーズ2で決める。
-   */
-  markLocked?: boolean;
-};
-
-/** 入力欄・複数行入力・選択肢に共通のクラス名を返す。 */
-export function controlClassName(className?: string, { markLocked = false }: ControlOptions = {}) {
-  return cx(styles.control, markLocked && styles.markLocked, className);
+/**
+ * 入力欄・複数行入力・選択肢に共通のクラス名を返す。
+ * 読み取り専用（readOnly）・操作できない（disabled）間は、背景を灰色にして変更できないことを示す。
+ */
+export function controlClassName(className?: string) {
+  return cx(styles.control, className);
 }
 
 /** 1行の入力欄。 */
-export function TextInput({ markLocked, className, ...props }: ComponentPropsWithRef<"input"> & ControlOptions) {
-  return <input {...props} className={controlClassName(className, { markLocked })} />;
+export function TextInput({ className, ...props }: ComponentPropsWithRef<"input">) {
+  return <input {...props} className={controlClassName(className)} />;
 }
 
 /** 複数行の入力欄。高さはページ側で `className` から指定できる。 */
-export function TextArea({ markLocked, className, ...props }: ComponentPropsWithRef<"textarea"> & ControlOptions) {
-  return <textarea {...props} className={controlClassName(className, { markLocked })} />;
+export function TextArea({ className, ...props }: ComponentPropsWithRef<"textarea">) {
+  return <textarea {...props} className={controlClassName(className)} />;
 }
 
 /** 選択肢。 */
-export function Select({ markLocked, className, ...props }: ComponentPropsWithRef<"select"> & ControlOptions) {
-  return <select {...props} className={controlClassName(className, { markLocked })} />;
+export function Select({ className, ...props }: ComponentPropsWithRef<"select">) {
+  return <select {...props} className={controlClassName(className)} />;
 }

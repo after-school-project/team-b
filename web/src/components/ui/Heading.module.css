@@ -29,3 +29,215 @@
   font-size: 20px;
   line-height: 1.5;
 }
+
+/* ---------- ページの見出しの帯（docs/DESIGN.md §8.6。PageHeader に label を指定したとき） ---------- */
+
+.band {
+  --page-fg: var(--color-heading);
+  --page-muted: var(--color-text-muted);
+  --page-accent: var(--brand-blue);
+  padding: var(--space-12) var(--space-6) var(--space-8);
+  color: var(--page-fg);
+  background: var(--color-surface-subtle);
+  border-bottom: 1px solid var(--color-border);
+}
+
+/* 管理エリア：ネイビーの帯。文字は白、説明は82%の白、フォーカスの枠は白にする。 */
+.admin {
+  --page-fg: var(--color-on-primary);
+  --page-muted: var(--color-on-hero-muted);
+  --page-accent: var(--brand-orange);
+  background: var(--brand-navy);
+  border-bottom-color: var(--brand-navy);
+}
+
+.admin :focus-visible {
+  outline-color: var(--color-on-primary);
+}
+
+.inner {
+  max-width: var(--layout-content-width);
+  margin-inline: auto;
+}
+
+.back {
+  margin-bottom: var(--space-6);
+}
+
+/* 戻るリンクと同じ高さ（押せる範囲 44px）。 */
+.backSpace {
+  height: var(--control-min-size);
+  margin-bottom: var(--space-6);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-6);
+}
+
+.text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+/* 英字の見出し（装飾）。下の線は英字と同じ幅にする（.text が左寄せのため、幅は文字の長さになる）。 */
+.display {
+  margin: 0 0 var(--space-3);
+  color: var(--page-fg);
+  font-family: var(--font-display);
+  font-size: clamp(40px, 9vw, 64px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.display::after {
+  content: "";
+  display: block;
+  height: 3px;
+  margin-top: var(--space-4);
+  border-radius: 2px;
+  background: var(--page-accent);
+}
+
+.title {
+  margin: 0;
+  color: var(--page-fg);
+  font-size: clamp(20px, 2.4vw, 24px);
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.bandDescription {
+  max-width: 40em;
+  margin: var(--space-2) 0 0;
+  color: var(--page-muted);
+  font-size: 15px;
+}
+
+.bandActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+@media (min-width: 960px) {
+  .band {
+    padding: var(--space-16) var(--space-8) var(--space-12);
+  }
+}
+
+/*
+ * ナビゲーションから開く一覧の帯（.even）。説明の行数や主要操作の有無が違っても同じ高さにする（2026-12-10 決定）。
+ * - 幅768px未満：主要操作を文字の下に置く。英字・見出し・説明2行・主要操作（52px）が入る高さを最小にし、主要操作は下端に置く。
+ * - 幅768px以上：主要操作を右に置き、折り返さない。英字・見出し・説明1行が入る高さを最小にし、主要操作は下端にそろえる。
+ */
+.even .row {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  min-height: calc(
+    clamp(40px, 9vw, 64px) + var(--space-3) + var(--space-4) + 3px + clamp(20px, 2.4vw, 24px) * 1.5 + var(--space-2) +
+      15px * 1.7 * 2 + var(--space-6) + 52px
+  );
+}
+
+@media (min-width: 768px) {
+  .even .row {
+    flex-direction: row;
+    align-items: flex-start;
+    min-height: calc(
+      clamp(40px, 9vw, 64px) + var(--space-3) + var(--space-4) + 3px + clamp(20px, 2.4vw, 24px) * 1.5 + var(--space-2) +
+        15px * 1.7
+    );
+  }
+
+  .even .text {
+    flex: 1 1 auto;
+  }
+
+  .even .bandActions {
+    flex: none;
+    align-self: flex-end;
+  }
+}
+
+/*
+ * 低い帯（.compact）。管理エリアの帯と、作成・編集のフォームの画面の帯（2026-12-10 決定）。
+ * 英字の見出しは見出しの上の小さな文字（線なし）にし、上下の余白と戻るリンクの下の余白を詰める。
+ */
+.band.compact {
+  padding: var(--space-8) var(--space-6) var(--space-6);
+}
+
+.compact .back,
+.compact .backSpace {
+  margin-bottom: var(--space-2);
+}
+
+.compact .display {
+  margin: 0 0 var(--space-1);
+  color: var(--page-muted);
+  font-size: 13px;
+  letter-spacing: 0.12em;
+}
+
+.compact .display::after {
+  content: none;
+}
+
+@media (min-width: 960px) {
+  .band.compact {
+    padding: var(--space-8) var(--space-8) var(--space-6);
+  }
+}
+
+/*
+ * 管理エリアの帯（低い帯に加えて）。どの画面でも同じ高さにする。戻るリンク・英字・見出し・その下の1行が入る高さを
+ * 最小の高さにし、戻るリンクのない管理ホームにも同じ空き（.backSpace）を置く。見出しが長く折り返すときだけ高くなる。
+ */
+.admin .inner {
+  min-height: calc(
+    var(--control-min-size) + var(--space-2) + 13px + var(--space-1) + clamp(20px, 2.4vw, 24px) * 1.5 + var(--space-2) + 27px
+  );
+}
+
+/* 幅413px以下では管理ホームの説明が2行になるため、どの画面も1行分を足してそろえる。 */
+@media (max-width: 413px) {
+  .admin .inner {
+    min-height: calc(
+      var(--control-min-size) + var(--space-2) + 13px + var(--space-1) + clamp(20px, 2.4vw, 24px) * 1.5 + var(--space-2) +
+        27px + 26px
+    );
+  }
+}
+
+/* 幅768px以上では、説明・状態ラベルを見出しの右に並べる。 */
+@media (min-width: 768px) {
+  .admin .text {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--space-4);
+  }
+
+  .admin .display {
+    flex-basis: 100%;
+  }
+
+  .admin .bandDescription {
+    margin: 0;
+  }
+
+  .admin .inner {
+    min-height: calc(
+      var(--control-min-size) + var(--space-2) + 13px + var(--space-1) + max(clamp(20px, 2.4vw, 24px) * 1.5, 27px)
+    );
+  }
+}

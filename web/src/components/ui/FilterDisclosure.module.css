@@ -1,0 +1,58 @@
+/* 絞り込みの折りたたみ（docs/DESIGN.md §8.2）。外側の枠・区切り線は置く場所で className から指定する。 */
+
+.summary {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-height: 52px;
+  padding-right: var(--space-8);
+  cursor: pointer;
+  list-style: none;
+}
+
+.summary::-webkit-details-marker {
+  display: none;
+}
+
+/* 開閉の印。閉じているときは下向き、開いているときは上向き。 */
+.summary::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: var(--space-2);
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--color-heading);
+  border-bottom: 2px solid var(--color-heading);
+  transform: translateY(-70%) rotate(45deg);
+  transition: transform var(--duration-fast) ease;
+}
+
+.filters[open] > .summary::after {
+  transform: translateY(-30%) rotate(-135deg);
+}
+
+.label {
+  color: var(--color-heading);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.current {
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.body {
+  display: grid;
+  gap: var(--space-6);
+  padding-top: var(--space-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .summary::after {
+    transition: none;
+  }
+}

@@ -1,5 +1,5 @@
 /*
- * 入力項目（docs/DESIGN.md §8.2）。ラベル・必須/任意の表示・補足説明・項目のエラー・入力欄をまとめる。
+ * 入力項目（docs/DESIGN.md §8.2）。ラベル・必須/任意の札・補足説明・項目のエラー・入力欄をまとめる。
  */
 
 /* ラベル・入力欄・補足説明を縦に並べる。 */
@@ -7,12 +7,12 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-2);
 }
 
 /* 項目内の間隔を広く取る。 */
 .relaxed {
-  gap: var(--space-2);
+  gap: var(--space-3);
 }
 
 .label {
@@ -21,27 +21,30 @@
   align-items: center;
   gap: var(--space-2);
   padding: 0;
-  font-weight: 600;
-}
-
-/* 項目名を控えめに示すラベル。 */
-.compact {
   color: var(--color-heading);
-  font-size: 0.875rem;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.5;
 }
 
-/* 「必須」「任意」の表示。色だけに頼らず文字で示す。 */
+/* 項目名を控えめに示すラベル（絞り込み・投稿フォームなど）。 */
+.compact {
+  font-size: 13px;
+}
+
+/* 「必須」「任意」の札。色だけに頼らず文字で示す。 */
 .marker {
-  padding: 0 var(--space-2);
+  padding: 0 6px;
   border-radius: var(--radius-card);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.6;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.7;
 }
 
+/* 「必須」：エラーの色の面に白文字（6.57:1。§3.4）。 */
 .required {
-  color: var(--color-danger);
-  background: var(--color-danger-bg);
+  color: var(--color-on-primary);
+  background: var(--color-danger);
 }
 
 .optional {
@@ -53,47 +56,104 @@
   margin: 0;
   color: var(--color-text-muted);
   font-size: 14px;
+  line-height: 1.6;
 }
 
+/* 項目のエラー。「!」の印を添え、色だけに頼らない。印は読み上げない（代替テキストを空にする）。 */
 .error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
   margin: 0;
   color: var(--color-danger);
   font-size: 14px;
+  font-weight: 600;
+  line-height: 1.6;
 }
 
-/*
- * 文字サイズを rem で指定し、ブラウザーの文字サイズの設定に追従させる（既定の 16px で 14px）。
- * 置き換え前に rem で指定していた画面の挙動を保つための指定。.hint・.error より後に置いて優先させる。
- */
-.scalable {
-  font-size: 0.875rem;
+.error::before {
+  content: "!" / "";
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  border-radius: 50%;
+  color: var(--color-on-primary);
+  background: var(--color-danger);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
 }
 
 /* 入力欄・複数行入力・選択肢。 */
 .control {
   width: 100%;
-  min-height: var(--control-min-size);
-  padding: var(--space-2) var(--space-3);
+  min-height: 48px;
+  padding: var(--space-3) var(--space-4);
   border: 1px solid var(--color-control-border);
   border-radius: var(--radius-control);
   color: var(--color-text);
   background: var(--color-surface);
   font: inherit;
+  font-size: 16px;
+  line-height: 1.5;
+  transition:
+    border-color var(--duration-fast) ease,
+    box-shadow var(--duration-fast) ease;
 }
 
+.control:hover {
+  border-color: var(--color-heading);
+}
+
+.control:focus-visible {
+  border-color: var(--color-focus);
+}
+
+/* エラー：枠をエラーの色にし、左端に線を加えて色だけに頼らない。 */
 .control[aria-invalid="true"] {
   border-color: var(--color-danger);
+  box-shadow: inset 3px 0 0 var(--color-danger);
 }
 
-/* 変更できない状態を背景色で示す（markLocked を指定した場合だけ）。送信中の一時的な読み取り専用も含む。 */
-.markLocked[readonly] {
-  background: var(--color-bg);
-}
-
-.markLocked:disabled {
-  background: var(--color-neutral-bg);
+/* 変更できない状態（読み取り専用・操作できない間）。送信中の一時的な読み取り専用も含む。 */
+.control:disabled,
+.control:read-only:not(select) {
+  color: var(--color-text-muted);
+  background-color: var(--color-neutral-bg);
 }
 
 textarea.control {
   resize: vertical;
+}
+
+/* 選択肢の開閉の印。OS の既定の印は使わず、見出しの色の矢印にする。 */
+select.control {
+  appearance: none;
+  padding-right: var(--space-12);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--color-heading) 50%),
+    linear-gradient(135deg, var(--color-heading) 50%, transparent 50%);
+  background-position:
+    calc(100% - 22px) 50%,
+    calc(100% - 16px) 50%;
+  background-size: 6px 6px;
+  background-repeat: no-repeat;
+}
+
+/* 強制カラー（ハイコントラスト）では背景のグラデーションが消えるため、ブラウザーの既定の印に戻す。 */
+@media (forced-colors: active) {
+  select.control {
+    appearance: auto;
+    background-image: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .control {
+    transition: none;
+  }
 }

@@ -94,8 +94,8 @@ export default async function NotificationsPage({ searchParams }: { searchParams
             )}
             {continued || nextPage ? (
               <p className={styles.pager}>
-                {continued ? <Link className={buttonClassName({ variant: "secondaryLink" })} href={firstPage}>最初のページを表示</Link> : null}
-                {nextPage ? <Link className={buttonClassName({ variant: "secondaryLink" })} href={nextPage}>次の{result.page.limit}件を表示</Link> : null}
+                {continued ? <Link className={buttonClassName({ variant: "secondary" })} href={firstPage}>最初のページを表示</Link> : null}
+                {nextPage ? <Link className={buttonClassName({ variant: "secondary" })} href={nextPage}>次の{result.page.limit}件を表示</Link> : null}
               </p>
             ) : null}
           </section>
