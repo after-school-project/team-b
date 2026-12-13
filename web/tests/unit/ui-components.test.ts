@@ -157,7 +157,7 @@ describe("状態ラベル・カード・見出し", () => {
 describe("v0.2 で追加した部品", () => {
   it("ページ送りは件数の範囲・今の位置・前後のリンクを出し、読み上げに移る先の範囲を添える", () => {
     const html = render(createElement(Pager, {
-      label: "Q&A一覧のページ", page: 2, pageSize: 20, totalCount: 47, prevHref: "/questions?page=1", nextHref: "/questions?page=3",
+      label: "Q&A一覧のページ", page: 2, pageSize: 20, totalCount: 47, prevHref: "/questions?page=1", nextHref: "/questions?page=3", firstHref: "/questions",
     }));
     expect(html).toMatch(/^<nav [^>]*aria-label="Q&amp;A一覧のページ"/);
     expect(html).toContain("全47件中 21〜40件目");
@@ -171,11 +171,35 @@ describe("v0.2 で追加した部品", () => {
 
   it("ページ送りは端のページでその側のリンクを出さず、1ページに収まるときは何も出さない", () => {
     const first = render(createElement(Pager, {
-      label: "p", page: 1, pageSize: 20, totalCount: 47, prevHref: null, nextHref: "/x?page=2",
+      label: "p", page: 1, pageSize: 20, totalCount: 47, prevHref: null, nextHref: "/x?page=2", firstHref: "/x",
     }));
     expect(first).not.toContain('rel="prev"');
     expect(first).toContain('rel="next"');
-    expect(render(createElement(Pager, { label: "p", page: 1, pageSize: 20, totalCount: 12, prevHref: null, nextHref: null }))).toBe("");
+    expect(render(createElement(Pager, {
+      label: "p", page: 1, pageSize: 20, totalCount: 12, prevHref: null, nextHref: null, firstHref: "/x",
+    }))).toBe("");
+  });
+
+  it("ページ送りの途中で件数が減って今のページが範囲の外になったら、案内と「最初のページを表示」だけを出す", () => {
+    const html = render(createElement(Pager, {
+      label: "p", page: 3, pageSize: 20, totalCount: 30, prevHref: "/x?page=2", nextHref: null, firstHref: "/x",
+    }));
+    expect(html).toMatch(/^<nav [^>]*aria-label="p">/);
+    expect(html).toContain("一覧が変わったため、このページに表示できるものはありません。最初のページから確認してください。");
+    expect(html).toMatch(/<a [^>]*href="\/x"[^>]*>最初のページを表示<\/a>/);
+    expect(html).not.toContain("件目");
+    expect(html).not.toContain('rel="prev"');
+    expect(html).not.toContain(" / ");
+    // 全体が0件になった場合も同じ。案内の文言は画面ごとに変えられる。
+    const empty = render(createElement(Pager, {
+      label: "p", page: 2, pageSize: 20, totalCount: 0, prevHref: "/x", nextHref: null, firstHref: "/x", changedMessage: "通知が変わりました。",
+    }));
+    expect(empty).toContain("通知が変わりました。");
+    expect(empty).toContain("最初のページを表示");
+    // 最後のページに残りがあれば、通常どおり範囲を出す。
+    expect(render(createElement(Pager, {
+      label: "p", page: 2, pageSize: 20, totalCount: 21, prevHref: "/x", nextHref: null, firstHref: "/x",
+    }))).toContain("全21件中 21〜21件目");
   });
 
   it("頭文字のアイコンは最初の1文字を出し、読み上げず、同じ名前は同じ色にする", () => {

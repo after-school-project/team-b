@@ -7,7 +7,7 @@ import styles from "./FilterDisclosure.module.css";
 export type FilterDisclosureProps = {
   /** 見出し「絞り込み」の右に出す、現在の条件（例：「すべての状態・新しい順」）。 */
   summary: ReactNode;
-  /** 条件を指定しているか。指定しているときは開いたまま表示する。 */
+  /** 条件を指定しているか。指定しているときは開き、指定していないときは閉じる（値が変わるたびに合わせる）。 */
   applied: boolean;
   /** 見出しの文言。既定は「絞り込み」。 */
   label?: string;
@@ -18,13 +18,13 @@ export type FilterDisclosureProps = {
 
 /**
  * 絞り込みの折りたたみ（docs/DESIGN.md §8.2）。見出し「絞り込み」と現在の条件を出し、どの画面幅でも開閉できる。
- * サーバーでは開いた状態で描画し、JavaScript がなくても使えるようにする。条件を指定していないときは、
- * 表示した後に閉じて結果を上に寄せる。
+ * サーバーでは開いた状態で描画し、JavaScript がなくても使えるようにする。表示した後と applied が変わったときに、
+ * 条件を指定していれば開き、指定していなければ閉じて結果を上に寄せる（利用者が開閉した後も、条件が変われば合わせる）。
  */
 export function FilterDisclosure({ summary, applied, label = "絞り込み", className, children }: FilterDisclosureProps) {
   const ref = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
-    if (!applied && ref.current) ref.current.open = false;
+    if (ref.current) ref.current.open = applied;
   }, [applied]);
   return (
     <details ref={ref} className={cx(styles.filters, className)} open>

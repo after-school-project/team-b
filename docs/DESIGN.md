@@ -605,16 +605,16 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "sw
 | `Field` | ラベル・入力欄・補足説明・エラーをまとめる枠 | `relaxed`：項目内の間隔を広く取る |
 | `FieldLabel`・`FieldLegend` | 入力欄のラベル、`<fieldset>` の見出し | `required`（「必須」の札）・`optional`（「任意」の札）。`compact`：文字を小さくする（絞り込み・投稿フォームなど） |
 | `FieldHint`・`FieldError` | 補足説明、項目のエラー | 入力欄の `aria-describedby` から `id` で参照する。文字は 14px。エラーには「!」の印を CSS で添える（読み上げない） |
-| `TextInput`・`TextArea`・`Select` | 入力欄・複数行入力・選択肢 | エラー時は `aria-invalid` を付ける（枠と左端の線をエラーの色にする）。読み取り専用・操作できない間は、背景を `--color-neutral-bg`、文字を補足色にする。複数行入力の高さはページ側で指定してよい。`controlClassName()` で同じ見た目のクラス名を返す |
+| `TextInput`・`TextArea`・`Select` | 入力欄・複数行入力・選択肢 | エラー時は `aria-invalid` を付ける（枠と左端の線をエラーの色にする）。読み取り専用・操作できない間は、背景を `--color-neutral-bg`、文字を補足色にする。選択肢の矢印は CSS で描き、強制カラー（ハイコントラスト）ではブラウザーの既定の矢印に戻す。複数行入力の高さはページ側で指定してよい。`controlClassName()` で同じ見た目のクラス名を返す |
 | `ChoiceChips` | ピル型の選択肢（ラジオボタン）（§8.2） | `name`・`legend`・`options`。`defaultValue`（GET の絞り込み）か `value`・`onChange`（状態を持つフォーム） |
-| `FilterDisclosure` | 絞り込みの折りたたみ（`<details>`）（§8.2） | `summary`：見出し「絞り込み」の右の現在の条件。`applied`：条件を指定しているか（指定していないときは表示後に閉じる） |
-| `Pager` | 一覧のページ送り（§8.3） | `label`（ナビゲーションの名前）・`page`・`pageSize`・`totalCount`・`prevHref`・`nextHref`・`onNavigate`（結果の見出しへフォーカスを移すなど） |
+| `FilterDisclosure` | 絞り込みの折りたたみ（`<details>`）（§8.2） | `summary`：見出し「絞り込み」の右の現在の条件。`applied`：条件を指定しているか（表示した後と値が変わったときに、指定していれば開き、指定していなければ閉じる） |
+| `Pager` | 一覧のページ送り（§8.3） | `label`（ナビゲーションの名前）・`page`・`pageSize`・`totalCount`・`prevHref`・`nextHref`・`firstHref`（最初のページ）・`onNavigate`（結果の見出しへフォーカスを移すなど）。ページ送りの途中で件数が減り、今のページが範囲の外になったときは、案内（`changedMessage` で変えられる）と「最初のページを表示」だけを出す |
 | `StatusBadge` | 状態ラベル | `tone`：`info`（案内）・`success`（成功）・`warning`（注意）・`danger`（エラー）・`neutral`（終了）・`emphasis`（強調。通知の未読）。`plain`：背景を白にする（通知の種別） |
 | `Card` | 白背景・薄い境界線のカード | `as`：`section`・`article` など。`stack`：中身を縦に並べる |
 | `PageHeader` | ページの見出し（§8.6） | `title`（`<h1>`）・`description`・`actions`（主要操作）。`label`（英字の見出し）を指定すると見出しの帯にし、`back`（戻るリンク）・`tone`（`admin`：管理画面のネイビーの帯）・`even`（一覧の画面の帯の高さをそろえる）・`compact`（作成・編集の画面の低い帯）を使える。`label` を指定しない画面は、フェーズ3で作り直すまで置き換え前の見出しのまま表示する |
 | `SectionHeading` | セクションの見出し | `level`：2（既定）・3 |
 | `Avatar` | 頭文字のアイコン（§8.8） | `name`（表示名）・`size`：`sm`（32px）・`md`（40px。既定）・`xl`（88px、幅768px以上は120px） |
-| `MoreMenu`・`MenuButton`・`MenuLink` | 「その他の操作」（…）のメニュー。編集・削除・通報など頻度の低い操作をまとめる（§9.4・§9.7・§9.20） | `MoreMenu` の `label`：「…」のボタンの名前。`MenuButton` の `danger`（赤字）・`dialog`（ダイアログを開く）・`onSelect`（引数の関数で「…」へフォーカスを戻す）。Escape・外側のクリックで閉じ、Escape のときは「…」へフォーカスを戻す |
+| `MoreMenu`・`MenuButton`・`MenuLink` | 「その他の操作」（…）のメニュー。編集・削除・通報など頻度の低い操作をまとめる（§9.4・§9.7・§9.20） | `MoreMenu` の `label`：「…」のボタンの名前。`MenuButton` の `danger`（赤字）・`dialog`（ダイアログを開く）・`onSelect`（引数の関数で「…」へフォーカスを戻す）。Escape・外側のクリックで閉じ、Escape のときは「…」へフォーカスを戻す。項目を選んだときも、処理の前に「…」へフォーカスを移す |
 | `VisuallyHidden` | 画面に表示せず、支援技術にだけ伝える文字 | — |
 | `SchoolLogo`（`components/app-shell/`） | 学校のロゴマーク（§4.2）。ヘッダー・フッター・状態の画面でアプリ名と並べる | `label`：ロゴだけで意味を伝える場所の代替テキスト。アプリ名と並べる場所では指定しない（読み上げない）。高さは `--school-logo-height`（既定40px、幅1024px以上は48px） |
 | アイコン（`components/icons/Icons`） | SVG を直接書いたアイコン（§8.7） | `BellIcon`・`UserIcon`・`MenuIcon`・`ChevronLeftIcon` など。`size`（既定24px）。読み上げない |

@@ -46,3 +46,11 @@
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
+
+/* 今のページが範囲の外になったときの案内（§8.3）。 */
+.changed {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 15px;
+  text-align: center;
+}

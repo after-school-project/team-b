@@ -22,8 +22,9 @@ export type MoreMenuProps = {
 /**
  * 「その他の操作」（…）のメニュー（docs/DESIGN.md §8.9）。編集・削除・通報など、頻度の低い操作をまとめる。
  * Escape と外側のクリック・フォーカスの移動で閉じ、Escape のときは「…」へフォーカスを戻す。
- * ダイアログを開く項目は、選ぶとメニューを閉じてダイアログを開く。メニューの項目は閉じると消えるため、
- * ダイアログを閉じたときは「…」へフォーカスを戻す（MenuButton の onSelect に渡す関数を呼ぶ）。
+ * メニューの項目は閉じると消えるため、項目を選んだら、処理の前に「…」へフォーカスを移す（画面内で完結する操作の後も
+ * フォーカスを失わない）。ダイアログを開く項目は、その後にダイアログへフォーカスが移る。ダイアログを閉じたときは
+ * 「…」へフォーカスを戻す（<dialog> の showModal は閉じると元の要素へ戻す。そうでない場合は onSelect に渡す関数を呼ぶ）。
  */
 export function MoreMenu({ label, className, children }: MoreMenuProps) {
   const menuId = useId();
@@ -96,6 +97,7 @@ export function MenuButton({ danger = false, dialog = false, onSelect, children 
         className={cx(styles.moreItem, danger && styles.moreItemDanger)}
         aria-haspopup={dialog ? "dialog" : undefined}
         onClick={() => {
+          menu?.focusButton();
           menu?.close();
           onSelect?.(menu?.focusButton ?? (() => undefined));
         }}
