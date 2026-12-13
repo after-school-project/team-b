@@ -22,7 +22,7 @@ export type PagerProps = {
   nextHref: string | null;
   /** 最初のページのリンク先。ページ送りの途中で結果が変わり、このページに表示できるものがなくなったときに出す。 */
   firstHref: string;
-  /** このページに表示できるものがなくなったときの案内。既定は一般的な文言。 */
+  /** ページ送りの途中で結果が変わったときの案内。既定は一般的な文言。 */
   changedMessage?: string;
   /** ページを移るとき（結果の見出しへフォーカスを移すなど）。クライアントの部品から渡す。 */
   onNavigate?: (event: MouseEvent<HTMLAnchorElement>) => void;
@@ -34,9 +34,12 @@ export type PagerProps = {
  * 「全47件中 21〜40件目」と「2 / 3」で今の位置を示し、左右に「前へ」「次へ」を置く。
  * - 端のページでは、その側のボタンを出さずに場所だけ空ける（位置の表示が左右に動かないように）。
  * - 結果が1ページに収まるときは何も表示しない。
- * - ページ送りの途中で結果が変わり、2ページ目以降に表示できるものがなくなったとき（取得した件数が0件、
- *   または開始位置が全体の件数を超えた。例：3ページ目で全体が30件に減った、2ページ目のカーソルの先が空になった）は、
- *   位置の表示とボタンの代わりに、案内と「最初のページを表示」だけを出す。
+ * - 2ページ目以降で、ページ送りの途中で結果が変わり、取得した件数・次のページの有無が全体の件数と合わないときは、
+ *   位置の表示とボタンの代わりに、案内と「最初のページを表示」だけを出す（§8.3）。次のどれかに当たるとき：
+ *   - 取得した件数が0件（例：2ページ目のカーソルの先が空になった）
+ *   - 今のページの終わりが全体の件数を超える（例：先頭側が削除され、全25件で2ページ目に20件が返った）
+ *   - 次のページがあるのに、今のページが満杯でない、または今のページで全体の件数に届いている
+ *   - 次のページがないのに、今のページで全体の件数に届かない（例：先頭側に追加され、最後のページで全体に届かない）
  * - 今のページの範囲は、実際に取得した件数から示す。
  * - 読み上げでは、ボタンに移る先の範囲（例：「前へ（1〜20件目）」）を、今の位置に「3ページ中2ページ目」を添える。
  * 一覧の取得はカーソル方式（API-DEC-06）のまま。何ページ目かと前のページのカーソルは画面側で URL に持つ。
@@ -46,11 +49,19 @@ export function Pager({
 }: PagerProps) {
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
   const start = (page - 1) * pageSize + 1;
-  if (page > 1 && (itemCount === 0 || start > totalCount)) {
+  const end = start + itemCount - 1;
+  const changed = page > 1 && (
+    itemCount === 0
+    || end > totalCount
+    || (nextHref ? itemCount < pageSize || end >= totalCount : end < totalCount)
+  );
+  if (changed) {
     return (
       <nav className={cx(styles.pager, className)} aria-label={label}>
         <p className={styles.changed}>
-          {changedMessage ?? "一覧が変わったため、このページに表示できるものはありません。最初のページから確認してください。"}
+          {changedMessage ?? (itemCount === 0
+            ? "一覧が変わったため、このページに表示できるものはありません。最初のページから確認してください。"
+            : "一覧が変わったため、ページの位置を正しく表示できません。最初のページから確認してください。")}
         </p>
         <Link className={buttonClassName({ variant: "secondary" })} href={firstHref} onClick={onNavigate}>
           最初のページを表示
@@ -60,7 +71,7 @@ export function Pager({
   }
   if (itemCount === 0 || (totalPages <= 1 && !prevHref && !nextHref)) return null;
   const range = (target: number) => `${(target - 1) * pageSize + 1}〜${Math.min(target * pageSize, totalCount)}件目`;
-  const current = `${start}〜${Math.min(start + itemCount - 1, totalCount)}件目`;
+  const current = `${start}〜${Math.min(end, totalCount)}件目`;
 
   return (
     <nav className={cx(styles.pager, className)} aria-label={label}>

@@ -184,7 +184,7 @@ describe("v0.2 で追加した部品", () => {
     }))).toBe("");
   });
 
-  it("ページ送りの途中で結果が変わり、このページに表示できるものがなくなったら、案内と「最初のページを表示」だけを出す", () => {
+  it("ページ送りの途中で結果が変わり、取得した件数・次のページの有無が全体の件数と合わなくなったら、案内と「最初のページを表示」だけを出す", () => {
     const html = render(createElement(Pager, {
       label: "p", page: 3, pageSize: 20, totalCount: 30, prevHref: "/x?page=2", nextHref: null, firstHref: "/x", itemCount: 0,
     }));
@@ -210,13 +210,31 @@ describe("v0.2 で追加した部品", () => {
     expect(render(createElement(Pager, {
       label: "p", page: 3, pageSize: 20, totalCount: 30, prevHref: "/x?page=2", nextHref: null, firstHref: "/x", itemCount: 5,
     }))).toContain("最初のページを表示");
+    // 43件の1ページ目から18件が削除され全25件になったが、元のカーソルの先に23件残り、2ページ目に20件と次のページが返った。
+    const shrunk = render(createElement(Pager, {
+      label: "p", page: 2, pageSize: 20, totalCount: 25, prevHref: "/x", nextHref: "/x?page=3", firstHref: "/x", itemCount: 20,
+    }));
+    expect(shrunk).toContain("一覧が変わったため、ページの位置を正しく表示できません。最初のページから確認してください。");
+    expect(shrunk).toContain("最初のページを表示");
+    expect(shrunk).not.toContain("件目");
+    expect(shrunk).not.toContain('rel="next"');
+    // 次のページがあるのに、今のページが満杯でない／全体の件数に届いている。
+    for (const props of [{ totalCount: 30, itemCount: 5 }, { totalCount: 40, itemCount: 20 }]) {
+      expect(render(createElement(Pager, {
+        label: "p", page: 2, pageSize: 20, prevHref: "/x", nextHref: "/x?page=3", firstHref: "/x", ...props,
+      }))).toContain("最初のページを表示");
+    }
+    // 先頭側に追加され全60件になったが、最後のページ（3ページ目）は7件で次のページがない。
+    expect(render(createElement(Pager, {
+      label: "p", page: 3, pageSize: 20, totalCount: 60, prevHref: "/x?page=2", nextHref: null, firstHref: "/x", itemCount: 7,
+    }))).toContain("最初のページを表示");
     // 最後のページに残りがあれば、通常どおり範囲を出す。範囲は実際に取得した件数から示す。
     expect(render(createElement(Pager, {
       label: "p", page: 2, pageSize: 20, totalCount: 21, prevHref: "/x", nextHref: null, firstHref: "/x", itemCount: 1,
     }))).toContain("全21件中 21〜21件目");
     expect(render(createElement(Pager, {
-      label: "p", page: 2, pageSize: 20, totalCount: 47, prevHref: "/x", nextHref: "/x?page=3", firstHref: "/x", itemCount: 18,
-    }))).toContain("全47件中 21〜38件目");
+      label: "p", page: 2, pageSize: 20, totalCount: 38, prevHref: "/x", nextHref: null, firstHref: "/x", itemCount: 18,
+    }))).toContain("全38件中 21〜38件目");
   });
 
   it("頭文字のアイコンは最初の1文字を出し、読み上げず、同じ名前は同じ色にする", () => {
