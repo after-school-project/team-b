@@ -144,6 +144,14 @@ select.control {
   background-repeat: no-repeat;
 }
 
+/* 強制カラー（ハイコントラスト）では背景のグラデーションが消えるため、ブラウザーの既定の印に戻す。 */
+@media (forced-colors: active) {
+  select.control {
+    appearance: auto;
+    background-image: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .control {
     transition: none;
