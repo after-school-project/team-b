@@ -14,6 +14,25 @@ async function signInForNotices(page: Page, baseURL: string, user: string) {
   });
 }
 
+// 「申請履歴へ」は、申請履歴を横に並べない幅（820px未満）だけに表示する。
+for (const width of [768, 819]) {
+  test(`幅${width}pxで「申請履歴へ」を開いても、移動先の見出しが固定ヘッダーに隠れない`, async ({ page, baseURL }) => {
+    await signIn(page, baseURL!, "poc_a001");
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto("/me/notices?state=pending&sort=updated_desc");
+    await page.getByRole("link", { name: /卒業生とのキャリア相談/ }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "卒業生とのキャリア相談" })).toBeVisible();
+
+    await page.getByRole("link", { name: "申請履歴へ" }).press("Enter");
+    await expect(page).toHaveURL(/#notice-history$/);
+    await expect.poll(() => page.evaluate(() => {
+      const header = document.querySelector("header")!.getBoundingClientRect();
+      const target = document.getElementById("notice-history")!.getBoundingClientRect();
+      return target.top >= header.bottom;
+    })).toBe(true);
+  });
+}
+
 test("本人一覧から詳細へ移り、審査中の申請だけに取り下げ操作を表示する", async ({ page, baseURL }) => {
   await signIn(page, baseURL!, "poc_a001");
   await page.setViewportSize({ width: 390, height: 844 });
