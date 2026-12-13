@@ -4,6 +4,7 @@ import { Card, pageTitleClassName, StatusBadge } from "@/components/ui";
 import type { QuestionView } from "@/qa/questions";
 import { formatDateTime, resolutionLabels } from "../labels";
 import styles from "./page.module.css";
+import { htmlDateTime } from "@/app/html-date-time";
 
 /**
  * 質問の本体（QA-02）。削除済み・閲覧できない強制非表示の質問は状態案内だけを表示する。
@@ -37,7 +38,7 @@ export function QuestionDetail({ question }: { question: QuestionView }) {
         <h1 className={pageTitleClassName()}>{title}</h1>
         <p className={styles.meta}>
           <Link href={`/users/${encodeURIComponent(question.author.userId)}`}>{question.author.displayName}</Link>・
-          <time dateTime={question.createdAt}>{formatDateTime(question.createdAt)}</time>
+          <time dateTime={htmlDateTime(question.createdAt)}>{formatDateTime(question.createdAt)}</time>
         </p>
       </header>
       {question.publicationState === "hidden" ? (

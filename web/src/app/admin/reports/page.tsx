@@ -12,6 +12,7 @@ import { buttonClassName, controlClassName, fieldClassName, statusBadgeClassName
 import styles from "../admin.module.css";
 import { formatDateTime } from "../labels";
 import reportStyles from "./reports.module.css";
+import { htmlDateTime } from "@/app/html-date-time";
 
 export const metadata: Metadata = { title: "通報案件" };
 const path = "/admin/reports";
@@ -102,7 +103,7 @@ export default async function ReportCasesPage({ searchParams }: { searchParams: 
                       {reportTargetLabels[item.target.type]} · {item.target.label ?? (item.target.sourceState === "deleted" ? "削除済み" : item.target.subjectUserId)}
                     </Link>
                     <p className={styles.meta}>優先度 {casePriorityLabels[item.priority]} · 担当 {item.assignee?.displayName ?? "未割当"} · 通報 {item.reportCount}件</p>
-                    <time className={styles.meta} dateTime={handoffs ? item.createdAt : item.updatedAt}>
+                    <time className={styles.meta} dateTime={htmlDateTime(handoffs ? item.createdAt : item.updatedAt)}>
                       {formatDateTime(handoffs ? item.createdAt : item.updatedAt)}
                     </time>
                   </li>

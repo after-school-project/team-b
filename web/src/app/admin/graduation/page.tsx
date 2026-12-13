@@ -22,6 +22,7 @@ import { GraduatePanel } from "./graduate-panel";
 import { graduationModeLabels, graduationModes, graduationPath, type GraduationMode } from "./graduation-path";
 import { nameLabel, stateLabel } from "./labels";
 import styles from "./page.module.css";
+import { htmlDateTime } from "@/app/html-date-time";
 
 export const metadata: Metadata = { title: "卒業区分の変更" };
 
@@ -221,7 +222,7 @@ async function HistoryView({ viewer, params }: ViewProps) {
                 <span className={admin.meta}>（ID：{change.userId}）</span>
               </p>
               <p className={styles.changeState}>{stateLabel(change.before)} → {stateLabel(change.after)}</p>
-              <p className={admin.meta}><time dateTime={change.createdAt}>{formatDateTime(change.createdAt)}</time>・実行者：{change.actor.displayName}</p>
+              <p className={admin.meta}><time dateTime={htmlDateTime(change.createdAt)}>{formatDateTime(change.createdAt)}</time>・実行者：{change.actor.displayName}</p>
               <p className={admin.links}>
                 <Link href={graduationPath("history", { batchId: change.batchId })}>同じ操作の変更を表示</Link>
                 <Link href={graduationPath("correction", { user: change.userId })}>この利用者の区分を修正</Link>
