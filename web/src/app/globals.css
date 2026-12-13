@@ -87,8 +87,18 @@
 }
 
 html {
-  /* 固定・追従するヘッダーの下に、フォーカスした要素やページ内リンクの移動先が隠れないようにする（§7.1）。 */
-  scroll-padding-top: calc(var(--header-height) + var(--space-4));
+  /*
+   * 追従するヘッダーの下に、フォーカスした要素やページ内リンクの移動先が隠れないようにする（§7.1）。
+   * ヘッダーを v0.2 の高さ（--header-height）に切り替えるまでは、今のヘッダーの高さ
+   * （1段で57px。幅768px以上はメニューの段を含めて118px）に合わせる。
+   */
+  scroll-padding-top: calc(57px + var(--space-4));
+}
+
+@media (min-width: 768px) {
+  html {
+    scroll-padding-top: calc(118px + var(--space-4));
+  }
 }
 
 body {
@@ -105,6 +115,11 @@ h1,
 h2,
 h3 {
   color: var(--color-heading);
+}
+
+/* 日付・時刻は Inter で示す（§5）。日本語の文字は Noto Sans JP で表示する。 */
+time {
+  font-family: var(--font-display);
 }
 
 a {
