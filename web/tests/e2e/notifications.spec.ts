@@ -135,6 +135,51 @@ test("AC-04 停止中の利用者は通知一覧を開けず、通知の内容�
   expect(response.status()).toBe(403);
 });
 
+test("ホームの「最新の通知」の行から、サーバーが確認した遷移先へ移動し、開いただけでは既読にしない（GE-01）", async ({ page, baseURL }) => {
+  await createNotifications(user, marker, [
+    { message: "プロフィールが管理者により非表示になりました。\n理由：確認のため" },
+    { message: "既読の通知です。", read: true },
+  ]);
+  await signInWithCanonicalOrigin(page, baseURL!, user);
+  await page.goto("/");
+  const region = page.getByRole("region", { name: "最新の通知", exact: true });
+  await expect(region.getByText(/^未読\s*1件$/)).toBeVisible();
+  // ホームには既読にする操作と「対象を表示する」を置かない（docs/DESIGN.md §9.2）。
+  await expect(region.getByRole("button", { name: "既読にする" })).toHaveCount(0);
+  await expect(region.getByRole("button", { name: "対象を表示する" })).toHaveCount(0);
+  const rows = region.getByRole("listitem");
+  await expect(rows.nth(0)).toContainText("未読");
+  await expect(rows.nth(0)).toContainText("理由：確認のため");
+
+  let checks = 0;
+  page.on("request", (request) => {
+    if (/\/api\/v1\/notifications\/[^/]+\/target$/.test(new URL(request.url()).pathname)) checks += 1;
+  });
+  const open = rows.nth(0).getByRole("button", { name: "プロフィールが管理者により非表示になりました。" });
+  await open.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/me/profile");
+  expect(checks).toBe(1);
+  await expect(headerLink(page)).toHaveAccessibleName("通知（未読1件）");
+});
+
+test("ホームの「最新の通知」の行で対象を開けなくなっていたら、移動せずに案内し、その通知の見出しへフォーカスを移す", async ({ page, baseURL }) => {
+  await createNotifications(user, marker, [{ message: "プロフィールが管理者により非表示になりました。" }]);
+  await signInWithCanonicalOrigin(page, baseURL!, user);
+  await page.route("**/api/v1/notifications/*/target", (route) => route.fulfill({
+    status: 404, contentType: "application/json", body: JSON.stringify({ error: { code: "not_found" } }),
+  }));
+  await page.goto("/");
+  const row = page.getByRole("region", { name: "最新の通知", exact: true }).getByRole("listitem").first();
+  const open = row.getByRole("button", { name: "プロフィールが管理者により非表示になりました。" });
+  await open.focus();
+  await page.keyboard.press("Enter");
+  await expect(row.getByRole("alert")).toHaveText("この通知を表示できなくなりました。一覧を更新しました。");
+  await expect(page).toHaveURL("/");
+  await expect(row.getByRole("heading", { level: 3 })).toBeFocused();
+  await expect(headerLink(page)).toHaveAccessibleName("通知（未読1件）");
+});
+
 test("AC-05 「対象を表示する」で、サーバーが確認した遷移先へ移動し、開いただけでは既読にしない", async ({ page, baseURL }) => {
   await createNotifications(user, marker, [{ message: "プロフィールが管理者により非表示になりました。\n理由：確認のため" }]);
   await signInWithCanonicalOrigin(page, baseURL!, user);

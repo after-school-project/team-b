@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { createEvents, removeEvents } from "./database";
 import { canonicalOrigin, signIn } from "./session";
 
 /**
@@ -499,23 +501,24 @@ test("停止中の利用者はホームを表示せず、ログイン画面の�
   await expect(page.getByRole("heading", { name: "最新のQ&A" })).toHaveCount(0);
 });
 
-test("ホームに4領域を各5件まで表示し、一覧・詳細へ移動できる（GE-01）", async ({ page, baseURL }) => {
+test("ホームに4領域（Q&A・お知らせ・通知は5件まで、イベントは4件まで）を表示し、一覧・詳細へ移動できる（GE-01）", async ({ page, baseURL }) => {
   await signIn(page, baseURL!, "poc_s001");
   await page.goto("/");
 
+  // イベントは広い画面の2列のカードが2段でそろうよう、画面に4件まで表示する（docs/DESIGN.md §9.2）。
   const sections = [
-    ["最新のQ&A", "Q&Aをすべて見る", "/questions"],
-    ["新着のお知らせ", "お知らせをすべて見る", "/notices"],
-    ["開催予定のイベント", "イベントをすべて見る", "/events"],
-    ["通知", "通知をすべて見る", "/notifications"],
+    ["最新のQ&A", "Q&Aをすべて見る", "/questions", 5],
+    ["新着のお知らせ", "お知らせをすべて見る", "/notices", 5],
+    ["開催予定のイベント", "イベントをすべて見る", "/events", 4],
+    ["最新の通知", "通知をすべて見る", "/notifications", 5],
   ] as const;
-  for (const [title, moreLabel, href] of sections) {
+  for (const [title, moreLabel, href, limit] of sections) {
     const section = page.getByRole("region", { name: title, exact: true });
     await expect(section.getByRole("heading", { level: 2, name: title, exact: true })).toBeVisible();
     await expect(section.getByRole("link", { name: moreLabel })).toHaveAttribute("href", href);
-    expect(await section.getByRole("listitem").count()).toBeLessThanOrEqual(5);
+    expect(await section.getByRole("listitem").count()).toBeLessThanOrEqual(limit);
   }
-  await expect(page.getByRole("region", { name: "通知", exact: true }).getByText(/^未読\s*\d+件$/)).toBeVisible();
+  await expect(page.getByRole("region", { name: "最新の通知", exact: true }).getByText(/^未読\s*\d+件$/)).toBeVisible();
 
   // 一般利用者には管理エリアへの導線を出さない。
   await expect(page.getByRole("region", { name: "管理", exact: true })).toHaveCount(0);
@@ -549,6 +552,143 @@ test("モバイル幅でもホームの4領域を横スクロールなしで表�
   await page.setViewportSize({ width: 375, height: 812 });
   await signIn(page, baseURL!, "poc_s001");
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 2, name: "通知", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "最新の通知", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+for (const viewport of [{ width: 320, height: 568 }, { width: 1280, height: 800 }]) {
+  test(`幅${viewport.width}pxでもホームを横スクロールなしで表示する`, async ({ page, baseURL }) => {
+    await page.setViewportSize(viewport);
+    await signIn(page, baseURL!, "poc_school");
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1, name: /ホーム/ })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+}
+
+/** ヒーローの昼・夜と、見出し・説明文の位置。 */
+async function heroState(page: Page) {
+  return page.evaluate(() => {
+    const hero = document.querySelector<HTMLElement>("section[data-lighting]")!;
+    const box = (element: Element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return { x, y, width, height };
+    };
+    return {
+      lighting: hero.dataset.lighting,
+      title: box(document.getElementById("home-title")!),
+      lead: box(document.getElementById("home-title")!.nextElementSibling!),
+    };
+  });
+}
+
+for (const viewport of [{ width: 375, height: 812 }, { width: 1280, height: 800 }]) {
+  for (const { from, before, after } of [
+    { from: "17:59:40", before: "day", after: "night" },
+    { from: "04:59:40", before: "night", after: "day" },
+  ] as const) {
+    test(`幅${viewport.width}pxのヒーローは、東京時間の${from}から時刻をまたぐと再読み込みせずに${after === "night" ? "夜" : "昼"}へ切り替わり、文字は動かない（AC-06）`, async ({ page, baseURL }) => {
+      await page.setViewportSize(viewport);
+      await signIn(page, baseURL!, "poc_s001");
+      await page.clock.install({ time: new Date(`2026-12-14T${from}+09:00`) });
+      await page.goto("/");
+      const hero = page.locator("section[data-lighting]");
+      await expect(hero).toHaveAttribute("data-lighting", before);
+      await page.evaluate(() => { (window as Window & { heroMarker?: boolean }).heroMarker = true; });
+      // 画像は <picture> の候補から選ばれた後に currentSrc が決まる。
+      const image = hero.locator("img");
+      await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.currentSrc))
+        .toMatch(before === "night" ? /\/images\/hero\/night\// : /\/images\/hero\/(?!night\/)/);
+      const initial = await heroState(page);
+
+      // 30秒ごとの確認で、時刻をまたいだことを反映する。
+      await page.clock.runFor(30_000);
+      await expect(hero).toHaveAttribute("data-lighting", after);
+      await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.currentSrc))
+        .toMatch(after === "night" ? /\/images\/hero\/night\// : /\/images\/hero\/(?!night\/)/);
+      const switched = await heroState(page);
+      expect(switched.title).toEqual(initial.title);
+      expect(switched.lead).toEqual(initial.lead);
+      expect(await page.evaluate(() => (window as Window & { heroMarker?: boolean }).heroMarker)).toBe(true);
+
+      // ウィンドウにフォーカスが戻ったときも確かめ直す。
+      await page.clock.setSystemTime(new Date(`2026-12-14T${from}+09:00`));
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await expect(hero).toHaveAttribute("data-lighting", before);
+    });
+  }
+}
+
+test("ヒーローに昼・夜を選ぶ切り替えを置かない", async ({ page, baseURL }) => {
+  await signIn(page, baseURL!, "poc_s001");
+  await page.goto("/");
+  const hero = page.getByRole("region", { name: /ホーム/ });
+  await expect(hero).toBeVisible();
+  await expect(hero.getByRole("radio")).toHaveCount(0);
+  await expect(hero.getByRole("button")).toHaveCount(0);
+});
+
+for (const viewport of [{ width: 375, height: 812 }, { width: 1280, height: 800 }]) {
+  test(`幅${viewport.width}pxで「コミュニティを見る」へキーボードで移り、最新のQ&Aへ移動してフォーカスを移す（AC-07）`, async ({ page, baseURL }) => {
+    await page.setViewportSize(viewport);
+    await signIn(page, baseURL!, "poc_s001");
+    await page.goto("/");
+    const link = page.getByRole("link", { name: "コミュニティを見る" });
+    const box = await link.boundingBox();
+    expect(box!.width).toBeGreaterThanOrEqual(44);
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+
+    // 「本文へ移動」から Tab で進み、ヘッダーの操作の後にヒーローのリンクへ届く。
+    await expect(async () => {
+      await page.keyboard.press("Tab");
+      await expect(link).toBeFocused({ timeout: 200 });
+    }).toPass({ timeout: 10000 });
+    // 写真の上ではフォーカスの枠を白にする（§9.2・§11）。
+    expect(await link.evaluate((element) => getComputedStyle(element).outlineColor)).toBe("rgb(255, 255, 255)");
+
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/#home-questions-section$/);
+    const heading = page.getByRole("heading", { level: 2, name: "最新のQ&A", exact: true });
+    await expect(heading).toBeFocused();
+    await expect(heading).toBeInViewport();
+    // 移動先の見出しが固定ヘッダーに隠れない。
+    const header = await page.getByRole("banner").boundingBox();
+    const headingBox = await heading.boundingBox();
+    expect(headingBox!.y).toBeGreaterThanOrEqual(header!.y + header!.height);
+    // 次の Tab は、移動した領域の中（見出しの次の「すべて見る」）へ進む。
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("region", { name: "最新のQ&A", exact: true }).getByRole("link", { name: "Q&Aをすべて見る" }))
+      .toBeFocused();
+  });
+}
+
+test("ヘッダーはヒーローの上では透明で、ヒーローを過ぎると白い背景に戻る", async ({ page, baseURL }) => {
+  await signIn(page, baseURL!, "poc_s001");
+  await page.goto("/");
+  const header = page.getByRole("banner");
+  await expect.poll(() => header.evaluate((element) => getComputedStyle(element).backgroundColor))
+    .toBe("rgba(0, 0, 0, 0)");
+  await page.getByRole("heading", { level: 2, name: "新着のお知らせ", exact: true }).scrollIntoViewIfNeeded();
+  await expect.poll(() => header.evaluate((element) => getComputedStyle(element).backgroundColor))
+    .toBe("rgb(255, 255, 255)");
+});
+
+test("開催予定のイベントは、画面に4件まで、幅1280pxでは2列2段のカードで表示する", async ({ page, baseURL }) => {
+  const marker = `e2e-home-${randomUUID()}`;
+  await createEvents(marker, [1, 2, 3, 4, 5, 6].map((index) => ({ title: `ホームのイベント${index}` })));
+  try {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await signIn(page, baseURL!, "poc_s001");
+    await page.goto("/");
+    const cards = page.getByRole("region", { name: "開催予定のイベント", exact: true }).getByRole("listitem");
+    await expect(cards).toHaveCount(4);
+    const boxes = await Promise.all([0, 1, 2, 3].map(async (index) => (await cards.nth(index).boundingBox())!));
+    expect(boxes[1].y).toBeCloseTo(boxes[0].y, 0);
+    expect(boxes[1].x).toBeGreaterThan(boxes[0].x);
+    expect(boxes[2].y).toBeGreaterThan(boxes[0].y);
+    expect(boxes[2].x).toBeCloseTo(boxes[0].x, 0);
+    expect(boxes[3].y).toBeCloseTo(boxes[2].y, 0);
+  } finally {
+    await removeEvents(marker);
+  }
 });

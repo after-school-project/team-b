@@ -65,6 +65,7 @@
   --control-min-size: 44px;
   --shadow-floating: 0 8px 24px rgb(28 42 84 / 16%);
   --duration-fast: 150ms;
+  --duration-slow: 600ms; /* ホームのヒーローの画像のフェードイン（§11） */
 
   /*
    * 文字（docs/DESIGN.md §5）。--font-noto-sans-jp・--font-inter は layout.tsx の next/font が <html> に付ける。

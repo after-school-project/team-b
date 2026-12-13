@@ -7,9 +7,8 @@ import { useSubmission } from "@/app/admin/use-submission";
 import { Button, StatusBadge } from "@/components/ui";
 import type { NotificationListEntry } from "@/notifications/notifications";
 import type { TargetState } from "@/notifications/targets";
-import {
-  canOpenTarget, formatDateTime, isAppPath, kindLabels, listedTargetNote, splitMessage, targetStateNotes,
-} from "./labels";
+import { canOpenTarget, formatDateTime, kindLabels, listedTargetNote, splitMessage } from "./labels";
+import { useOpenNotificationTarget } from "./open-target";
 import styles from "./page.module.css";
 import { htmlDateTime } from "@/app/html-date-time";
 
@@ -96,42 +95,16 @@ function TargetNote({ state, screenPending }: { state: TargetState; screenPendin
   return note ? <p className={styles.targetNote}>{note}</p> : null;
 }
 
-type OpenError = { message: string; reload: boolean };
-
 /**
- * 通知の対象を開く。押したときに API-NT-04 で現在の権限と対象の状態を確認し、遷移できる場合だけ移動する。
- * 開いただけでは既読にしない。一覧の表示後に対象の状態が変わっていた場合は、状態案内を示して一覧を再取得する。
+ * 通知の対象を開く。押したときに API-NT-04 で現在の権限と対象の状態を確認し、遷移できる場合だけ移動する
+ * （`useOpenNotificationTarget`）。開いただけでは既読にしない。
  */
 function OpenTargetButton({ notificationId, describedBy, onStart }: {
   notificationId: string;
   describedBy: string;
   onStart: () => void;
 }) {
-  const router = useRouter();
-  const [opening, setOpening] = useState(false);
-  const [error, setError] = useState<OpenError | null>(null);
-
-  async function open() {
-    if (opening) return;
-    setError(null);
-    onStart();
-    setOpening(true);
-    let failure: OpenError;
-    try {
-      const response = await fetch(`/api/v1/notifications/${encodeURIComponent(notificationId)}/target`, { cache: "no-store" });
-      const body = await response.json().catch(() => null) as { data?: { state?: unknown; path?: unknown } } | null;
-      if (response.ok && body?.data?.state === "available" && isAppPath(body.data.path)) {
-        router.push(body.data.path);
-        return;
-      }
-      failure = openFailure(response.status, body?.data?.state);
-    } catch {
-      failure = { message: "通知の対象を確認できませんでした。時間をおいてもう一度お試しください。", reload: false };
-    }
-    setOpening(false);
-    setError(failure);
-    if (failure.reload) router.refresh();
-  }
+  const { opening, error, open } = useOpenNotificationTarget(notificationId, { onStart });
 
   return (
     <>
@@ -146,17 +119,6 @@ function OpenTargetButton({ notificationId, describedBy, onStart }: {
       ) : null}
     </>
   );
-}
-
-function openFailure(status: number, state: unknown): OpenError {
-  if (status >= 200 && status < 300 && typeof state === "string" && state in targetStateNotes) {
-    return { message: targetStateNotes[state as keyof typeof targetStateNotes], reload: true };
-  }
-  if (status === 401) return { message: "ログイン状態を確認できませんでした。再読み込みしてください。", reload: true };
-  if (status === 403 || status === 404) {
-    return { message: "この通知を表示できなくなりました。一覧を更新しました。", reload: true };
-  }
-  return { message: "通知の対象を確認できませんでした。時間をおいてもう一度お試しください。", reload: false };
 }
 
 function ReadButton({ notificationId, describedBy, onRead, onStart }: {
