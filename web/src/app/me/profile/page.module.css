@@ -1,10 +1,20 @@
-/* マイプロフィール（GE-02）。docs/DESIGN.md §5〜§8・§9.3 に従う。フォームの最大幅は640px。 */
+/*
+ * マイプロフィール・編集（GE-02）。docs/DESIGN.md §9.7 と基準のモックの MyProfile.module.css に従う。
+ * 入力の面の幅は質問の作成（QA-03）と同じにし、左端をページの見出しの帯の文字の左端にそろえる。
+ */
 
 .page {
-  display: flex;
-  flex-direction: column;
+  display: grid;
   gap: var(--space-6);
-  max-width: 640px;
+  max-width: calc(var(--layout-content-width) + var(--space-6) * 2);
+  margin-inline: auto;
+  padding: var(--space-8) var(--space-6) var(--space-16);
+}
+
+@media (max-width: 767px) {
+  .page {
+    padding-inline: var(--space-4);
+  }
 }
 
 .stateRow {
@@ -15,6 +25,7 @@
   margin: 0;
 }
 
+/* 非表示中の再公開の申請。左端の線を外すかはチームで確認中（§14「フェーズ2で確認すること」）のため、今の形のまま。 */
 .reviewBox {
   display: flex;
   flex-direction: column;
@@ -36,7 +47,8 @@
 
 .subTitle {
   margin: 0;
-  font-size: 16px;
+  font-size: 15px;
+  font-weight: 700;
   line-height: 1.5;
 }
 
@@ -73,18 +85,44 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+  min-width: 0;
   margin: 0;
+}
+
+/* 値と公開範囲を縦に並べる。 */
+.details dd.stack {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+}
+
+.value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.bioText {
+  max-width: 48em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.empty {
+  color: var(--color-text-muted);
+}
+
+.visibilityTag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .reason {
   white-space: pre-wrap;
-}
-
-/* 任意項目のまとまり（fieldset）。既定の枠と余白を消し、入力項目と同じ並びにする。 */
-.fieldGroup {
-  margin: 0;
-  padding: 0;
-  border: 0;
 }
 
 .help {
@@ -93,33 +131,104 @@
   font-size: 14px;
 }
 
+/* 文の後ろに置くリンク。途中で折り返さず、入らなければ次の行へまとめて送る。 */
+.inlineLink {
+  display: inline-block;
+  margin-left: var(--space-2);
+  color: var(--color-link);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* 公開情報（表示・編集）と、その上の保存の結果。結果がないときは余白を取らない。 */
+.publicArea {
+  display: grid;
+  min-width: 0;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-success);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* 保存できたか確認できず、最新の内容を表示したときの案内。成功の色にしない。 */
+.statusInfo {
+  color: var(--color-heading);
+}
+
+.status:not(:empty) {
+  margin-bottom: var(--space-3);
+}
+
+.cardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+/*
+ * フォームを開いたときにフォーカスを移す見出し。キーボードで開いたときは、ほかの部品と同じ枠で位置を示す（§13）。
+ * マウスで開いたときは枠を出さない。
+ */
+h2.formTitle:focus:not(:focus-visible) {
+  outline: none;
+}
+
+h2.formTitle:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 4px;
+  border-radius: 2px;
+}
+
 .formError {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--color-danger);
-  border-radius: var(--radius-card);
+  border-left: 3px solid var(--color-danger);
   color: var(--color-danger);
   background: var(--color-danger-bg);
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .formError p {
   margin: 0;
 }
 
+/* 任意項目のまとまり（fieldset）。既定の枠と余白を消し、入力項目と同じ並びにする。 */
+.fieldGroup {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* 入力欄の読み上げ用のラベル。見える見出しは fieldset の legend。 */
+.hiddenLabel {
+  display: contents;
+}
+
 .visibility {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2) var(--space-4);
+  gap: 0 var(--space-4);
 }
 
 .visibilityLabel {
   color: var(--color-text-muted);
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .radio,
@@ -128,6 +237,7 @@
   align-items: center;
   gap: var(--space-2);
   min-height: var(--control-min-size);
+  font-size: 15px;
   cursor: pointer;
 }
 
@@ -147,24 +257,6 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3) var(--space-4);
-}
-
-.status {
-  margin: 0;
-  color: var(--color-success);
-  font-weight: 600;
-}
-
-.status:empty {
-  display: none;
-}
-
-.visuallyHidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+  gap: var(--space-4);
+  padding-top: var(--space-2);
 }

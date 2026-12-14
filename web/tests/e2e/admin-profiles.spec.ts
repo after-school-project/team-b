@@ -223,13 +223,17 @@ test.describe("プロフィールの非表示と再公開審査", () => {
     const owner = await openAs(browser, baseURL!, "poc_staff");
     const manager = await openAs(browser, baseURL!, "poc_s_mgr");
     const occupation = owner.getByRole("textbox", { name: "職種の内容" });
+    // マイプロフィールは表示で開き、「編集する」で編集フォームにする。保存すると表示に戻る（docs/DESIGN.md §9.7）。
+    const openEditor = () => owner.getByRole("button", { name: "編集する" }).click();
     const save = async (value: string) => {
+      if (await owner.getByRole("form", { name: "公開情報の編集" }).count() === 0) await openEditor();
       await occupation.fill(value);
       await owner.getByRole("button", { name: "保存する" }).click();
       await expect(owner.getByRole("status").filter({ hasText: "再公開の申請として審査されます。" })).toBeVisible();
     };
 
     await owner.goto("/me/profile");
+    await openEditor();
     await owner.getByRole("radiogroup", { name: "職種の公開範囲" }).getByRole("radio", { name: "ログインした利用者に公開" }).check();
     await owner.getByRole("textbox", { name: "関心分野の内容" }).fill("本人だけの関心分野");
     await save("修正1");
@@ -298,6 +302,7 @@ test.describe("プロフィールの非表示と再公開審査", () => {
     await setUserState("poc_staff", { profileState: "hidden" });
     const owner = await openAs(browser, baseURL!, "poc_staff");
     await owner.goto("/me/profile");
+    await owner.getByRole("button", { name: "編集する" }).click();
     await owner.getByRole("button", { name: "保存する" }).click();
     await expect(owner.getByRole("status").filter({ hasText: "再公開の申請として審査されます。" })).toBeVisible();
 
@@ -329,6 +334,7 @@ test.describe("プロフィールの非表示と再公開審査", () => {
     await setUserState("poc_staff", { profileState: "hidden" });
     const owner = await openAs(browser, baseURL!, "poc_staff");
     await owner.goto("/me/profile");
+    await owner.getByRole("button", { name: "編集する" }).click();
     await owner.getByRole("button", { name: "保存する" }).click();
     await expect(owner.getByRole("status").filter({ hasText: "再公開の申請として審査されます。" })).toBeVisible();
     await owner.context().close();

@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ProfileStatus } from "@/app/me/profile/profile-status";
-import { saveOutcome } from "@/app/me/profile/save-outcome";
+import { latestPublicInfo, saveOutcome } from "@/app/me/profile/save-outcome";
 import type { MyProfile, ProfileReviewSummary } from "@/profile/my-profile";
 
 /** マイプロフィール画面（GE-02）の保存応答の扱いと、公開状態・再公開申請の表示（#8 ①⑤）。 */
@@ -26,6 +26,37 @@ describe("保存応答の扱い", () => {
     expect(saveOutcome(401, null)).toEqual({ kind: "unauthorized" });
     expect(saveOutcome(403, null)).toEqual({ kind: "unauthorized" });
     expect(saveOutcome(400, null)).toEqual({ kind: "failed" });
+  });
+});
+
+describe("取得し直した公開情報の扱い", () => {
+  const body = (data: Record<string, unknown>) => ({
+    data: {
+      version: 5, searchOptIn: true,
+      fields: { displayName: "あおい", optionalFields: { bio: { value: "自己紹介", visibility: "members" }, occupation: { visibility: "members" } } },
+      ...data,
+    },
+  });
+
+  it("版番号と公開情報を取り出し、値のない項目は空欄、公開範囲のない項目は「自分だけ」にする", () => {
+    expect(latestPublicInfo(body({}))).toEqual({
+      version: 5, displayName: "あおい", searchOptIn: true,
+      optionalFields: {
+        bio: { value: "自己紹介", visibility: "members" },
+        occupation: { value: "", visibility: "members" },
+        interests: { value: "", visibility: "self" },
+      },
+    });
+  });
+
+  it("形が合わない応答は使わない（画面の内容と版番号を変えない）", () => {
+    expect(latestPublicInfo(null)).toBeNull();
+    expect(latestPublicInfo({})).toBeNull();
+    expect(latestPublicInfo(body({ version: "5" }))).toBeNull();
+    expect(latestPublicInfo(body({ version: 0 }))).toBeNull();
+    expect(latestPublicInfo(body({ searchOptIn: "true" }))).toBeNull();
+    expect(latestPublicInfo(body({ fields: { optionalFields: {} } }))).toBeNull();
+    expect(latestPublicInfo(body({ fields: { displayName: "あおい" } }))).toBeNull();
   });
 });
 

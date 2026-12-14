@@ -1,96 +1,234 @@
-/* ユーザープロフィール詳細（GE-03）。docs/DESIGN.md §8.3・§9.3 に従う。文章中心の詳細は最大800px。 */
+/*
+ * GE-03 ユーザープロフィール詳細。docs/DESIGN.md §9.7 と基準のモックの Profile.module.css に従う。
+ * Q&A詳細（QA-02）と同じく白い面を画面の幅いっぱいに敷き、中身の左右の端はヘッダーのロゴとメニューの端にそろえる。
+ * 狭い画面では空の色の帯を画面の端まで広げ、幅768px以上では角を丸めた帯にする。
+ */
 
 .page {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-  max-width: 800px;
+  --page-gutter: var(--space-4);
+
+  min-height: 100%;
+  padding: var(--space-2) max(var(--page-gutter), calc((100% - var(--layout-max-width)) / 2 + var(--page-gutter)))
+    var(--space-16);
+  background: var(--color-surface);
+}
+
+@media (min-width: 960px) {
+  .page {
+    --page-gutter: var(--space-8);
+
+    padding-top: var(--space-4);
+    padding-bottom: var(--space-24);
+  }
+}
+
+.topBar {
+  margin: 0;
 }
 
 .back {
-  margin: 0;
-  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-min-size);
+  color: var(--color-heading);
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.back:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.profile {
+  padding-bottom: var(--space-6);
+  border-bottom: 1px solid var(--color-border);
+}
+
+/* ---------- 帯とアイコン ---------- */
+
+/*
+ * 放課後の空。ヒーローの空の色（--color-hero-sky-top・--color-hero-horizon）から、右下に夕方のオレンジ（--brand-orange の 38%）を少し差す。
+ * 装飾で、文字は載せない。
+ */
+.cover {
+  height: 120px;
+  margin: var(--space-2) calc(var(--page-gutter) * -1) 0;
+  background:
+    radial-gradient(120% 140% at 100% 120%, color-mix(in srgb, var(--brand-orange) 38%, transparent), transparent 55%),
+    linear-gradient(180deg, var(--color-hero-sky-top), var(--color-hero-horizon));
+}
+
+@media (min-width: 768px) {
+  .cover {
+    height: 200px;
+    margin-inline: 0;
+    border-radius: var(--radius-card);
+  }
+}
+
+.coverHidden {
+  background: var(--color-neutral-bg);
+}
+
+.head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: -44px;
+  padding-left: var(--space-1);
+}
+
+@media (min-width: 768px) {
+  .head {
+    margin-top: -60px;
+    padding-left: var(--space-6);
+  }
+}
+
+/* 帯に重ねるため、白い縁で切り分ける。 */
+.avatar {
+  display: inline-flex;
+  border: 4px solid var(--color-surface);
+  border-radius: 50%;
+  background: var(--color-surface);
+}
+
+.withheldAvatar {
+  width: 88px;
+  height: 88px;
+  border: 1px dashed var(--color-control-border);
+  border-radius: 50%;
+  background: var(--color-neutral-bg);
+}
+
+@media (min-width: 768px) {
+  .withheldAvatar {
+    width: 120px;
+    height: 120px;
+  }
+}
+
+.headActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-bottom: var(--space-1);
+}
+
+/* ---------- 名前と項目 ---------- */
+
+.name {
+  margin: var(--space-3) 0 0;
+  color: var(--color-heading);
+  font-size: clamp(22px, 3.6vw, 28px);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .badges {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  margin: 0;
+  margin: var(--space-2) 0 0;
 }
 
-.notice,
-.ownNotice {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-}
-
-@media (min-width: 768px) {
-  .notice,
-  .ownNotice {
-    padding: var(--space-6);
-  }
-}
-
-.notice {
-  align-items: flex-start;
-  border-left: 4px solid var(--color-neutral);
-}
-
-.notice p,
-.ownNotice p,
-.empty {
-  margin: 0;
-}
-
-.ownNotice {
-  align-items: flex-start;
-  background: var(--color-surface-subtle);
-}
-
-.details {
-  display: grid;
-  gap: var(--space-3);
-  margin: 0;
-}
-
-.details > div {
-  display: grid;
-  gap: var(--space-1);
-}
-
-@media (min-width: 768px) {
-  .details > div {
-    grid-template-columns: 8em 1fr;
-    gap: var(--space-4);
-  }
-}
-
-.details dt {
-  color: var(--color-text-muted);
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.details dd {
-  margin: 0;
-}
-
-.multiline {
+.bio {
+  max-width: 48em;
+  margin: var(--space-4) 0 0;
+  font-size: 16px;
+  line-height: 1.85;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
-.empty {
-  color: var(--color-text-muted);
-}
-
-.reportActions {
+.facts {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-3);
+  gap: var(--space-2) var(--space-6);
+  margin: var(--space-4) 0 0;
+}
+
+.fact {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--color-text-muted);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.fact dt {
+  display: inline-flex;
+  padding-top: 0.15em;
+}
+
+.fact dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.interests {
+  margin-top: var(--space-6);
+}
+
+.interestsTitle {
+  margin: 0 0 var(--space-2);
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+/* 関心分野は、技術のロゴ（§8.10）を入れるまで、入力された文字のまま表示する。 */
+.interestsText {
+  max-width: 48em;
+  margin: 0;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.empty {
+  margin: var(--space-4) 0 0;
+  color: var(--color-text-muted);
+  font-size: 15px;
+}
+
+/* ---------- 非表示 ---------- */
+
+.withheld {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  padding: var(--space-4) var(--space-6);
+  border: 1px dashed var(--color-control-border);
+  border-radius: var(--radius-card);
+  color: var(--color-text-muted);
+  background: var(--color-neutral-bg);
+}
+
+.withheld p {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+/* ---------- 本人 ---------- */
+
+.ownNote {
+  margin: var(--space-4) 0 0;
+  padding: var(--space-3) var(--space-4);
+  border-left: 4px solid var(--color-info);
+  border-radius: var(--radius-card);
+  color: var(--color-text);
+  background: var(--color-info-bg);
+  font-size: 15px;
 }
