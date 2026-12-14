@@ -99,11 +99,14 @@ type CreateTarget = { kind: ResponseKind; parentResponseId: string | null };
  * 編集のときは、投稿の横に頭文字のアイコンがあるため、アイコンを出さずに今の本文を入れて開く。
  */
 /**
- * 新しい投稿の作成（POST）が成功したことを、件数を数える本体（QuestionConversation）へ伝える。入力欄は入れ子の投稿の中にもあるため、
- * Context で渡す。件数は個別取得（API-QA-09）の完了ではなく作成の成功で数える。個別取得を待つ間に画面を再取得すると、
- * サーバーの件数にすでに含まれた投稿を、取得の完了時にもう一度数えてしまうため。
+ * 新しい投稿の作成（POST）を、件数を数える本体（QuestionConversation）へ伝える。入力欄は入れ子の投稿の中にもあるため、Context で渡す。
+ * - `snapshot`：今表示している画面の取得結果（全体の件数を含む）。作成を始めるときに控える。
+ * - `created`：作成が成功したときに、作成した投稿の ID と、作成を始めたときの `snapshot` を渡す。
+ * 画面の再取得（解決状態の切り替えなど）と作成は順序が前後するため、作成を始めた後に届いた取得結果の件数には、
+ * 新しい投稿が含まれるか分からない。本体はその場合に件数を足さず、取り直して確かめる（`created` の説明）。
  */
-const CreatedContext = createContext<(responseId: string) => void>(() => undefined);
+type CreatedNotice = { snapshot: unknown; created: (responseId: string, startedWith: unknown) => void };
+const CreatedContext = createContext<CreatedNotice>({ snapshot: null, created: () => undefined });
 
 function ResponseForm({ questionId, create, edit, label, placeholder, viewerName, compact = false, focusOnMount = false,
   onSaved, onCancel, onReload }: {
@@ -131,7 +134,7 @@ function ResponseForm({ questionId, create, edit, label, placeholder, viewerName
   const [conflict, setConflict] = useState(false);
   const inFlight = useRef(false);
   const pending = useRef<{ body: string; key: string } | null>(null);
-  const created = useContext(CreatedContext);
+  const counter = useContext(CreatedContext);
 
   useEffect(() => {
     if (focusOnMount) document.getElementById(fieldId)?.focus();
@@ -153,6 +156,7 @@ function ResponseForm({ questionId, create, edit, label, placeholder, viewerName
       ? { expectedVersion: edit.version, bodyMarkdown }
       : { kind, parentResponseId: create!.parentResponseId, bodyMarkdown });
     const key = pending.current?.body === body ? pending.current.key : crypto.randomUUID();
+    const startedWith = counter.snapshot;
     pending.current = { body, key };
     inFlight.current = true;
     setSending(true);
@@ -172,7 +176,7 @@ function ResponseForm({ questionId, create, edit, label, placeholder, viewerName
         pending.current = null;
         if (!edit) {
           formElement.reset();
-          created(resource.id);
+          counter.created(resource.id, startedWith);
         }
         onSaved(await fetchResponse(resource.id), resource.id);
         return;
@@ -425,9 +429,10 @@ export function QuestionConversation({ question, initial, viewerName, unavailabl
     pages: initial.items, added: [],
   });
   const [nextCursor, setNextCursor] = useState(initial.nextCursor);
-  // この画面で新しく投稿した件数。画面を再取得して全体の件数が変わったら、その件数に含まれるため数え直す。
-  const [posted, setPosted] = useState({ base: initial.totalCount, count: 0 });
-  if (posted.base !== initial.totalCount) setPosted({ base: initial.totalCount, count: 0 });
+  // この画面で新しく投稿した件数（`snapshot` の取得結果の件数に含まれない分）。画面を再取得したら、取得結果の件数に
+  // 含まれるため数え直す。件数が同じでも取得し直した結果なら数え直すよう、取得結果そのもの（`initial`）で比べる。
+  const [posted, setPosted] = useState({ snapshot: initial, count: 0 });
+  if (posted.snapshot !== initial) setPosted({ snapshot: initial, count: 0 });
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [status, setStatus] = useState("");
@@ -482,7 +487,7 @@ export function QuestionConversation({ question, initial, viewerName, unavailabl
   }
   const childrenOf = (id: string) => byParent.get(id) ?? [];
   const roots = byParent.get(null) ?? [];
-  const totalCount = Math.max(posted.base + posted.count, items.length);
+  const totalCount = Math.max(posted.snapshot.totalCount + posted.count, items.length);
 
   /**
    * 1件の最新の内容を、表示中の位置のまま差し替える。表示していない投稿は、新しい投稿として末尾に加える。
@@ -524,12 +529,19 @@ export function QuestionConversation({ question, initial, viewerName, unavailabl
     });
   }
 
-  /** この画面で作成した投稿を件数に加える。同じ投稿を2回数えないよう、数えた ID を覚えておく。 */
+  /**
+   * この画面で作成した投稿を件数に加える。同じ投稿を2回数えないよう、数えた ID を覚えておく。
+   * - 作成を始めた後に画面を再取得していれば（表示中の取得結果が `startedWith` と違えば）、その件数に新しい投稿が
+   *   含まれるか分からないため、足さない。
+   * - どちらの場合も、作成の後に画面を取り直す。作成より前に始まった再取得が作成の後に届くと、新しい投稿を含まない件数に
+   *   数え直してしまうため。取り直しは前の再取得の後に反映されるため、最後は作成を含む件数になる。
+   */
   const counted = useRef(new Set<string>());
-  function created(responseId: string) {
+  function created(responseId: string, startedWith: unknown) {
     if (counted.current.has(responseId)) return;
     counted.current.add(responseId);
-    setPosted((current) => ({ ...current, count: current.count + 1 }));
+    setPosted((current) => (current.snapshot === startedWith ? { ...current, count: current.count + 1 } : current));
+    router.refresh();
   }
 
   function saved(view: ResponseView | null, responseId: string) {
@@ -598,7 +610,7 @@ export function QuestionConversation({ question, initial, viewerName, unavailabl
     || capabilities.canHide || capabilities.canRestore || capabilities.canReport);
 
   return (
-    <CreatedContext.Provider value={created}>
+    <CreatedContext.Provider value={{ snapshot: initial, created }}>
       {/* 質問を削除すると、この枠へフォーカスを移してから再取得する。枠は再取得の後も同じ要素として残る。 */}
       <div id={questionAreaId} className={styles.questionArea} tabIndex={-1}>
         <QuestionDetail

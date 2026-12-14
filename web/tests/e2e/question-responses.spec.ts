@@ -298,6 +298,69 @@ test("投稿の個別取得を待つ間に画面を再取得しても、件数�
   await expect(page.getByRole("heading", { level: 2, name: /^回答・コメント\s*1件$/ })).toBeVisible();
 });
 
+test("投稿の応答を待つ間に画面を再取得しても、件数を二重に数えない", async ({ page, baseURL }) => {
+  const [questionId] = await createQuestions(marker, [{ title: "応答を待つ間に数える質問" }]);
+  await signIn(page, baseURL!, "poc_s001");
+  await allowMutations(page, baseURL!);
+  const origin = canonicalOrigin ?? new URL(baseURL!).origin;
+  await page.context().route(/\/api\/v1\/questions\/[^/?]+\/resolution$/, async (route) => {
+    await route.fulfill({ response: await route.fetch({ headers: { ...await route.request().allHeaders(), origin } }) });
+  });
+  await page.goto(`/questions/${questionId}`);
+
+  // 回答を保存した後の POST の応答を止めている間に、解決状態を切り替えて画面を再取得する（サーバーの件数は新しい回答を含む）。
+  const post = await holdResponse(page, /\/api\/v1\/questions\/[^/?]+\/responses$/, "POST", origin);
+  await page.getByRole("textbox", { name: "回答の本文" }).fill("応答を待つ回答");
+  await page.getByRole("button", { name: "投稿する" }).click();
+  await post.received;
+  await page.getByRole("button", { name: "解決済みにする" }).click();
+  await expect(page.getByRole("button", { name: "未解決に戻す" })).toBeVisible();
+  await expect(page.getByText("1件の回答・コメント")).toBeVisible();
+  post.release();
+  await expect(page.getByText("応答を待つ回答", { exact: true })).toBeVisible();
+  await expect(page.getByText("1件の回答・コメント")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: /^回答・コメント\s*1件$/ })).toBeVisible();
+});
+
+test("投稿より前に始まった画面の再取得が投稿の後に届いても、件数に新しい投稿を含める", async ({ page, baseURL }) => {
+  const [questionId] = await createQuestions(marker, [{ title: "再取得が遅れて届く質問" }]);
+  // 1ページ（50件）を超える回答があり、読み込んだ投稿の数では全体の件数を補えない状態にする。
+  await createAnswers(questionId, "poc_s002", Array.from({ length: 51 }, (_, index) => `既存の回答${index + 1}`));
+  await signIn(page, baseURL!, "poc_s001");
+  await allowMutations(page, baseURL!);
+  const origin = canonicalOrigin ?? new URL(baseURL!).origin;
+  await page.context().route(/\/api\/v1\/questions\/[^/?]+\/resolution$/, async (route) => {
+    await route.fulfill({ response: await route.fetch({ headers: { ...await route.request().allHeaders(), origin } }) });
+  });
+  await page.goto(`/questions/${questionId}`);
+  await expect(page.getByText("51件の回答・コメント")).toBeVisible();
+
+  // 解決状態の切り替えに続く画面の再取得の応答（新しい回答を含まない件数）を、回答を投稿し終えるまで止める。
+  let release!: () => void;
+  let fetched!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const received = new Promise<void>((resolve) => { fetched = resolve; });
+  let held = false;
+  await page.route(new RegExp(`/questions/${questionId}(\\?.*)?$`), async (route) => {
+    if (held || route.request().method() !== "GET" || !await route.request().headerValue("rsc")) return route.fallback();
+    held = true;
+    const response = await route.fetch();
+    fetched();
+    await gate;
+    await route.fulfill({ response });
+  });
+  await page.getByRole("button", { name: "解決済みにする" }).click();
+  await received;
+  await page.getByRole("textbox", { name: "回答の本文" }).fill("再取得の後に届く回答");
+  await page.getByRole("button", { name: "投稿する" }).click();
+  await expect(page.getByText("再取得の後に届く回答", { exact: true })).toBeVisible();
+  await expect(page.getByText("52件の回答・コメント")).toBeVisible();
+  release();
+  await expect(page.getByRole("button", { name: "未解決に戻す" })).toBeVisible();
+  await expect(page.getByText("52件の回答・コメント")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: /^回答・コメント\s*52件$/ })).toBeVisible();
+});
+
 test("遅れて届いた個別取得の古い版で、表示中の新しい版を上書きしない", async ({ page, baseURL }) => {
   const [questionId] = await createQuestions(marker, [{ title: "別の画面でも編集する質問" }]);
   const answerId = await createAnswer(questionId, "poc_s002", "版1の回答");
