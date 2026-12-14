@@ -158,59 +158,98 @@ test("保存の応答を読めなかった場合は、同じ再送キーで送�
   await expect(form).toHaveCount(0);
 });
 
-test("保存できたか確認できないままキャンセルすると、保存されている最新の内容を取得して表示し、次の保存も競合しない", async ({ page, baseURL }) => {
+test("保存できたか確認できないままキャンセルすると、最新の内容を取得し、確定し得る送信が残る間は編集を終えない", async ({ page, baseURL }) => {
   // 並行して保存するほかのテストと版番号が競合しないよう、このテストだけで保存する利用者にする。
   await signIn(page, baseURL!, "poc_s001");
   const origin = canonicalOrigin ?? new URL(baseURL!).origin;
-  let truncateNext = true;
-  let failGet = true;
+  type Mode = "pass" | "truncate" | "drop";
+  let nextPatch: Mode = "pass";
+  let failNextGet = false;
+  const keys: string[] = [];
+  let dropped: { headers: Record<string, string>; body: string } | null = null;
   await page.route("**/api/v1/me/profile", async (route) => {
-    const method = route.request().method();
-    if (method === "GET" && failGet) {
-      // 1回目は、最新の内容を取得できない状態を再現する。
-      failGet = false;
+    const request = route.request();
+    if (request.method() === "GET" && failNextGet) {
+      failNextGet = false;
       return route.fulfill({ status: 503, contentType: "application/json", body: "{}" });
     }
-    if (method !== "PATCH") return route.continue();
-    const response = await route.fetch({ headers: { ...await route.request().allHeaders(), origin } });
-    if (truncateNext) {
+    if (request.method() !== "PATCH") return route.continue();
+    const headers: Record<string, string> = { ...await request.allHeaders(), origin };
+    keys.push(headers["idempotency-key"]);
+    const mode = nextPatch;
+    nextPatch = "pass";
+    if (mode === "drop") {
+      // 通信が先に切れ、サーバーにはまだ届いていない（処理中）状態を再現する。届くのはあとで送る。
+      const pick = ["content-type", "idempotency-key", "origin", "cookie"] as const;
+      dropped = { headers: Object.fromEntries(pick.filter((name) => headers[name]).map((name) => [name, headers[name]])), body: request.postData() ?? "" };
+      return route.abort("connectionreset");
+    }
+    const response = await route.fetch({ headers });
+    if (mode === "truncate") {
       // サーバーでは保存が確定し200を返したが、本文が途中で途切れた状態を再現する。
-      truncateNext = false;
       return route.fulfill({ status: response.status(), contentType: "application/json", body: "{\"data\":" });
     }
     await route.fulfill({ response });
   });
   await page.goto("/me/profile");
-  await openEditor(page);
 
   const form = page.getByRole("form", { name: "公開情報の編集" });
+  const shown = page.getByRole("region", { name: "公開情報" });
   const input = page.getByRole("textbox", { name: "職種の内容" });
-  const committed = `確定した職種 ${Date.now()}`;
-  await input.fill(committed);
-  await page.getByRole("button", { name: "保存する" }).click();
-  await expect(form.getByRole("alert")).toContainText("保存できたか確認できませんでした。");
-
-  // 最新の内容を取得できなければ、編集フォームのまま読み込み直す導線を出す。
+  const save = page.getByRole("button", { name: "保存する" });
   const cancel = page.getByRole("button", { name: "キャンセル" });
+  const saved = page.getByRole("status").filter({ hasText: "プロフィールを保存しました。" });
+
+  // ① 保存は確定したが応答を読めず、別の内容で保存し直すと 409 になる。
+  await openEditor(page);
+  const committed = `確定した職種 ${Date.now()}`;
+  nextPatch = "truncate";
+  await input.fill(committed);
+  await save.click();
+  await expect(form.getByRole("alert")).toContainText("保存できたか確認できませんでした。");
+  await input.fill(`競合する職種 ${Date.now()}`);
+  await save.click();
+  await expect(form.getByRole("alert")).toContainText("内容が更新されています。");
+
+  // 409 のあとのキャンセルも最新の内容を取得する。取得できなければ、編集フォームのまま読み込み直す導線を出す。
+  failNextGet = true;
   await cancel.click();
   await expect(form.getByRole("alert")).toContainText("保存されている内容を確認できませんでした。");
   await expect(form.getByRole("button", { name: "最新の内容を読み込む" })).toBeVisible();
-
   // 取得できれば、サーバーで確定していた内容を表示に戻す（保存前の値を表示しない）。
   await cancel.click();
   await expect(form).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: "保存されている最新の内容を表示しています。" })).toBeVisible();
   await expect(page.getByRole("button", { name: "編集する" })).toBeFocused();
-  await expect(page.getByRole("region", { name: "公開情報" }).getByText(committed, { exact: true })).toBeVisible();
+  await expect(shown.getByText(committed, { exact: true })).toBeVisible();
 
-  // 取得し直した版番号で送るため、続けて保存しても409にならない。
+  // ② 保存がまだ確定していない間にキャンセルすると、取得した版は送ったときのままなので、編集を終えない。
   await openEditor(page);
   await expect(input).toHaveValue(committed);
+  const late = `あとで確定する職種 ${Date.now()}`;
+  nextPatch = "drop";
+  await input.fill(late);
+  await save.click();
+  await expect(form.getByRole("alert")).toContainText("保存できたか確認できませんでした。");
+  await cancel.click();
+  await expect(form.getByRole("alert")).toContainText("保存の結果をまだ確認できないため、編集を終えられません。");
+  await expect(form).toBeVisible();
+
+  // その後、サーバーで保存が確定する。同じ内容で「保存する」を押すと、同じ再送キーで確定した結果を受け取る。
+  const response = await page.request.patch("/api/v1/me/profile", { headers: dropped!.headers, data: dropped!.body });
+  expect(response.status()).toBe(200);
+  await save.click();
+  await expect(saved).toBeVisible();
+  expect(keys.at(-1)).toBe(keys.at(-2));
+  await expect(shown.getByText(late, { exact: true })).toBeVisible();
+
+  // 確定した版番号を受け取っているため、続けて保存しても409にならない。
+  await openEditor(page);
   const next = `続けて保存した職種 ${Date.now()}`;
   await input.fill(next);
-  await page.getByRole("button", { name: "保存する" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "プロフィールを保存しました。" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "公開情報" }).getByText(next, { exact: true })).toBeVisible();
+  await save.click();
+  await expect(saved).toBeVisible();
+  await expect(shown.getByText(next, { exact: true })).toBeVisible();
 });
 
 test("入力エラーは項目の近くに表示し、入力した内容を保つ", async ({ page, baseURL }) => {

@@ -38,6 +38,8 @@ const unconfirmedMessage =
   "保存できたか確認できませんでした。内容を変えずにもう一度「保存する」を押すと、同じ保存として確認します。";
 const latestShownMessage = "保存できたか確認できなかったため、保存されている最新の内容を表示しています。";
 const latestFailedMessage = "保存されている内容を確認できませんでした。最新の内容を読み込んでください。";
+const stillUnconfirmedMessage =
+  "保存の結果をまだ確認できないため、編集を終えられません。送った内容のまま「保存する」を押すと、同じ保存として結果を確認します。保存しない場合は、最新の内容を読み込んでください。";
 
 function initialState(profile: MyProfile): FormState {
   const field = (name: FieldName): OptionalFieldState => ({
@@ -99,10 +101,16 @@ export function ProfileEditor({ profile }: { profile: MyProfile }) {
   const [notice, setNotice] = useState<FormNotice>(null);
   const [result, setResult] = useState<ResultStatus>(null);
   const [saving, setSaving] = useState(false);
-  /** 保存できたか確認できないまま編集をやめるときに、保存されている内容を取得し直している。 */
+  /** 編集をやめる前に、保存されている内容を取得し直している。 */
   const [checking, setChecking] = useState(false);
-  /** 応答を受け取れなかった送信。同じ内容で送り直すときは同じ再送キーを使い、二重に保存しない。 */
-  const pending = useRef<{ body: string; key: string } | null>(null);
+  /**
+   * 保存できたか確認できない送信と、送ったときの版番号。同じ内容で送り直すときは同じ再送キーを使い、二重に保存しない。
+   * 別の内容で送り直しても消さない（先の送信がまだ確定し得るため）。消すのは、保存が確定したときと、版が進んだと分かったとき
+   * （この版を前提にした送信は、もう確定しない）だけにする。
+   */
+  const unconfirmed = useRef<{ body: string; key: string; version: number } | null>(null);
+  /** 画面の公開情報と版番号が、保存されている状態と食い違っている可能性がある（確認できない送信・409 のあと）。 */
+  const mayBeStale = useRef(false);
 
   // 表示と編集を切り替えたあとのフォーカス先。編集を始めたらフォームの見出し、終えたら「編集する」。
   const focusAfterSwitch = useRef<"form" | "edit" | null>(null);
@@ -131,13 +139,15 @@ export function ProfileEditor({ profile }: { profile: MyProfile }) {
   }
 
   /**
-   * 変更を捨てて表示に戻る。保存できたか確認できない送信があるときは、サーバーでは保存が確定している場合があるため、
+   * 変更を捨てて表示に戻る。保存できたか確認できない送信や 409 のあとは、サーバーでは別の版が確定している場合があるため、
    * 保存されている内容と版番号を取得し直してから戻る（古い版番号のまま次の保存を送ると 409 になる）。
-   * 取得できなければ、編集フォームのまま最新の内容を読み込む導線を出す。
+   * - 取得できなければ、編集フォームのまま最新の内容を読み込む導線を出す。
+   * - 確認できない送信があり、取得した版がその送信の前提の版のままなら、その送信はまだ確定し得る（サーバーで処理中など）。
+   *   表示に戻ると古い内容のまま残るため、編集フォームにとどまり、同じ再送キーで結果を確認できるようにする。
    */
   async function cancel() {
     if (saving || checking) return;
-    if (!pending.current) {
+    if (!mayBeStale.current) {
       backToDisplay();
       return;
     }
@@ -155,7 +165,12 @@ export function ProfileEditor({ profile }: { profile: MyProfile }) {
         setNotice({ message: latestFailedMessage, reload: true });
         return;
       }
-      pending.current = null;
+      if (unconfirmed.current && latest.version <= unconfirmed.current.version) {
+        setNotice({ message: stillUnconfirmedMessage, reload: true });
+        return;
+      }
+      unconfirmed.current = null;
+      mayBeStale.current = false;
       setVersion(latest.version);
       setSaved({ displayName: latest.displayName, searchOptIn: latest.searchOptIn, optionalFields: latest.optionalFields });
       setResult({ message: latestShownMessage, saved: false });
@@ -191,8 +206,8 @@ export function ProfileEditor({ profile }: { profile: MyProfile }) {
       searchOptIn: submitted.searchOptIn,
       optionalFields: Object.fromEntries(optionalFieldOrder.map((field) => [field, submitted.optionalFields[field]])),
     });
-    const key = pending.current?.body === body ? pending.current.key : crypto.randomUUID();
-    pending.current = { body, key };
+    const key = unconfirmed.current?.body === body ? unconfirmed.current.key : crypto.randomUUID();
+    const sentVersion = version;
     setSaving(true);
     setNotice(null);
     try {
@@ -210,7 +225,11 @@ export function ProfileEditor({ profile }: { profile: MyProfile }) {
       }
 
       // 保存されたか確認できない間は、同じ内容なら同じ再送キーで送り直せるように送信内容を保つ。
-      if (outcome.kind !== "unconfirmed") pending.current = null;
+      // 保存の確定と 409（版が進んだ）では、確認できない送信はもう確定しないため消す。
+      if (outcome.kind === "unconfirmed") unconfirmed.current = { body, key, version: sentVersion };
+      if (outcome.kind === "saved" || outcome.kind === "conflict") unconfirmed.current = null;
+      if (outcome.kind === "unconfirmed" || outcome.kind === "conflict") mayBeStale.current = true;
+      if (outcome.kind === "saved") mayBeStale.current = false;
       switch (outcome.kind) {
         case "saved":
           setVersion(outcome.version);
