@@ -639,3 +639,107 @@ test("管理者はモバイル幅・キーボードでイベント申請を審�
     await removeEvents(marker);
   }
 });
+
+test("AC-06 学校職員が管理者により非表示中のイベントを編集すると、審査を経ずに保存して自分のイベントの詳細へ移る", async ({ page, baseURL }) => {
+  const marker = `e2e-event-staff-hidden-${Date.now()}`;
+  const [eventId] = await createEvents(marker, [{ title: "職員の非表示中", hidden: true, author: "poc_school" }]);
+  try {
+    await signInForEventForms(page, baseURL!, "poc_school");
+    await page.goto(`/me/events/${eventId}/edit`);
+    await expect(page.getByText("保存すると公開内容が更新されますが、管理者による非表示は続きます。")).toBeVisible();
+    await page.getByRole("textbox", { name: /タイトル/ }).fill(`${marker} 職員の非表示中（更新）`);
+    await page.getByRole("button", { name: "編集を保存する" }).click();
+
+    // 一般の詳細（非表示中は404）ではなく、自分のイベントの詳細（EV-04）へ移る。
+    await expect(page).toHaveURL(`/me/events?event=${eventId}`);
+    await expect(page.getByRole("heading", { level: 1, name: `${marker} 職員の非表示中（更新）` })).toBeVisible();
+    await expect(page.getByText("管理者により非表示になっています。一般の一覧・詳細には表示されません。")).toBeVisible();
+    expect(await eventRequestsOf(eventId)).toEqual([]);
+  } finally {
+    await removeEvents(marker);
+  }
+});
+
+test("AC-07 自分のイベントの一覧をページ送りし、結果の見出しへフォーカスを移して、詳細から同じページへ戻れる", async ({ page, baseURL }) => {
+  const marker = `e2e-my-event-pages-${Date.now()}`;
+  await createEvents(marker, Array.from({ length: 21 }, (_, index) => ({ title: `ページ送り ${String(index).padStart(2, "0")}` })));
+  try {
+    await signIn(page, baseURL!, "poc_s001");
+    await page.goto("/me/events");
+    // 並行するテストも poc_s001 のイベントを作るため、件数は21件以上として確かめる。
+    const results = page.getByRole("heading", { level: 2, name: /^イベント \d+件$/ });
+    const pager = page.getByRole("navigation", { name: "自分のイベント一覧のページ" });
+    await expect(pager).toContainText(/全\d+件中 1〜20件目/);
+    await pager.getByRole("link", { name: /^次へ/ }).press("Enter");
+    await expect(page).toHaveURL(/\/me\/events\?cursor=[^&]+&page=2$/);
+    await expect(results).toBeFocused();
+    await expect(pager).toContainText(/全\d+件中 21〜/);
+
+    const listUrl = page.url();
+    await page.getByRole("main").getByRole("heading", { level: 3 }).first().getByRole("link").click();
+    await expect(page).toHaveURL(/event=[0-9a-f-]{36}$/);
+    await page.getByRole("link", { name: "自分のイベントへ" }).click();
+    await expect(page).toHaveURL(listUrl);
+    await pager.getByRole("link", { name: /^前へ/ }).click();
+    await expect(page).toHaveURL("/me/events");
+    await expect(results).toBeFocused();
+  } finally {
+    await removeEvents(marker);
+  }
+});
+
+test("AC-08 開始日が過ぎた審査中の新規申請は、開催日の修正が必要なことと審査されない理由を案内する", async ({ page, baseURL }) => {
+  const marker = `e2e-event-date-${Date.now()}`;
+  const [request] = await createEventRequests(marker, [{ title: "開始日が過ぎた申請", status: "pending", pastStart: true }]);
+  try {
+    await signIn(page, baseURL!, "poc_s001");
+    const notice = "開始日が過ぎています。開始日を今日以降に修正するまで、この申請は審査されません。";
+    await page.goto(`/me/events?event=${request.eventId}`);
+    await expect(page.getByText("開催日の修正が必要").first()).toBeVisible();
+
+    await page.goto(`/me/events?event=${request.eventId}&request=${request.requestId}`);
+    await expect(page.getByText(notice)).toBeVisible();
+    await page.getByRole("link", { name: "申請内容を修正する" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: notice })).toBeVisible();
+    const startsAt = page.getByLabel(/開始日時/);
+    await expect(startsAt).toHaveAttribute("aria-invalid", "true");
+    await expect(startsAt).toHaveAccessibleDescription(/開始日は今日以降の日付にしてください。/);
+  } finally {
+    await removeEvents(marker);
+  }
+});
+
+/** 今フォーカスしている要素が、固定ヘッダーの下に隠れていないことを確かめる（「本文へ移動」とヘッダーの中の要素は除く）。 */
+async function expectFocusBelowHeader(page: Page) {
+  const position = await page.evaluate(() => {
+    const header = document.querySelector("header")!;
+    const active = document.activeElement as HTMLElement | null;
+    if (!active || active === document.body || header.contains(active) || active.closest("a[href='#main-content']")) return null;
+    return { name: active.textContent?.trim().slice(0, 30), top: active.getBoundingClientRect().top, headerBottom: header.getBoundingClientRect().bottom };
+  });
+  if (position) expect(position.top, `${position.name} がヘッダーに隠れている`).toBeGreaterThanOrEqual(position.headerBottom - 1);
+}
+
+test("AC-03 モバイル幅でキーボードのフォーカスを前後に動かしても、フォーカスした要素が固定ヘッダーに隠れない", async ({ page, baseURL }) => {
+  const marker = `e2e-event-focus-${Date.now()}`;
+  const [eventId] = await createEvents(marker, [{ title: "フォーカスの確認", externalUrl: "https://example.com/focus" }]);
+  try {
+    await page.setViewportSize({ width: 390, height: 640 });
+    await signIn(page, baseURL!, "poc_s001");
+    for (const path of ["/events", `/events/${eventId}`, `/me/events?event=${eventId}`, `/me/events/${eventId}/edit`]) {
+      await page.goto(path);
+      await page.locator("body").click({ position: { x: 1, y: 1 } });
+      // 下へ進めてから戻る。戻るときに上へスクロールするため、ヘッダーに隠れやすい。
+      for (let index = 0; index < 25; index += 1) {
+        await page.keyboard.press("Tab");
+        await expectFocusBelowHeader(page);
+      }
+      for (let index = 0; index < 25; index += 1) {
+        await page.keyboard.press("Shift+Tab");
+        await expectFocusBelowHeader(page);
+      }
+    }
+  } finally {
+    await removeEvents(marker);
+  }
+});

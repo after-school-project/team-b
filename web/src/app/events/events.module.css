@@ -3,9 +3,10 @@
  * Events.module.css に従う。ページの枠・タブ・結果の見出し・空の状態はお知らせ（notices.module.css）、検索の面は
  * Q&A一覧（questions/page.module.css）、自分のイベントの面は自分のお知らせ（my-notices.module.css）のものを使う。
  * 案内の表し方：
- * - 公開の詳細（EV-02）の開催中止・開催終了と外部リンクの注意は、`web/` の今の表し方（枠線）のまま。左端の線を外すかは
- *   §14「フェーズ2で確認すること」で未決のため、モックの左端の線は入れない。
- * - 自分のイベント・申請詳細（EV-04・EV-05）の案内は、左端の線を付けず背景色だけで示す（§14 の決定。§8.5）。
+ * - 開催中止・開催終了・開始日の修正が必要な申請の案内は、基準のモックのとおり左端の線を付ける（注意の案内ではない）。
+ * - 公開の詳細（EV-02）の外部リンクの注意は、`web/` の今の表し方（枠線）のまま。注意の案内の左端の線を外すかは
+ *   §14「フェーズ2で確認すること」で未決のため（#139 の対象外）、モックの左端の線は入れない。
+ * - 自分のイベント・申請詳細（EV-04・EV-05）の注意の案内（審査中の編集申請など）は、左端の線を付けず背景色だけで示す（§14 の決定。§8.5）。
  */
 
 /* ---------- 一覧の行（EV-01・EV-04） ---------- */
@@ -302,36 +303,38 @@
   font-size: 13px;
 }
 
-/* 中止・終了の案内。見出しの下、開催情報より先に置く。表し方は `web/` の今のまま（このファイルの先頭の注記）。 */
+/* 中止・終了の案内。見出しの下、開催情報より先に置く（基準のモックのとおり。このファイルの先頭の注記）。 */
 .cancelled,
 .ended {
   margin: var(--space-6) 0 0;
-  padding: var(--space-3);
-  border-radius: var(--radius-card);
-}
-
-.cancelled {
-  border: 1px solid var(--color-warning);
-  color: var(--color-warning);
-  background: var(--color-warning-bg);
+  padding: var(--space-4);
+  border-left: 4px solid var(--color-danger);
+  border-radius: 0 var(--radius-card) var(--radius-card) 0;
+  background: var(--color-danger-bg);
 }
 
 .cancelled h2 {
   margin: 0;
-  color: inherit;
-  font-size: 1.125rem;
-  line-height: 1.45;
+  color: var(--color-danger);
+  font-size: 16px;
+  font-weight: 700;
 }
 
 .cancelled p {
   margin: var(--space-2) 0 0;
+  color: var(--color-heading);
+  font-size: 14px;
+  line-height: 1.7;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
 .ended {
-  border: 1px solid var(--color-border);
-  background: var(--color-surface-subtle);
+  border-left-color: var(--color-neutral);
+  color: var(--color-heading);
+  background: var(--color-neutral-bg);
+  font-size: 14px;
+  font-weight: 600;
 }
 
 /* 狭い画面は開催情報を先に、広い画面は内容の右（340px）に置く。 */
@@ -506,10 +509,11 @@
   font-weight: 600;
 }
 
-/* 開催中止の案内（本人向け）。左端の線を付けず、背景色だけで示す（§8.5）。 */
+/* 開催中止の案内（本人向け）。基準のモックのとおり左端の線を付ける。§14 で線を外すと決めたのは注意の案内だけ。 */
 .cancelledPanel {
   padding: var(--space-4);
-  border-radius: var(--radius-card);
+  border-left: 4px solid var(--color-danger);
+  border-radius: 0 var(--radius-card) var(--radius-card) 0;
   background: var(--color-danger-bg);
 }
 
@@ -529,10 +533,11 @@
   overflow-wrap: anywhere;
 }
 
-/* 開催終了・取り下げ済みの案内（操作できないことを伝える）。 */
+/* 開催終了・取り下げ済みの案内（操作できないことを伝える。基準のモックのとおり左端の線を付ける）。 */
 .endedPanel {
   margin: 0;
   padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--color-neutral);
   color: var(--color-heading);
   background: var(--color-neutral-bg);
   font-size: 14px;
@@ -540,10 +545,11 @@
   line-height: 1.7;
 }
 
-/* 開始日の修正が必要な申請の案内。 */
+/* 開始日の修正が必要な申請の案内（エラー。左端の線あり。§8.5。注意の案内とは違い線を残す）。 */
 .dangerNote {
   margin: 0;
   padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--color-danger);
   color: var(--color-danger);
   background: var(--color-danger-bg);
   font-size: 14px;
