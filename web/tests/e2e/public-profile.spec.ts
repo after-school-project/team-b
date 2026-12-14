@@ -147,6 +147,28 @@ test("該当者がいない検索と、形式の誤った年度を画面内で�
   await expect(page.getByRole("textbox", { name: "入学年度" })).not.toHaveAttribute("aria-invalid");
 });
 
+test("不正な年度を入力して絞り込みを閉じても、検索すると年度の修正を案内する", async ({ page, baseURL }) => {
+  await signIn(page, baseURL!, "poc_s001");
+  await page.goto("/alumni");
+  await openFilters(page);
+  const year = page.getByRole("textbox", { name: "卒業年度" });
+  await year.fill("26");
+  const disclosure = page.getByRole("search").locator("details");
+  const summary = page.getByRole("alert").filter({ hasText: "検索条件を確認してください。（1件）" });
+
+  // 同じ条件の再送でも、閉じた絞り込みを開き直す。
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await disclosure.locator("summary").press("Enter");
+    await expect(disclosure).not.toHaveAttribute("open", "");
+
+    await page.getByRole("button", { name: "検索する" }).press("Enter");
+    await expect(summary).toBeFocused();
+    await expect(disclosure).toHaveAttribute("open", "");
+    await expect(year).toHaveValue("26");
+    await expect(year).toHaveAccessibleDescription(/卒業年度は4桁の半角数字で入力してください。/);
+  }
+});
+
 test("キーワードと学科はコードポイントで100文字まで送信でき、超えた場合は入力を保って案内する", async ({ page, baseURL }) => {
   await signIn(page, baseURL!, "poc_s001");
   for (const [label, name] of [["キーワード", "q"], ["学科", "department"]] as const) {

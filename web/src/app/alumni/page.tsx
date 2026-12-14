@@ -56,14 +56,16 @@ export default async function AlumniPage({ searchParams }: { searchParams: Promi
   }
 
   const hrefs = cursorPageHrefs("/alumni", filters, position, result.kind === "ok" ? result.page.nextCursor : null);
+  const renderKey = crypto.randomUUID();
 
   return (
     <AppShell viewer={shell} bleed>
       <PageHeader label="ALUMNI" even title="卒業生検索" description="卒業生検索への掲載を希望した、卒業生と卒業予定の在校生を探せます。" />
 
       <div className={styles.page}>
-        {/* 適用中の条件が変わる画面内の遷移（共通ナビなど）では、未送信の入力を残さず入力欄を作り直す。 */}
-        <AlumniSearchForm key={hrefs.firstHref} values={values} errors={result.kind === "fields" ? result.errors : {}} />
+        {/* 条件が変わったときは入力欄を作り直す。同じ条件を再送しても、欄に誤りがあれば絞り込みを開き直す。 */}
+        <AlumniSearchForm key={result.kind === "fields" ? renderKey : hrefs.firstHref}
+          values={values} errors={result.kind === "fields" ? result.errors : {}} />
 
         {result.kind === "invalid" ? (
           <div id={resultErrorId} className={styles.error} role="alert" tabIndex={-1}>
@@ -83,7 +85,7 @@ export default async function AlumniPage({ searchParams }: { searchParams: Promi
         ) : null}
       </div>
       {/* サーバーで描画するたびに作り直し、検索・ページ送りの後なら結果の見出しなどへフォーカスを移す。 */}
-      <ResultsFocus key={crypto.randomUUID()}
+      <ResultsFocus key={renderKey}
         targetId={result.kind === "fields" ? alumniFormErrorId : result.kind === "invalid" ? resultErrorId : alumniResultsId} />
     </AppShell>
   );

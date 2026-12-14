@@ -50,7 +50,7 @@ function AlumniField({ id, name, label, value, error, help, sharedHelpId, input,
   );
 }
 
-const yearInput = { inputMode: "numeric", pattern: "[0-9]{4}", maxLength: 4 } as const;
+const yearInput = { inputMode: "numeric", maxLength: 4 } as const;
 
 /** 折りたたみの見出しに出す、現在の絞り込み。例：「IT学科・2026年度卒業」「すべての学科・すべての年度」。 */
 function filterSummary({ department, entryYear, graduationYear }: AlumniFilterValues) {
@@ -86,8 +86,9 @@ export function AlumniSearchForm({ values, errors }: { values: AlumniFilterValue
 
   return (
     <>
+      {/* 閉じた絞り込みの欄もサーバーで検証し、入力を保って欄ごとのエラーを表示する。 */}
       <form ref={searchForm} className={styles.search} action="/alumni" method="get" role="search" aria-label="卒業生の検索条件"
-        onSubmit={navigate}>
+        noValidate onSubmit={navigate}>
         {errorCount > 0 ? (
           <p id={alumniFormErrorId} className={styles.formError} role="alert" tabIndex={-1}>
             検索条件を確認してください。（{errorCount}件）
