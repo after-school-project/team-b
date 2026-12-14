@@ -69,6 +69,16 @@
   border-bottom-color: rgb(255 255 255 / 28%); /* 写真の上の区切り線（装飾） */
 }
 
+/*
+ * スクロールしてヒーローの途中にある間。ヒーローの上端のスクリムが上へ動き、ヘッダーの背面に外壁や見出しの白が来るため、
+ * 背景を半透明の紺にする。背面が真っ白でも白い文字と 6.4:1 以上になる濃さ（§3.4）。ぼかしは見た目のためで、比はぼかしに頼らない。
+ */
+.headerOnHeroScrolled {
+  background: rgb(20 31 64 / 72%);
+  backdrop-filter: blur(12px);
+  border-bottom-color: rgb(255 255 255 / 16%); /* 装飾 */
+}
+
 /* マイメニューと狭い画面のメニューは白い面のため、ヒーローの上のヘッダーの白い枠を引き継がず、通常の枠の色に戻す。 */
 .headerOnHero .popover,
 .headerOnHero .mobilePanel {

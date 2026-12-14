@@ -22,7 +22,7 @@ const noticeOriginLabels = { school: "学校公式", alumni: "卒業生" } as co
 
 /**
  * 画面に出す開催予定のイベントの件数（docs/DESIGN.md §9.2）。広い画面の2列のカードを2段でそろえる。
- * 取得（`readHomeEntries`・API-COM-02）は既存設計のとおり5件のままにし、画面でだけ先頭の4件を表示する（2026-12-14 承認者の指示）。
+ * 取得（`readHomeEntries`・API-COM-02）は既存設計のとおり5件のままにし、画面でだけ先頭の4件を表示する（2026-12-14 承認者の決定。Issue #136 のコメントと AC-08）。
  */
 const HOME_EVENT_DISPLAY_LIMIT = 4;
 

@@ -16,7 +16,7 @@ export type AppShellProps = {
   unreadNotificationCount?: number;
   /**
    * 全面のヒーローがある画面（ホーム。docs/DESIGN.md §7.1）。ヘッダーを画面の上に固定してヒーローに重ね、
-   * 本文の余白と最大幅を外す（各領域が自分で幅をそろえる）。ヒーローは `useHeroHeaderOverlap` でヘッダーの見え方を切り替える。
+   * 本文の余白と最大幅を外す（各領域が自分で幅をそろえる）。ヒーローは `useHeroHeaderPosition` でヘッダーの見え方を切り替える。
    */
   hero?: boolean;
   children: ReactNode;

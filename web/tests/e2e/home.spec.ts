@@ -662,15 +662,25 @@ for (const viewport of [{ width: 375, height: 812 }, { width: 1280, height: 800 
   });
 }
 
-test("ヘッダーはヒーローの上では透明で、ヒーローを過ぎると白い背景に戻る", async ({ page, baseURL }) => {
+test("ヘッダーはページの先頭では透明、ヒーローの途中では半透明の紺、ヒーローを過ぎると白い背景にする", async ({ page, baseURL }) => {
   await signIn(page, baseURL!, "poc_s001");
   await page.goto("/");
   const header = page.getByRole("banner");
-  await expect.poll(() => header.evaluate((element) => getComputedStyle(element).backgroundColor))
-    .toBe("rgba(0, 0, 0, 0)");
+  const headerColors = () => header.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { background: style.backgroundColor, color: style.color };
+  });
+  await expect.poll(headerColors).toEqual({ background: "rgba(0, 0, 0, 0)", color: "rgb(255, 255, 255)" });
+
+  // ヒーローの上端のスクリムが上へ動いた位置でも、白い文字の背面を紺で暗くする（§3.4）。
+  await page.evaluate(() => window.scrollTo(0, 160));
+  await expect.poll(headerColors).toEqual({ background: "rgba(20, 31, 64, 0.72)", color: "rgb(255, 255, 255)" });
+
   await page.getByRole("heading", { level: 2, name: "新着のお知らせ", exact: true }).scrollIntoViewIfNeeded();
-  await expect.poll(() => header.evaluate((element) => getComputedStyle(element).backgroundColor))
-    .toBe("rgb(255, 255, 255)");
+  await expect.poll(headerColors).toEqual({ background: "rgb(255, 255, 255)", color: expect.not.stringMatching(/^rgb\(255, 255, 255\)$/) });
+
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect.poll(headerColors).toEqual({ background: "rgba(0, 0, 0, 0)", color: "rgb(255, 255, 255)" });
 });
 
 test("開催予定のイベントは、画面に4件まで、幅1280pxでは2列2段のカードで表示する", async ({ page, baseURL }) => {

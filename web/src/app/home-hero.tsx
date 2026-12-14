@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type MouseEvent } from "react";
-import { useHeroHeaderOverlap } from "@/components/app-shell/HeroHeader";
+import { useHeroHeaderPosition } from "@/components/app-shell/HeroHeader";
 import { VisuallyHidden } from "@/components/ui";
 import { cx } from "@/components/ui/cx";
 import { HERO_LIGHTING_RECHECK_MS, heroLightingAt, type HeroLighting } from "./home-hero-lighting";
@@ -41,7 +41,7 @@ export function HomeHero({ initialLighting, contentId, contentHeadingId }: HomeH
   const imageRef = useRef<HTMLImageElement>(null);
   const [lighting, setLighting] = useState<HeroLighting>(initialLighting);
   const [loadedLighting, setLoadedLighting] = useState<HeroLighting | null>(null);
-  const setHeaderOnHero = useHeroHeaderOverlap();
+  const setHeaderPosition = useHeroHeaderPosition();
   const imageDir = HERO_IMAGE_DIR[lighting];
 
   useEffect(() => {
@@ -70,9 +70,10 @@ export function HomeHero({ initialLighting, contentId, contentHeadingId }: HomeH
     const update = () => {
       frame = 0;
       const rect = hero.getBoundingClientRect();
-      // ヒーローの下端がヘッダーより下にある間は、ヘッダーを透明・白い文字にする。
+      // ヒーローの下端がヘッダーより下にある間は、ヘッダーを白い文字にする。背景は、ページの先頭では透明にし、
+      // スクロールした後はヒーローの上端のスクリムが上へ動いてヘッダーの背面が明るくなるため、半透明の紺にする。
       const headerHeight = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--header-height")) || 64;
-      setHeaderOnHero(rect.bottom > headerHeight);
+      setHeaderPosition(rect.bottom <= headerHeight ? "off" : rect.top < -0.5 ? "scrolled" : "top");
       // 背景をスクロールより遅く動かして奥行きを出す。動きを減らす設定では動かさない（§11）。
       const progress = reducedMotion.matches ? 0 : Math.min(Math.max(-rect.top / rect.height, 0), 1);
       hero.style.setProperty("--hero-parallax", progress.toFixed(4));
@@ -89,9 +90,9 @@ export function HomeHero({ initialLighting, contentId, contentHeadingId }: HomeH
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
       reducedMotion.removeEventListener("change", schedule);
-      setHeaderOnHero(false);
+      setHeaderPosition("off");
     };
-  }, [setHeaderOnHero]);
+  }, [setHeaderPosition]);
 
   // ページ内の移動（スクロール）はリンクのまま行い、移動先の見出しへフォーカスも移して、続けて Tab で一覧へ進めるようにする。
   const moveFocusToContent = (event: MouseEvent<HTMLAnchorElement>) => {
