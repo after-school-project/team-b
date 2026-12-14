@@ -9,8 +9,8 @@ import styles from "./Pager.module.css";
 export type PagerProps = {
   /** ナビゲーションの名前（例：「検索結果のページ」）。 */
   label: string;
-  /** 今のページ（1から）。 */
-  page: number;
+  /** 今のページ（1から）。ページ送りを入れる前の URL から開いて何ページ目か分からないときは null。 */
+  page: number | null;
   /** 1ページの件数（API の limit）。 */
   pageSize: number;
   /** 全体の件数（API の totalCount）。 */
@@ -51,11 +51,17 @@ export type PagerProps = {
  *   - 次のページがないのに、今のページで全体の件数に届かない（例：先頭側に追加され、最後のページで全体に届かない）
  * - 今のページの範囲は、実際に取得した件数から示す。
  * - 読み上げでは、ボタンに移る先の範囲（例：「前へ（1〜20件目）」）を、今の位置に「3ページ中2ページ目」を添える。
+ * - 何ページ目か分からない（page が null。ページ送りを入れる前の URL から開いた）ときは、件数の範囲と今の位置の代わりに
+ *   全体の件数と表示中の件数を示し、「最初のページへ」と「次へ」を置く。取得した件数が0件のときだけ、結果が変わった案内を出す。
  * 一覧の取得はカーソル方式（API-DEC-06）のまま。何ページ目かと前のページのカーソルは画面側で URL に持つ。
  */
 export function Pager({
   label, page, pageSize, totalCount, itemCount, prevHref, nextHref, firstHref, changedMessage, onNavigate, className,
 }: PagerProps) {
+  if (page === null) {
+    return <UnknownPositionPager label={label} totalCount={totalCount} itemCount={itemCount} nextHref={nextHref}
+      firstHref={firstHref} changedMessage={changedMessage} onNavigate={onNavigate} className={className} />;
+  }
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
   const start = (page - 1) * pageSize + 1;
   const end = start + itemCount - 1;
@@ -109,6 +115,48 @@ export function Pager({
             onClick={onNavigate}
           >
             次へ<VisuallyHidden>（{range(page + 1)}）</VisuallyHidden>
+            <ChevronRightIcon size={18} />
+          </Link>
+        ) : (
+          <span />
+        )}
+      </div>
+    </nav>
+  );
+}
+
+/** 何ページ目か分からない位置のページ送り（`Pager` の page が null）。 */
+function UnknownPositionPager({ label, totalCount, itemCount, nextHref, firstHref, changedMessage, onNavigate, className }:
+  Pick<PagerProps, "label" | "totalCount" | "itemCount" | "nextHref" | "firstHref" | "changedMessage" | "onNavigate" | "className">) {
+  if (itemCount === 0) {
+    return (
+      <nav className={cx(styles.pager, className)} aria-label={label}>
+        <p className={styles.changed}>
+          {changedMessage ?? "一覧が変わったため、このページに表示できるものはありません。最初のページから確認してください。"}
+        </p>
+        <Link className={buttonClassName({ variant: "secondary" })} href={firstHref} onClick={onNavigate}>
+          最初のページを表示
+        </Link>
+      </nav>
+    );
+  }
+  return (
+    <nav className={cx(styles.pager, className)} aria-label={label}>
+      <p className={styles.range}>全{totalCount}件のうち、続きの{itemCount}件</p>
+      <div className={styles.controls}>
+        <Link className={buttonClassName({ variant: "secondary", className: styles.step })} href={firstHref} onClick={onNavigate}>
+          <ChevronLeftIcon size={18} />
+          最初のページへ
+        </Link>
+        <span />
+        {nextHref ? (
+          <Link
+            className={buttonClassName({ variant: "secondary", className: cx(styles.step, styles.next) })}
+            href={nextHref}
+            rel="next"
+            onClick={onNavigate}
+          >
+            次へ
             <ChevronRightIcon size={18} />
           </Link>
         ) : (

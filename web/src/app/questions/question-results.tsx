@@ -16,8 +16,8 @@ type QuestionResultsProps = {
   page: PageInfo;
   /** 検索条件を指定しているか。 */
   filtered: boolean;
-  /** 今のページ（1から）。 */
-  pageNumber: number;
+  /** 今のページ（1から）。ページ送りを入れる前の URL（`cursor` だけ）では分からないため null。 */
+  pageNumber: number | null;
   /** 検索条件を保ったまま最初のページ・前後のページを表示するURL。端のページでは null。 */
   firstPageHref: string;
   prevPageHref: string | null;
@@ -31,7 +31,7 @@ type QuestionResultsProps = {
  */
 export function QuestionResults({ items, page, filtered, pageNumber, firstPageHref, prevPageHref, nextPageHref }: QuestionResultsProps) {
   // 2ページ目以降が空になったときは、ページ送りの案内だけを出す。
-  const emptyAfterFirst = items.length === 0 && pageNumber > 1;
+  const emptyAfterFirst = items.length === 0 && pageNumber !== 1;
   return (
     <section className={styles.results} aria-labelledby={questionResultsId}>
       <h2 id={questionResultsId} className={styles.resultsTitle} tabIndex={-1}>

@@ -6,16 +6,20 @@ import { ApiError } from "@/api/response";
 import type { ScreenSearchParams } from "@/auth/screen";
 import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAppScreen } from "@/components/app-shell/screen";
+import { ArrowLeftIcon } from "@/components/icons/Icons";
+import { PageHeader } from "@/components/ui";
 import { readForScreen } from "@/db/screen-read";
-import { buttonClassName } from "@/components/ui";
 import { loadMyNotice } from "@/notices/notices";
-import { NoticeBreadcrumbs } from "@/app/notices/components";
 import { NoticeForm } from "@/app/notices/notice-forms";
 import { myNoticeHref, noticeListPosition } from "@/app/notices/notice-links";
-import styles from "@/app/notices/notices.module.css";
+import formStyles from "@/app/questions/question-form.module.css";
 
 export const metadata: Metadata = { title: "お知らせを編集" };
 
+/**
+ * NO-03 お知らせの編集（docs/DESIGN.md §8.6・§9.11）。学校職員はすぐに反映（管理者により非表示中は非表示のまま保存）、
+ * 卒業生は審査に提出する。審査中・削除済みなど編集できない状態では、理由と戻り先だけを示す。
+ */
 export default async function EditNoticePage({ params, searchParams }: {
   params: Promise<{ noticeId: string }>;
   searchParams: Promise<ScreenSearchParams>;
@@ -40,22 +44,19 @@ export default async function EditNoticePage({ params, searchParams }: {
     ? notice.publicationState === "hidden" ? "hidden" : "publish"
     : "review";
   return (
-    <AppShell viewer={shell}>
-      <div className={styles.formPage}>
-        <NoticeBreadcrumbs items={[
-          { label: "自分のお知らせ", href: myNoticeHref({}, position) },
-          { label: (notice.deletedContent ?? notice.publicContent)?.title ?? "お知らせ詳細", href: cancelHref },
-          { label: "編集" },
-        ]} />
+    <AppShell viewer={shell} bleed>
+      <PageHeader compact label="EDIT" title="お知らせを編集"
+        back={<Link className={formStyles.back} href={myNoticeHref({}, position)}><ArrowLeftIcon size={18} />自分のお知らせへ</Link>} />
+      <div className={formStyles.page}>
         {notice.capabilities.canEdit && notice.publicContent ? (
           <NoticeForm key={notice.id} mode="edit" submission={submission} initialContent={notice.publicContent}
+            hidden={notice.publicationState === "hidden"}
             noticeId={notice.id} expectedVersion={notice.version} cancelHref={cancelHref} listSearch={position.toString()} />
         ) : (
-          <>
-            <h1 className={styles.title}>編集できません</h1>
-            <p className={styles.lead}>審査中、削除済み、または編集できない状態のお知らせです。</p>
-            <Link className={buttonClassName({ variant: "secondary", className: styles.fitContent })} href={cancelHref}>お知らせ詳細へ戻る</Link>
-          </>
+          <div className={formStyles.restricted}>
+            <p>審査中、削除済み、または編集できない状態のお知らせです。</p>
+            <Link href={cancelHref}>お知らせ詳細へ戻る</Link>
+          </div>
         )}
       </div>
     </AppShell>
