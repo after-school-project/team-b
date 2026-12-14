@@ -104,11 +104,12 @@ export function ProfileEditor({ profile }: { profile: MyProfile }) {
   /** 編集をやめる前に、保存されている内容を取得し直している。 */
   const [checking, setChecking] = useState(false);
   /**
-   * 保存できたか確認できない送信と、送ったときの版番号。同じ内容で送り直すときは同じ再送キーを使い、二重に保存しない。
-   * 別の内容で送り直しても消さない（先の送信がまだ確定し得るため）。消すのは、保存が確定したときと、版が進んだと分かったとき
+   * 保存できたか確認できない送信を、送信内容（前提の版番号を含む）ごとに、再送キーと前提の版番号とともに保つ。
+   * 同じ内容で送り直すときは、その内容の再送キーを使い、確定済みの結果を受け取る（二重に保存しない）。
+   * 別の内容で送っても消さない（先の送信がまだ確定し得るため）。消すのは、保存が確定したときと、版が進んだと分かったとき
    * （この版を前提にした送信は、もう確定しない）だけにする。
    */
-  const unconfirmed = useRef<{ body: string; key: string; version: number } | null>(null);
+  const unconfirmed = useRef(new Map<string, { key: string; version: number }>());
   /** 画面の公開情報と版番号が、保存されている状態と食い違っている可能性がある（確認できない送信・409 のあと）。 */
   const mayBeStale = useRef(false);
 
@@ -165,11 +166,11 @@ export function ProfileEditor({ profile }: { profile: MyProfile }) {
         setNotice({ message: latestFailedMessage, reload: true });
         return;
       }
-      if (unconfirmed.current && latest.version <= unconfirmed.current.version) {
+      if ([...unconfirmed.current.values()].some((sent) => latest.version <= sent.version)) {
         setNotice({ message: stillUnconfirmedMessage, reload: true });
         return;
       }
-      unconfirmed.current = null;
+      unconfirmed.current.clear();
       mayBeStale.current = false;
       setVersion(latest.version);
       setSaved({ displayName: latest.displayName, searchOptIn: latest.searchOptIn, optionalFields: latest.optionalFields });
@@ -206,7 +207,7 @@ export function ProfileEditor({ profile }: { profile: MyProfile }) {
       searchOptIn: submitted.searchOptIn,
       optionalFields: Object.fromEntries(optionalFieldOrder.map((field) => [field, submitted.optionalFields[field]])),
     });
-    const key = unconfirmed.current?.body === body ? unconfirmed.current.key : crypto.randomUUID();
+    const key = unconfirmed.current.get(body)?.key ?? crypto.randomUUID();
     const sentVersion = version;
     setSaving(true);
     setNotice(null);
@@ -226,8 +227,8 @@ export function ProfileEditor({ profile }: { profile: MyProfile }) {
 
       // 保存されたか確認できない間は、同じ内容なら同じ再送キーで送り直せるように送信内容を保つ。
       // 保存の確定と 409（版が進んだ）では、確認できない送信はもう確定しないため消す。
-      if (outcome.kind === "unconfirmed") unconfirmed.current = { body, key, version: sentVersion };
-      if (outcome.kind === "saved" || outcome.kind === "conflict") unconfirmed.current = null;
+      if (outcome.kind === "unconfirmed") unconfirmed.current.set(body, { key, version: sentVersion });
+      if (outcome.kind === "saved" || outcome.kind === "conflict") unconfirmed.current.clear();
       if (outcome.kind === "unconfirmed" || outcome.kind === "conflict") mayBeStale.current = true;
       if (outcome.kind === "saved") mayBeStale.current = false;
       switch (outcome.kind) {

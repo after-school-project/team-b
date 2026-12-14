@@ -250,6 +250,27 @@ test("保存できたか確認できないままキャンセルすると、最�
   await save.click();
   await expect(saved).toBeVisible();
   await expect(shown.getByText(next, { exact: true })).toBeVisible();
+
+  // ③ 内容 A（保存は確定したが応答を読めない）と内容 B（結果を確認できない）が続いても、A に戻して保存すると、
+  // A の再送キーで確定済みの結果を受け取る（B のキーで上書きされず、409 にならない）。
+  await openEditor(page);
+  const first = `内容A ${Date.now()}`;
+  nextPatch = "truncate";
+  await input.fill(first);
+  await save.click();
+  await expect(form.getByRole("alert")).toContainText("保存できたか確認できませんでした。");
+  const firstKey = keys.at(-1);
+  nextPatch = "drop";
+  await input.fill(`内容B ${Date.now()}`);
+  await save.click();
+  await expect.poll(() => keys.length).toBeGreaterThan(keys.indexOf(firstKey!) + 1);
+  await expect(form.getByRole("alert")).toContainText("保存できたか確認できませんでした。");
+  expect(keys.at(-1)).not.toBe(firstKey);
+  await input.fill(first);
+  await save.click();
+  await expect(saved).toBeVisible();
+  expect(keys.at(-1)).toBe(firstKey);
+  await expect(shown.getByText(first, { exact: true })).toBeVisible();
 });
 
 test("入力エラーは項目の近くに表示し、入力した内容を保つ", async ({ page, baseURL }) => {
