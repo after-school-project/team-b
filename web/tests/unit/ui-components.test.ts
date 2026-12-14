@@ -184,6 +184,17 @@ describe("v0.2 で追加した部品", () => {
     }))).toBe("");
   });
 
+  it("2ページ目以降で前のページのリンク先がないときは、「前へ」の位置に「最初のページへ」を出す", () => {
+    const html = render(createElement(Pager, {
+      label: "p", page: 30, pageSize: 20, totalCount: 1000, prevHref: null, nextHref: "/x?cursor=n", firstHref: "/x", itemCount: 20,
+    }));
+    expect(html).toContain("最初のページへ<span");
+    expect(html).toContain("（1〜20件目）");
+    expect(html).toContain('href="/x"');
+    expect(html).not.toContain("前へ");
+    expect(html).toContain("50ページ中30ページ目");
+  });
+
   it("ページ送りの途中で結果が変わり、取得した件数・次のページの有無が全体の件数と合わなくなったら、案内と「最初のページを表示」だけを出す", () => {
     const html = render(createElement(Pager, {
       label: "p", page: 3, pageSize: 20, totalCount: 30, prevHref: "/x?page=2", nextHref: null, firstHref: "/x", itemCount: 0,

@@ -17,10 +17,16 @@ export type PagerProps = {
   totalCount: number;
   /** このページで実際に取得した件数（API の items の数）。 */
   itemCount: number;
-  /** 前・次のページのリンク先。端のページでは null。 */
+  /**
+   * 前・次のページのリンク先。端のページでは null。2ページ目以降で前のページのリンク先が分からないとき
+   * （URL に残す前のページのカーソルの数に上限があるため）は null とし、代わりに「最初のページへ」を出す。
+   */
   prevHref: string | null;
   nextHref: string | null;
-  /** 最初のページのリンク先。結果が変わり、取得した件数・次のページの有無が全体の件数と合わないときに出す。 */
+  /**
+   * 最初のページのリンク先。結果が変わり、取得した件数・次のページの有無が全体の件数と合わないときと、
+   * 2ページ目以降で前のページのリンク先がないときに出す。
+   */
   firstHref: string;
   /** ページ送りの途中で結果が変わったときの案内。既定は一般的な文言。 */
   changedMessage?: string;
@@ -33,6 +39,7 @@ export type PagerProps = {
  * 一覧のページ送り（docs/DESIGN.md §8.3）。
  * 「全47件中 21〜40件目」と「2 / 3」で今の位置を示し、左右に「前へ」「次へ」を置く。
  * - 端のページでは、その側のボタンを出さずに場所だけ空ける（位置の表示が左右に動かないように）。
+ * - 2ページ目以降で前のページのリンク先がない（prevHref が null）ときは、「前へ」の位置に「最初のページへ」を置く。
  * - 結果が1ページに収まるときは何も表示しない。
  * - 結果が変わり、取得した件数・次のページの有無が全体の件数と合わないときは、位置の表示とボタンの代わりに、
  *   案内と「最初のページを表示」だけを出す（§8.3）。一覧の API は行の取得と件数の集計を別々に行うため、
@@ -81,6 +88,11 @@ export function Pager({
           <Link className={buttonClassName({ variant: "secondary", className: styles.step })} href={prevHref} rel="prev" onClick={onNavigate}>
             <ChevronLeftIcon size={18} />
             前へ<VisuallyHidden>（{range(page - 1)}）</VisuallyHidden>
+          </Link>
+        ) : page > 1 ? (
+          <Link className={buttonClassName({ variant: "secondary", className: styles.step })} href={firstHref} onClick={onNavigate}>
+            <ChevronLeftIcon size={18} />
+            最初のページへ<VisuallyHidden>（{range(1)}）</VisuallyHidden>
           </Link>
         ) : (
           <span />

@@ -274,6 +274,30 @@ test("続きのページを読み込む前に投稿した投稿を編集して�
     .toEqual(["1件目を編集した回答", "2件目の新しい回答"]);
 });
 
+test("投稿の個別取得を待つ間に画面を再取得しても、件数を二重に数えない", async ({ page, baseURL }) => {
+  const [questionId] = await createQuestions(marker, [{ title: "件数を数える質問" }]);
+  // 質問者（poc_s001）が自分で回答し、解決状態の切り替え（画面の再取得を伴う）を行う。通知は発生しない。
+  await signIn(page, baseURL!, "poc_s001");
+  await allowMutations(page, baseURL!);
+  const origin = canonicalOrigin ?? new URL(baseURL!).origin;
+  await page.context().route(/\/api\/v1\/questions\/[^/?]+\/resolution$/, async (route) => {
+    await route.fulfill({ response: await route.fetch({ headers: { ...await route.request().allHeaders(), origin } }) });
+  });
+  await page.goto(`/questions/${questionId}`);
+
+  // 投稿の後の個別取得を止めている間に、解決状態を切り替えて画面を再取得する（サーバーの件数は新しい回答を含む）。
+  const single = await holdResponse(page, /\/api\/v1\/responses\/[^/?]+$/, "GET");
+  await page.getByRole("textbox", { name: "回答の本文" }).fill("数える回答");
+  await page.getByRole("button", { name: "投稿する" }).click();
+  await single.received;
+  await page.getByRole("button", { name: "解決済みにする" }).click();
+  await expect(page.getByRole("button", { name: "未解決に戻す" })).toBeVisible();
+  single.release();
+  await expect(page.getByText("数える回答", { exact: true })).toBeVisible();
+  await expect(page.getByText("1件の回答・コメント")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: /^回答・コメント\s*1件$/ })).toBeVisible();
+});
+
 test("遅れて届いた個別取得の古い版で、表示中の新しい版を上書きしない", async ({ page, baseURL }) => {
   const [questionId] = await createQuestions(marker, [{ title: "別の画面でも編集する質問" }]);
   const answerId = await createAnswer(questionId, "poc_s002", "版1の回答");

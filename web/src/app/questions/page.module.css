@@ -234,8 +234,13 @@ input.keywordInput {
   }
 
   .search {
-    position: sticky;
     top: calc(var(--header-height) + var(--space-6));
+  }
+
+  /* 検索条件が表示領域に収まるときだけ固定する。収まらないときに固定すると、下の操作部品へ Tab で進んでも
+     画面外に残るため（question-search-form.tsx で高さを測る）。 */
+  .sticky {
+    position: sticky;
   }
 
   .searchActions {

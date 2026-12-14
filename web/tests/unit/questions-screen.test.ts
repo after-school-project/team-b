@@ -152,6 +152,55 @@ describe("一覧のページ送りの URL（カーソル方式）", () => {
       expect(readCursorPosition(params).malformed).toBe(true);
     }
   });
+
+  it("URL に残す前のページのカーソルは直近の20ページ分までにし、切り詰めた後はページ番号を page で持つ", () => {
+    const cursors = Array.from({ length: 30 }, (_, index) => `c${index + 2}`);
+    // 22ページ目（prev に c2〜c21 の20個）から次へ進むと、最も古い c2 を外し、page=23 を付ける。
+    const twentySecond = readCursorPosition({ cursor: "c22", prev: cursors.slice(0, 20).join(",") }).position;
+    expect(twentySecond.page).toBe(22);
+    const next = new URL(cursorPageHrefs("/questions", filters, twentySecond, "c23").nextHref!, "http://app");
+    expect(next.searchParams.get("cursor")).toBe("c23");
+    expect(next.searchParams.get("prev")!.split(",")).toEqual(cursors.slice(1, 21));
+    expect(next.searchParams.get("page")).toBe("23");
+
+    // 切り詰めた位置からは、残っているカーソルの分だけ「前へ」で戻れる。
+    const twentyThird = readCursorPosition(Object.fromEntries(next.searchParams)).position;
+    expect(twentyThird).toEqual({ cursor: "c23", previous: cursors.slice(1, 21), page: 23 });
+    const back = new URL(cursorPageHrefs("/questions", filters, twentyThird, "c24").prevHref!, "http://app");
+    expect(back.searchParams.get("cursor")).toBe("c22");
+    expect(back.searchParams.get("page")).toBe("22");
+    expect(back.searchParams.get("prev")!.split(",")).toEqual(cursors.slice(1, 20));
+
+    // 残っているカーソルを使い切ったページは、前のページのリンク先を持たない（Pager が「最初のページへ」を出す）。
+    const lost = readCursorPosition({ cursor: "c5", page: "5" }).position;
+    expect(lost).toEqual({ cursor: "c5", previous: [], page: 5 });
+    expect(cursorPageHrefs("/questions", filters, lost, "c6")).toMatchObject({
+      prevHref: null, firstHref: "/questions?q=%E5%B0%B1%E6%B4%BB",
+      currentHref: "/questions?q=%E5%B0%B1%E6%B4%BB&cursor=c5&page=5",
+      nextHref: "/questions?q=%E5%B0%B1%E6%B4%BB&cursor=c6&prev=c5&page=6",
+    });
+
+    // 何ページ進んでも URL は約2KBに収まる（カーソルは現行と同じ約100文字で数える）。
+    let position = readCursorPosition({}).position;
+    for (let page = 1; page < 200; page += 1) {
+      const href = cursorPageHrefs("/questions", filters, position, `${"x".repeat(56)}.${"y".repeat(43)}${page}`).nextHref!;
+      expect(href.length).toBeLessThan(2600);
+      position = readCursorPosition(Object.fromEntries(new URL(href, "http://app").searchParams)).position;
+    }
+    expect(position.page).toBe(200);
+  });
+
+  it("page は cursor と一緒にだけ使い、prev の数と合わない値や整数でない値は形式の誤りとする", () => {
+    for (const params of [
+      { page: "3" }, { cursor: "c", page: "1" }, { cursor: "c", prev: "a,b", page: "3" }, { cursor: "c", page: "2.5" },
+      { cursor: "c", page: "02" }, { cursor: "c", page: ["3", "4"] }, { cursor: "c", prev: Array(21).fill("a").join(",") },
+    ]) {
+      expect(readCursorPosition(params).malformed, JSON.stringify(params)).toBe(true);
+    }
+    expect(readCursorPosition({ cursor: "c", prev: "a,b", page: "4" })).toEqual({
+      position: { cursor: "c", previous: ["a", "b"], page: 4 }, malformed: false,
+    });
+  });
 });
 
 describe("質問の詳細", () => {

@@ -17,10 +17,15 @@ const count = (page: Page) => page.getByRole("heading", { level: 2, name: /^質�
 const search = (page: Page) => page.getByRole("search", { name: "質問の検索条件" });
 /** 絞り込みの選択肢のグループ。折りたたみが閉じている間も選択の状態を確かめられるよう、隠れた要素も含める。 */
 const group = (page: Page, name: "カテゴリー" | "解決状態") => search(page).getByRole("group", { name, includeHidden: true });
-/** 絞り込みを開く（条件を適用していない間は折りたたまれている）。 */
+/**
+ * 絞り込みを開く（条件を適用していない間は折りたたまれている）。サーバーの描画では開いており、条件がなければ
+ * ハイドレーションの後に閉じるため、読み込みが落ち着いてから開閉を確かめる。
+ */
 async function openFilters(page: Page) {
-  const summary = search(page).locator("summary");
-  if (await search(page).locator("details").getAttribute("open") === null) await summary.click();
+  const details = search(page).locator("details");
+  await page.waitForLoadState("networkidle");
+  if (await details.getAttribute("open") === null) await search(page).locator("summary").click();
+  await expect(details).toHaveAttribute("open", "");
 }
 /** ピル型の選択肢を選ぶ（透明なラジオボタンを選択肢の枠全体に重ねているため、ラジオボタンを操作する）。 */
 const choose = (page: Page, name: "カテゴリー" | "解決状態", label: string) =>
@@ -101,6 +106,45 @@ test("AC-03・AC-04 モバイルで質問を投稿・編集し、競合時に入
   } finally {
     await removeQuestions(marker, "poc_s001");
   }
+});
+
+test("API が項目の誤りを返したときは、送信中に無効にしていた欄でも、その欄へフォーカスを移す", async ({ page, baseURL }) => {
+  await signIn(page, baseURL!, "poc_s001");
+  await page.route(/\/api\/v1\/questions$/, async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    await route.fulfill({ status: 422, json: {
+      error: { code: "VALIDATION_FAILED", message: "入力内容を確認してください。", fields: [{ path: "categoryCode", message: "カテゴリーを選んでください。" }] },
+      meta: {},
+    } });
+  });
+  await page.goto("/questions/new");
+  await page.getByRole("textbox", { name: "タイトル" }).fill("APIが拒否する質問");
+  const category = page.getByRole("combobox", { name: "カテゴリー" });
+  await category.selectOption("learning");
+  await page.getByRole("textbox", { name: "本文" }).fill(`本文\n\n${marker}`);
+  await page.getByRole("button", { name: "投稿する" }).click();
+  await expect(category).toBeEnabled();
+  await expect(category).toBeFocused();
+  await expect(category).toHaveAccessibleDescription(/カテゴリーを選んでください。/);
+});
+
+test("高さの低いウィンドウでは検索条件を固定せず、Tab で進んだ操作部品を表示領域に入れる", async ({ page, baseURL }) => {
+  await signIn(page, baseURL!, "poc_s002");
+  await page.setViewportSize({ width: 1280, height: 480 });
+  await page.goto("/questions");
+  await openFilters(page);
+  const position = () => search(page).evaluate((element) => getComputedStyle(element).position);
+  await expect.poll(position).toBe("static");
+  await group(page, "解決状態").getByRole("radio", { name: "すべて" }).focus();
+  await page.keyboard.press("Tab");
+  const submit = page.getByRole("button", { name: "検索する" });
+  await expect(submit).toBeFocused();
+  await expect(submit).toBeInViewport();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "条件をクリア" })).toBeInViewport();
+  // 検索条件が表示領域に収まる高さでは、左の列に固定する。
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await expect.poll(position).toBe("sticky");
 });
 
 test("AC-03 他人の編集画面とプロフィール非表示中の新規投稿を制限する", async ({ page, baseURL }) => {

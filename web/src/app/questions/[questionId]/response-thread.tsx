@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { htmlDateTime } from "@/app/html-date-time";
 import { noCapabilities } from "@/auth/capabilities";
 import { ChatIcon } from "@/components/icons/Icons";
@@ -98,6 +98,13 @@ type CreateTarget = { kind: ResponseKind; parentResponseId: string | null };
  * 回答・コメント・返信の入力欄（§9.4）。左に自分の頭文字のアイコン、右にラベル（小さく常時表示）・本文・「投稿する」を置く。
  * 編集のときは、投稿の横に頭文字のアイコンがあるため、アイコンを出さずに今の本文を入れて開く。
  */
+/**
+ * 新しい投稿の作成（POST）が成功したことを、件数を数える本体（QuestionConversation）へ伝える。入力欄は入れ子の投稿の中にもあるため、
+ * Context で渡す。件数は個別取得（API-QA-09）の完了ではなく作成の成功で数える。個別取得を待つ間に画面を再取得すると、
+ * サーバーの件数にすでに含まれた投稿を、取得の完了時にもう一度数えてしまうため。
+ */
+const CreatedContext = createContext<(responseId: string) => void>(() => undefined);
+
 function ResponseForm({ questionId, create, edit, label, placeholder, viewerName, compact = false, focusOnMount = false,
   onSaved, onCancel, onReload }: {
   questionId: string;
@@ -124,6 +131,7 @@ function ResponseForm({ questionId, create, edit, label, placeholder, viewerName
   const [conflict, setConflict] = useState(false);
   const inFlight = useRef(false);
   const pending = useRef<{ body: string; key: string } | null>(null);
+  const created = useContext(CreatedContext);
 
   useEffect(() => {
     if (focusOnMount) document.getElementById(fieldId)?.focus();
@@ -162,7 +170,10 @@ function ResponseForm({ questionId, create, edit, label, placeholder, viewerName
       const resource = result?.data?.resource;
       if (response.ok && resource?.type === "response" && typeof resource.id === "string") {
         pending.current = null;
-        if (!edit) formElement.reset();
+        if (!edit) {
+          formElement.reset();
+          created(resource.id);
+        }
         onSaved(await fetchResponse(resource.id), resource.id);
         return;
       }
@@ -513,9 +524,16 @@ export function QuestionConversation({ question, initial, viewerName, unavailabl
     });
   }
 
+  /** この画面で作成した投稿を件数に加える。同じ投稿を2回数えないよう、数えた ID を覚えておく。 */
+  const counted = useRef(new Set<string>());
+  function created(responseId: string) {
+    if (counted.current.has(responseId)) return;
+    counted.current.add(responseId);
+    setPosted((current) => ({ ...current, count: current.count + 1 }));
+  }
+
   function saved(view: ResponseView | null, responseId: string) {
     const edited = loaded.has(responseId);
-    if (!edited) setPosted((current) => ({ ...current, count: current.count + 1 }));
     if (view) {
       replace(view);
       setStatus(`${kindLabels[view.kind]}を${edited ? "保存" : "投稿"}しました。`);
@@ -580,7 +598,7 @@ export function QuestionConversation({ question, initial, viewerName, unavailabl
     || capabilities.canHide || capabilities.canRestore || capabilities.canReport);
 
   return (
-    <>
+    <CreatedContext.Provider value={created}>
       {/* 質問を削除すると、この枠へフォーカスを移してから再取得する。枠は再取得の後も同じ要素として残る。 */}
       <div id={questionAreaId} className={styles.questionArea} tabIndex={-1}>
         <QuestionDetail
@@ -679,6 +697,6 @@ export function QuestionConversation({ question, initial, viewerName, unavailabl
         <ReportDialog open={dialog?.type === "report"} onClose={() => setDialog(null)} returnFocus={dialog?.back}
           type="question" id={question.id} label={content.title} />
       ) : null}
-    </>
+    </CreatedContext.Provider>
   );
 }

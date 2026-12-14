@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, buttonClassName, Field, FieldError, FieldHint, FieldLabel, Select, TextArea, TextInput } from "@/components/ui";
 import type { Category } from "@/qa/questions";
 import styles from "./question-form.module.css";
@@ -43,6 +43,14 @@ export function QuestionForm({ categories, cancelHref, edit }: {
   const [conflict, setConflict] = useState(false);
   const inFlight = useRef(false);
   const pending = useRef<{ body: string; key: string } | null>(null);
+  // 送信中はカテゴリーの選択欄を無効にしているため、サーバーが返した誤りの欄へは、送信中の状態が解けて
+  // 欄が再び有効になった後（描画の後）にフォーカスを移す。無効の欄に focus() を呼んでも移らない。
+  const focusAfterSending = useRef<FieldErrors | null>(null);
+  useEffect(() => {
+    if (sending || !focusAfterSending.current) return;
+    focusFirstError(focusAfterSending.current);
+    focusAfterSending.current = null;
+  }, [sending]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -97,7 +105,7 @@ export function QuestionForm({ categories, cancelHref, edit }: {
         }
         setErrors(fieldErrors);
         setNotice("入力内容を確認してください。");
-        focusFirstError(fieldErrors);
+        focusAfterSending.current = fieldErrors;
       } else if ([401, 403, 404].includes(response.status)) {
         setNotice("現在この質問を保存できません。ログイン状態や投稿・編集の権限を確認してください。");
       } else {

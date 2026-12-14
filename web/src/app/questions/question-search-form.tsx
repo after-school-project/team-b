@@ -1,9 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 import { SearchIcon } from "@/components/icons/Icons";
 import { Button, ChoiceChips, Field, FieldError, FieldHint, FieldLabel, FilterDisclosure, TextInput } from "@/components/ui";
+import { cx } from "@/components/ui/cx";
 import type { Category } from "@/qa/questions";
 import { resolutionLabels } from "./labels";
 // question-filters.ts はサーバー専用の検証（@/qa/questions）を読み込むため、型だけを使う。
@@ -14,6 +15,31 @@ import styles from "./page.module.css";
 /** カテゴリー・解決状態で絞り込んでいるか（絞り込みの折りたたみを開いておくか）。キーワードは含めない。 */
 function hasQuestionNarrowing(values: QuestionFilterValues): boolean {
   return Boolean(values.category?.trim() || (values.resolution?.trim() && values.resolution !== "all"));
+}
+
+/**
+ * 検索条件の枠が、固定する位置（CSS の top）から表示領域の下端までに収まるか。広い画面で左の列に固定するかを決める。
+ * 絞り込みの開閉・エラーの表示・ウィンドウの大きさの変更のたびに測り直す。最初の描画では収まるものとして扱う。
+ */
+function useFitsInViewport(ref: RefObject<HTMLElement | null>) {
+  const [fits, setFits] = useState(true);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const measure = () => {
+      const top = Number.parseFloat(getComputedStyle(element).top) || 0;
+      setFits(top + element.offsetHeight <= window.innerHeight);
+    };
+    // ResizeObserver は監視を始めたときにも1回呼ぶため、最初の測定もここで行う。
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [ref]);
+  return fits;
 }
 
 type QuestionSearchFormProps = {
@@ -32,6 +58,7 @@ type QuestionSearchFormProps = {
 export function QuestionSearchForm({ categories, values, keywordError }: QuestionSearchFormProps) {
   const router = useRouter();
   const searchForm = useRef<HTMLFormElement>(null);
+  const fits = useFitsInViewport(searchForm);
   const resolution = values.resolution?.trim() ? values.resolution : "all";
   const categoryName = categories.find(({ code }) => code === values.category)?.name;
   const summary = `${categoryName ?? "すべてのカテゴリー"}・${
@@ -48,7 +75,7 @@ export function QuestionSearchForm({ categories, values, keywordError }: Questio
 
   return (
     <>
-      <form ref={searchForm} className={styles.search} action="/questions" method="get" role="search" aria-label="質問の検索条件"
+      <form ref={searchForm} className={cx(styles.search, fits && styles.sticky)} action="/questions" method="get" role="search" aria-label="質問の検索条件"
         onSubmit={navigate}>
         {keywordError ? <p className={styles.formError} role="alert">検索条件を確認してください。（1件）</p> : null}
         <Field>
