@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, type MouseEvent } from "react";
 import { Pager, type PagerProps } from "@/components/ui";
 
@@ -7,12 +8,18 @@ import { Pager, type PagerProps } from "@/components/ui";
  * 一覧（Q&A一覧・卒業生検索・自分のQ&A）の検索・「条件をクリア」・ページ送りの後に、結果の見出しへフォーカスを移す（docs/DESIGN.md §8.3）。
  * 操作したときに移動先の URL を印として残し、画面を作り直した後（サーバーの描画ごとに `ResultsFocus` を作り直す）、
  * 今の URL がその移動先と同じときだけ移す。印は一度確かめたら捨てる。
- * 応答を待つ間にほかの画面へ移ったとき（主要メニューから別の一覧を開くなど）は、移った先の URL が印と違うため移さない。
+ * 応答を待つ間にほかの画面へ移ったとき（主要メニューから別の一覧やホームを開くなど）は、移った先の URL が印と違うため移さず、
+ * その場で印を捨てる（`ResultsFocusReset` をルートのレイアウトに置き、結果の見出しのない画面でも捨てる）。
  * 最初に開いたときや、ほかの画面から来たときは移さない。JavaScript がないときは通常の GET の遷移になり、フォーカスは移さない。
  */
 
 /** 移動先の URL（パスと、名前で並べた検索条件）。印がないときは null。 */
 let focusAfterNavigation: string | null = null;
+
+/** 印の移動先のパス。 */
+function requestedPath(requested: string) {
+  return requested.slice(0, requested.indexOf("?"));
+}
 
 /** URL を比べられる形にする。検索条件は名前で並べる（同じ名前の値の順は保つ）。 */
 function urlKey(href: string) {
@@ -44,6 +51,19 @@ export function ResultsFocus({ targetId }: { targetId: string }) {
     if (requested !== urlKey(window.location.href)) return;
     document.getElementById(targetId)?.focus();
   }, [targetId]);
+  return null;
+}
+
+/**
+ * 画面のパスが印の移動先と違うパスに変わったら、印を捨てる。ルートのレイアウトに1つ置く。
+ * 一覧の `ResultsFocus` は結果の見出しのある画面にしかないため、ホームなどへ移ったときの中断した印をここで捨てる。
+ * 移動先の画面では、子の `ResultsFocus` が先に印を確かめて捨てる（同じパスで検索条件だけが変わる移動もそこで確かめる）。
+ */
+export function ResultsFocusReset() {
+  const pathname = usePathname();
+  useEffect(() => {
+    if (focusAfterNavigation && requestedPath(focusAfterNavigation) !== pathname) focusAfterNavigation = null;
+  }, [pathname]);
   return null;
 }
 

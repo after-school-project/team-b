@@ -193,6 +193,36 @@ test("検索の応答を待つ間にほかの一覧へ移ると、移った先�
   await expect(page).toHaveURL("/questions");
 });
 
+test("条件のクリアの応答を待つ間にホームへ移ると、あとで卒業生検索を開いてもフォーカスを動かさない", async ({ page, baseURL }) => {
+  await signIn(page, baseURL!, "poc_s001");
+  await page.goto("/alumni?q=" + encodeURIComponent("あおい"));
+  // 条件のクリア（/alumni への画面内の遷移）の応答を、ホームへ移るまで返さない。先読みと2回目以降の要求は止めない。
+  let held = false;
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => { release = resolve; });
+  await page.route((url) => url.pathname === "/alumni" && !url.searchParams.has("q"), async (route) => {
+    if (held || route.request().headers()["next-router-prefetch"]) return route.continue();
+    held = true;
+    await released;
+    await route.continue().catch(() => {}); // 画面内の遷移で取り消された要求は続けない
+  });
+  const menu = page.getByRole("navigation", { name: "主要メニュー" });
+  await page.getByRole("button", { name: "条件をクリア" }).click();
+  await expect.poll(() => held).toBe(true);
+
+  await menu.getByRole("link", { name: "ホーム", exact: true }).click();
+  await expect(page).toHaveURL("/");
+  release();
+
+  // 中断した要求は捨てられているため、あとで卒業生検索を開いても結果の見出しへフォーカスを移さない。
+  await menu.getByRole("link", { name: "卒業生検索", exact: true }).click();
+  await expect(page).toHaveURL("/alumni");
+  const heading = page.locator("#alumni-results");
+  await expect(heading).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(heading).not.toBeFocused();
+});
+
 test("キーワードと学科はコードポイントで100文字まで送信でき、超えた場合は入力を保って案内する", async ({ page, baseURL }) => {
   await signIn(page, baseURL!, "poc_s001");
   for (const [label, name] of [["キーワード", "q"], ["学科", "department"]] as const) {
