@@ -27,6 +27,12 @@ test("未認証でマイプロフィールを開くと、戻り先付きでロ�
   await expect(page).toHaveURL("/login?returnTo=%2Fme%2Fprofile");
 });
 
+/** 公開情報の表示から「編集する」で編集フォームを開く（docs/DESIGN.md §9.7）。 */
+async function openEditor(page: Page) {
+  await page.getByRole("button", { name: "編集する" }).click();
+  await expect(page.getByRole("form", { name: "公開情報の編集" })).toBeVisible();
+}
+
 test("本人メニューからマイプロフィールを開き、公開状態・所属・任意項目と公開範囲を確認できる", async ({ page, baseURL }) => {
   await signIn(page, baseURL!, "poc_a001");
   await page.goto("/");
@@ -37,16 +43,43 @@ test("本人メニューからマイプロフィールを開き、公開状態�
   await expect(page.getByRole("heading", { level: 1, name: "マイプロフィール" })).toBeVisible();
   await expect(page.getByText("公開中", { exact: true })).toBeVisible();
   await expect(page.getByText("卒業生", { exact: true })).toBeVisible();
+  // 開いたときは公開情報の表示で、入力欄を出さない。
+  await expect(page.getByRole("heading", { level: 2, name: "公開情報" })).toBeVisible();
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+  await openEditor(page);
   // 所属・学科・年度は表示だけで、入力欄にしない。
   await expect(page.getByRole("textbox", { name: /学科|入学年度|卒業年度/ })).toHaveCount(0);
   await expect(page.getByRole("radiogroup", { name: "関心分野の公開範囲" }).getByRole("radio", { name: "自分だけ" }))
     .toBeChecked();
 });
 
+test("キャンセルすると変更を捨てて表示に戻り、「編集する」へフォーカスを戻す", async ({ page, baseURL }) => {
+  await signIn(page, baseURL!, "poc_a001");
+  await page.goto("/me/profile");
+
+  const shownName = page.getByRole("region", { name: "公開情報" }).getByRole("definition").first();
+  const name = await shownName.textContent();
+  await openEditor(page);
+  await expect(page.getByRole("heading", { level: 2, name: "公開情報の編集" })).toBeFocused();
+  await page.getByRole("textbox", { name: /公開表示名/ }).fill("キャンセルする名前");
+  await page.getByRole("button", { name: "キャンセル" }).click();
+
+  await expect(page.getByRole("form", { name: "公開情報の編集" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "編集する" })).toBeFocused();
+  await expect(shownName).toHaveText(name!);
+  await openEditor(page);
+  await expect(page.getByRole("textbox", { name: /公開表示名/ })).toHaveValue(name!);
+});
+
 test("キーボードだけで任意項目と公開範囲を変更して保存し、再読み込み後も保たれる", async ({ page, baseURL }) => {
   await signIn(page, baseURL!, "poc_s002");
   await useCanonicalOrigin(page, baseURL!);
   await page.goto("/me/profile");
+
+  // 「編集する」を押すと、フォームの見出しへフォーカスが移る。
+  await page.getByRole("button", { name: "編集する" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { level: 2, name: "公開情報の編集" })).toBeFocused();
 
   const occupation = `E2E確認 ${Date.now()}`;
   const input = page.getByRole("textbox", { name: "職種の内容" });
@@ -59,8 +92,14 @@ test("キーボードだけで任意項目と公開範囲を変更して保存�
   await page.getByRole("button", { name: "保存する" }).focus();
   await page.keyboard.press("Enter");
 
+  // 保存すると表示に戻って結果を表示し、「編集する」へフォーカスを戻す。
   await expect(page.getByRole("status").filter({ hasText: "プロフィールを保存しました。" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "編集する" })).toBeFocused();
+  const shown = page.getByRole("region", { name: "公開情報" });
+  await expect(shown.getByText(occupation, { exact: true })).toBeVisible();
   await page.reload();
+  await expect(shown.getByText(occupation, { exact: true })).toBeVisible();
+  await openEditor(page);
   await expect(page.getByRole("textbox", { name: "職種の内容" })).toHaveValue(occupation);
   await expect(page.getByRole("radiogroup", { name: "職種の公開範囲" }).getByRole("radio", { name: "ログインした利用者に公開" }))
     .toBeChecked();
@@ -85,6 +124,7 @@ test("保存の応答を読めなかった場合は、同じ再送キーで送�
     await route.fulfill({ response });
   });
   await page.goto("/me/profile");
+  await openEditor(page);
 
   const form = page.getByRole("form", { name: "公開情報の編集" });
   const input = page.getByRole("textbox", { name: "職種の内容" });
@@ -99,18 +139,21 @@ test("保存の応答を読めなかった場合は、同じ再送キーで送�
   expect(keys[1]).toBe(keys[0]);
 
   // 確定した版番号を受け取っているため、続けて保存しても409にならない。
+  await openEditor(page);
   await input.fill(`続けて保存 ${Date.now()}`);
   await save.click();
   await expect.poll(() => keys.length).toBe(3);
   expect(keys[2]).not.toBe(keys[0]);
   await expect(page.getByRole("status").filter({ hasText: "プロフィールを保存しました。" })).toBeVisible();
-  await expect(form.getByRole("alert")).toHaveCount(0);
+  // 保存に成功すると表示に戻る（409 などの案内を出したフォームが残らない）。
+  await expect(form).toHaveCount(0);
 });
 
 test("入力エラーは項目の近くに表示し、入力した内容を保つ", async ({ page, baseURL }) => {
   await signIn(page, baseURL!, "poc_s002");
   await useCanonicalOrigin(page, baseURL!);
   await page.goto("/me/profile");
+  await openEditor(page);
 
   const name = page.getByRole("textbox", { name: /公開表示名/ });
   await name.fill("あ".repeat(51));
@@ -141,6 +184,9 @@ test("モバイル幅でも横スクロールなしで、すべての項目と�
   await expect(page.getByRole("heading", { level: 1, name: "マイプロフィール" })).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
+  await openEditor(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth))
+    .toBeLessThanOrEqual(0);
   for (const label of ["自己紹介の内容", "職種の内容", "関心分野の内容"]) {
     await expect(page.getByRole("textbox", { name: label })).toBeVisible();
   }

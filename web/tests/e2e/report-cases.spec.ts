@@ -73,11 +73,20 @@ test("Issue #15 モバイル幅で通報の最終確認から案件対応・証�
     await dialog.getByRole("button", { name: "閉じる" }).click();
     await expect(trigger).toBeFocused();
 
+    // プロフィールとアカウントの通報も「…」のメニューにまとめ、閉じると「…」へフォーカスを戻す（docs/DESIGN.md §9.7）。
     await page.goto(`/users/${encodeURIComponent(await userIdOf("poc_a001"))}`);
+    const profileMore = page.getByRole("button", { name: "あおいさんのその他の操作" });
+    await profileMore.click();
     await expect(page.getByRole("button", { name: "プロフィールを通報" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "アカウントを通報" })).toBeVisible();
+    await page.getByRole("button", { name: "アカウントを通報" }).click();
+    await expect(dialog.getByRole("heading", { name: "アカウントを通報" })).toBeVisible();
+    await expect(dialog).toContainText("あおい");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(profileMore).toBeFocused();
     await page.goto(`/users/${encodeURIComponent(await userIdOf("poc_school"))}`);
-    await expect(page.getByRole("button", { name: /を通報/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /その他の操作/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /を通報/, includeHidden: true })).toHaveCount(0);
 
     await signIn(admin, baseURL!, "poc_school");
     await useCanonicalOrigin(admin, baseURL!, "**/api/v1/admin/report-cases/**");
@@ -268,6 +277,7 @@ test("停止中は通報画面に入れず、プロフィール非表示中は�
   try {
     await signIn(hidden, baseURL!, "poc_hidden");
     await hidden.goto(profilePath);
+    await hidden.getByRole("button", { name: "あおいさんのその他の操作" }).click();
     await hidden.getByRole("button", { name: "プロフィールを通報" }).click();
     await expect(hidden.getByRole("dialog").getByRole("combobox", { name: /通報理由/ })).toBeFocused();
   } finally {

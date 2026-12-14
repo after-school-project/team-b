@@ -1,10 +1,12 @@
 "use client";
 
-import { useId, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { CheckIcon, EyeIcon, EyeOffIcon } from "@/components/icons/Icons";
 import {
-  Button, Card, cardClassName, Field, FieldError, FieldHint, fieldClassName, FieldLabel, FieldLegend, PageHeader,
-  SectionHeading, StatusBadge, TextArea, TextInput,
+  Button, Card, cardClassName, Field, FieldError, FieldHint, fieldClassName, FieldLabel, FieldLegend,
+  SectionHeading, StatusBadge, TextArea, TextInput, VisuallyHidden,
 } from "@/components/ui";
 import type { MyProfile } from "@/profile/my-profile";
 import { countCharacters, displayNameMaxLength, optionalFieldLimits } from "@/profile/limits";
@@ -21,7 +23,7 @@ type FormState = {
   optionalFields: Record<FieldName, OptionalFieldState>;
 };
 type FieldErrors = Partial<Record<"displayName" | FieldName, string>>;
-type Notice = { kind: "success" | "error"; message: string; reload?: boolean } | null;
+type FormNotice = { message: string; reload?: boolean } | null;
 
 const optionalFieldOrder: readonly FieldName[] = ["bio", "occupation", "interests"];
 const optionalFieldLabels: Record<FieldName, string> = { bio: "自己紹介", occupation: "職種", interests: "関心分野" };
@@ -68,16 +70,59 @@ const fieldErrorMessages: Record<SavedFieldError, string> = {
   interests: "関心分野を確認してください。",
 };
 
+/** 任意項目の公開範囲。文字とアイコンで示す。 */
+function VisibilityTag({ visibility }: { visibility: Visibility }) {
+  const Icon = visibility === "members" ? EyeIcon : EyeOffIcon;
+  return <span className={styles.visibilityTag}><Icon size={16} />{visibilityLabels[visibility]}</span>;
+}
+
+/**
+ * マイプロフィール・編集（GE-02、docs/DESIGN.md §9.7）。
+ * 開いたときは保存されている公開情報と公開範囲を表示し、「編集する」で同じ場所を編集フォームに切り替える。
+ * 保存すると表示に戻って結果を表示し、キャンセルすると変更を捨てて表示に戻る（保存後も同じ画面に残る）。
+ * 保存の送信・競合・再送の扱いは変えない。保存に失敗したときは、編集フォームのまま入力を保つ。
+ */
 export function ProfileEditor({ profile }: { profile: MyProfile }) {
   const router = useRouter();
   const formId = useId();
-  const [form, setForm] = useState<FormState>(() => initialState(profile));
+  /** 保存されている公開情報。保存に成功したら、送った内容に置き換える。 */
+  const [saved, setSaved] = useState<FormState>(() => initialState(profile));
+  const [form, setForm] = useState<FormState>(saved);
+  const [editing, setEditing] = useState(false);
   const [version, setVersion] = useState(profile.version);
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [notice, setNotice] = useState<Notice>(null);
+  const [notice, setNotice] = useState<FormNotice>(null);
+  const [success, setSuccess] = useState("");
   const [saving, setSaving] = useState(false);
   /** 応答を受け取れなかった送信。同じ内容で送り直すときは同じ再送キーを使い、二重に保存しない。 */
   const pending = useRef<{ body: string; key: string } | null>(null);
+
+  // 表示と編集を切り替えたあとのフォーカス先。編集を始めたらフォームの見出し、終えたら「編集する」。
+  const focusAfterSwitch = useRef<"form" | "edit" | null>(null);
+  const formTitle = useRef<HTMLHeadingElement>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (focusAfterSwitch.current === "form") formTitle.current?.focus();
+    if (focusAfterSwitch.current === "edit") editButton.current?.focus();
+    focusAfterSwitch.current = null;
+  }, [editing]);
+
+  function startEditing() {
+    setForm(saved);
+    setErrors({});
+    setNotice(null);
+    setSuccess("");
+    focusAfterSwitch.current = "form";
+    setEditing(true);
+  }
+
+  function cancel() {
+    if (saving) return;
+    setErrors({});
+    setNotice(null);
+    focusAfterSwitch.current = "edit";
+    setEditing(false);
+  }
 
   function updateField(field: FieldName, change: Partial<OptionalFieldState>) {
     setForm((current) => ({
@@ -92,15 +137,16 @@ export function ProfileEditor({ profile }: { profile: MyProfile }) {
     const found = validate(form);
     setErrors(found);
     if (Object.keys(found).length) {
-      setNotice({ kind: "error", message: "入力内容を確認してください。" });
+      setNotice({ message: "入力内容を確認してください。" });
       return;
     }
 
+    const submitted: FormState = { ...form, displayName: form.displayName.trim() };
     const body = JSON.stringify({
       expectedVersion: version,
-      displayName: form.displayName.trim(),
-      searchOptIn: form.searchOptIn,
-      optionalFields: Object.fromEntries(optionalFieldOrder.map((field) => [field, form.optionalFields[field]])),
+      displayName: submitted.displayName,
+      searchOptIn: submitted.searchOptIn,
+      optionalFields: Object.fromEntries(optionalFieldOrder.map((field) => [field, submitted.optionalFields[field]])),
     });
     const key = pending.current?.body === body ? pending.current.key : crypto.randomUUID();
     pending.current = { body, key };
@@ -125,30 +171,30 @@ export function ProfileEditor({ profile }: { profile: MyProfile }) {
       switch (outcome.kind) {
         case "saved":
           setVersion(outcome.version);
-          setNotice({
-            kind: "success",
-            message: outcome.state === "hidden"
-              ? "プロフィールを保存しました。再公開の申請として審査されます。"
-              : "プロフィールを保存しました。",
-          });
-          // 共通ナビの表示名と審査状況を最新にする。入力中の内容はこの画面の状態として保つ。
+          setSaved(submitted);
+          setSuccess(outcome.state === "hidden"
+            ? "プロフィールを保存しました。再公開の申請として審査されます。"
+            : "プロフィールを保存しました。");
+          focusAfterSwitch.current = "edit";
+          setEditing(false);
+          // 共通ナビの表示名と審査状況を最新にする。
           router.refresh();
           break;
         case "unconfirmed":
-          setNotice({ kind: "error", message: unconfirmedMessage });
+          setNotice({ message: unconfirmedMessage });
           break;
         case "conflict":
-          setNotice({ kind: "error", message: conflictMessage, reload: true });
+          setNotice({ message: conflictMessage, reload: true });
           break;
         case "invalid":
           setErrors(Object.fromEntries(outcome.fields.map((field) => [field, fieldErrorMessages[field]])));
-          setNotice({ kind: "error", message: "入力内容を確認してください。" });
+          setNotice({ message: "入力内容を確認してください。" });
           break;
         case "unauthorized":
-          setNotice({ kind: "error", message: "ログイン状態を確認できませんでした。再読み込みしてください。", reload: true });
+          setNotice({ message: "ログイン状態を確認できませんでした。再読み込みしてください。", reload: true });
           break;
         case "failed":
-          setNotice({ kind: "error", message: failureMessage });
+          setNotice({ message: failureMessage });
           break;
       }
     } finally {
@@ -158,11 +204,10 @@ export function ProfileEditor({ profile }: { profile: MyProfile }) {
 
   const describedBy = (field: string, ...ids: Array<string | false>) =>
     [...ids, errors[field as keyof FieldErrors] ? `${formId}-${field}-error` : false].filter(Boolean).join(" ") || undefined;
+  const hidden = profile.profileState === "hidden";
 
   return (
-    <div className={styles.page}>
-      <PageHeader title="マイプロフィール" description="公開表示名と、ほかの利用者に見せる項目を設定します。" />
-
+    <>
       <ProfileStatus profile={profile} headingId={`${formId}-state`} />
 
       <Card as="section" stack aria-labelledby={`${formId}-affiliation`}>
@@ -191,110 +236,163 @@ export function ProfileEditor({ profile }: { profile: MyProfile }) {
         </dl>
       </Card>
 
-      <form className={cardClassName({ stack: true })} onSubmit={onSubmit} noValidate aria-labelledby={`${formId}-form`}>
-        <SectionHeading id={`${formId}-form`}>公開情報の編集</SectionHeading>
-        {notice?.kind === "error" ? (
-          <div className={styles.formError} role="alert">
-            <p>{notice.message}</p>
-            {notice.reload ? (
-              <Button type="button" variant="secondary" wide onClick={() => window.location.reload()}>
-                最新の内容を読み込む
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
+      <div className={styles.publicArea}>
+        {/* 保存の結果。表示と編集を切り替えても残る場所に置き、読み上げる。 */}
+        <p className={styles.status} role="status" aria-live="polite">
+          {success ? <><CheckIcon size={18} />{success}</> : null}
+        </p>
 
-        <Field relaxed>
-          <FieldLabel htmlFor={`${formId}-displayName`} required>
-            公開表示名
-          </FieldLabel>
-          <TextInput
-            id={`${formId}-displayName`}
-            value={form.displayName}
-            onChange={(event) => setForm((current) => ({ ...current, displayName: event.target.value }))}
-            aria-invalid={errors.displayName ? true : undefined}
-            aria-describedby={describedBy("displayName", `${formId}-displayName-help`)}
-            autoComplete="nickname"
-          />
-          <FieldHint id={`${formId}-displayName-help`}>
-            ほかの利用者に常に表示されます。{displayNameMaxLength}文字以内（{countCharacters(form.displayName.trim())}文字）
-          </FieldHint>
-          {errors.displayName ? (
-            <FieldError id={`${formId}-displayName-error`}>{errors.displayName}</FieldError>
-          ) : null}
-        </Field>
-
-        {optionalFieldOrder.map((field) => {
-          const inputId = `${formId}-${field}`;
-          const state = form.optionalFields[field];
-          const limit = optionalFieldLimits[field];
-          return (
-            <fieldset key={field} className={fieldClassName({ relaxed: true, className: styles.fieldGroup })}>
-              <FieldLegend optional>{optionalFieldLabels[field]}</FieldLegend>
-              <label className={styles.visuallyHidden} htmlFor={inputId}>{optionalFieldLabels[field]}の内容</label>
-              {field === "bio" ? (
-                <TextArea
-                  id={inputId}
-                  value={state.value}
-                  rows={5}
-                  onChange={(event) => updateField(field, { value: event.target.value })}
-                  aria-invalid={errors[field] ? true : undefined}
-                  aria-describedby={describedBy(field, `${inputId}-count`)}
-                />
-              ) : (
-                <TextInput
-                  id={inputId}
-                  value={state.value}
-                  onChange={(event) => updateField(field, { value: event.target.value })}
-                  aria-invalid={errors[field] ? true : undefined}
-                  aria-describedby={describedBy(field, `${inputId}-count`)}
-                />
-              )}
-              <FieldHint id={`${inputId}-count`}>{limit}文字以内（{countCharacters(state.value)}文字）</FieldHint>
-              {errors[field] ? <FieldError id={`${inputId}-error`}>{errors[field]}</FieldError> : null}
-              <div className={styles.visibility} role="radiogroup" aria-label={`${optionalFieldLabels[field]}の公開範囲`}>
-                <span className={styles.visibilityLabel} aria-hidden="true">公開範囲</span>
-                {(["members", "self"] as const).map((option) => (
-                  <label key={option} className={styles.radio}>
-                    <input
-                      type="radio"
-                      name={`${inputId}-visibility`}
-                      value={option}
-                      checked={state.visibility === option}
-                      onChange={() => updateField(field, { visibility: option })}
-                    />
-                    {visibilityLabels[option]}
-                  </label>
-                ))}
+        {editing ? (
+          <form className={cardClassName({ stack: true })} onSubmit={onSubmit} noValidate aria-labelledby={`${formId}-form`}>
+            <SectionHeading id={`${formId}-form`} ref={formTitle} tabIndex={-1} className={styles.formTitle}>
+              公開情報の編集
+            </SectionHeading>
+            {notice ? (
+              <div className={styles.formError} role="alert">
+                <p>{notice.message}</p>
+                {notice.reload ? (
+                  <Button type="button" variant="secondary" wide onClick={() => window.location.reload()}>
+                    最新の内容を読み込む
+                  </Button>
+                ) : null}
               </div>
-            </fieldset>
-          );
-        })}
+            ) : null}
 
-        <Field relaxed>
-          <label className={styles.checkbox}>
-            <input
-              type="checkbox"
-              checked={form.searchOptIn}
-              onChange={(event) => setForm((current) => ({ ...current, searchOptIn: event.target.checked }))}
-              aria-describedby={`${formId}-search-help`}
-            />
-            卒業生検索に掲載する
-          </label>
-          <FieldHint id={`${formId}-search-help`}>
-            掲載されるのは、プロフィールが公開中の卒業生と卒業予定の在校生です。公開範囲が「自分だけ」の項目は検索に使われません。
-          </FieldHint>
-        </Field>
+            <Field relaxed>
+              <FieldLabel htmlFor={`${formId}-displayName`} required>
+                公開表示名
+              </FieldLabel>
+              <TextInput
+                id={`${formId}-displayName`}
+                value={form.displayName}
+                onChange={(event) => setForm((current) => ({ ...current, displayName: event.target.value }))}
+                aria-invalid={errors.displayName ? true : undefined}
+                aria-describedby={describedBy("displayName", `${formId}-displayName-help`)}
+                autoComplete="nickname"
+              />
+              <FieldHint id={`${formId}-displayName-help`}>
+                ほかの利用者に常に表示されます。{displayNameMaxLength}文字以内（{countCharacters(form.displayName.trim())}文字）
+              </FieldHint>
+              {errors.displayName ? (
+                <FieldError id={`${formId}-displayName-error`}>{errors.displayName}</FieldError>
+              ) : null}
+            </Field>
 
-        <div className={styles.actions}>
-          <Button type="submit" wide disabled={saving}>
-            {saving ? "保存中…" : "保存する"}
-          </Button>
-          <p className={styles.status} role="status" aria-live="polite">
-            {notice?.kind === "success" ? notice.message : ""}
-          </p>
-        </div>
-      </form>
-    </div>
+            {optionalFieldOrder.map((field) => {
+              const inputId = `${formId}-${field}`;
+              const state = form.optionalFields[field];
+              const limit = optionalFieldLimits[field];
+              return (
+                <fieldset key={field} className={fieldClassName({ relaxed: true, className: styles.fieldGroup })}>
+                  <FieldLegend optional>{optionalFieldLabels[field]}</FieldLegend>
+                  <label className={styles.hiddenLabel} htmlFor={inputId}>
+                    <VisuallyHidden>{optionalFieldLabels[field]}の内容</VisuallyHidden>
+                  </label>
+                  {field === "bio" ? (
+                    <TextArea
+                      id={inputId}
+                      value={state.value}
+                      rows={5}
+                      onChange={(event) => updateField(field, { value: event.target.value })}
+                      aria-invalid={errors[field] ? true : undefined}
+                      aria-describedby={describedBy(field, `${inputId}-count`)}
+                    />
+                  ) : (
+                    <TextInput
+                      id={inputId}
+                      value={state.value}
+                      onChange={(event) => updateField(field, { value: event.target.value })}
+                      aria-invalid={errors[field] ? true : undefined}
+                      aria-describedby={describedBy(field, `${inputId}-count`)}
+                    />
+                  )}
+                  <FieldHint id={`${inputId}-count`}>{limit}文字以内（{countCharacters(state.value)}文字）</FieldHint>
+                  {errors[field] ? <FieldError id={`${inputId}-error`}>{errors[field]}</FieldError> : null}
+                  <div className={styles.visibility} role="radiogroup" aria-label={`${optionalFieldLabels[field]}の公開範囲`}>
+                    <span className={styles.visibilityLabel} aria-hidden="true">公開範囲</span>
+                    {(["members", "self"] as const).map((option) => (
+                      <label key={option} className={styles.radio}>
+                        <input
+                          type="radio"
+                          name={`${inputId}-visibility`}
+                          value={option}
+                          checked={state.visibility === option}
+                          onChange={() => updateField(field, { visibility: option })}
+                        />
+                        {visibilityLabels[option]}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              );
+            })}
+
+            <Field relaxed>
+              <label className={styles.checkbox}>
+                <input
+                  type="checkbox"
+                  checked={form.searchOptIn}
+                  onChange={(event) => setForm((current) => ({ ...current, searchOptIn: event.target.checked }))}
+                  aria-describedby={`${formId}-search-help`}
+                />
+                卒業生検索に掲載する
+              </label>
+              <FieldHint id={`${formId}-search-help`}>
+                掲載されるのは、プロフィールが公開中の卒業生と卒業予定の在校生です。公開範囲が「自分だけ」の項目は検索に使われません。
+              </FieldHint>
+            </Field>
+
+            <div className={styles.actions}>
+              <Button type="submit" wide pill pending={saving}>
+                {saving ? "保存中…" : "保存する"}
+              </Button>
+              <Button type="button" variant="secondary" pill disabled={saving} onClick={cancel}>
+                キャンセル
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <Card as="section" stack aria-labelledby={`${formId}-public`}>
+            <div className={styles.cardHead}>
+              <SectionHeading id={`${formId}-public`}>公開情報</SectionHeading>
+              <Button ref={editButton} type="button" variant="secondary" compact pill onClick={startEditing}>
+                編集する
+              </Button>
+            </div>
+            <p className={styles.help}>
+              {hidden ? "再公開されると、" : ""}ほかの利用者に表示されるのは、公開表示名と「ログインした利用者に公開」の項目です。
+              <Link className={styles.inlineLink} href={`/users/${encodeURIComponent(profile.userId)}`}>
+                ほかの利用者からの見え方を確認
+              </Link>
+            </p>
+            <dl className={styles.details}>
+              <div>
+                <dt>公開表示名</dt>
+                <dd className={styles.value}>{saved.displayName}</dd>
+              </div>
+              {optionalFieldOrder.map((field) => {
+                const { value, visibility } = saved.optionalFields[field];
+                const filled = value.trim() !== "";
+                return (
+                  <div key={field}>
+                    <dt>{optionalFieldLabels[field]}</dt>
+                    <dd className={styles.stack}>
+                      {filled
+                        ? <span className={field === "bio" ? styles.bioText : styles.value}>{value}</span>
+                        : <span className={styles.empty}>未入力</span>}
+                      {filled ? <VisibilityTag visibility={visibility} /> : null}
+                    </dd>
+                  </div>
+                );
+              })}
+              <div>
+                <dt>卒業生検索</dt>
+                <dd>{saved.searchOptIn ? "掲載する" : "掲載しない"}</dd>
+              </div>
+            </dl>
+          </Card>
+        )}
+      </div>
+    </>
   );
 }
