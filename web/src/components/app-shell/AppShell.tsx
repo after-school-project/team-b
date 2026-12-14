@@ -19,6 +19,11 @@ export type AppShellProps = {
    * 本文の余白と最大幅を外す（各領域が自分で幅をそろえる）。ヒーローは `useHeroHeaderPosition` でヘッダーの見え方を切り替える。
    */
   hero?: boolean;
+  /**
+   * ページの見出しの帯（`PageHeader` の `label`。docs/DESIGN.md §8.6）を画面の端まで広げる画面。本文の余白と最大幅を外し、
+   * 帯の下の中身は各画面が幅をそろえる。`hero` の画面は常にこの形になる。
+   */
+  bleed?: boolean;
   children: ReactNode;
 };
 
@@ -27,7 +32,7 @@ export type AppShellProps = {
  * ヘッダー（ロゴとアプリ名、主要メニュー、管理エリアへの導線、通知、マイメニュー、狭い画面のメニュー）・本文・フッター。
  */
 export function AppShell({
-  viewer, unreadNotificationCount = viewer.unreadNotificationCount, hero = false, children,
+  viewer, unreadNotificationCount = viewer.unreadNotificationCount, hero = false, bleed = false, children,
 }: AppShellProps) {
   const headerContent = (
     <div className={styles.headerInner}>
@@ -36,7 +41,7 @@ export function AppShell({
     </div>
   );
   const main = (
-    <main id="main-content" className={hero ? styles.mainBleed : styles.main} tabIndex={-1}>
+    <main id="main-content" className={hero || bleed ? styles.mainBleed : styles.main} tabIndex={-1}>
       {children}
     </main>
   );

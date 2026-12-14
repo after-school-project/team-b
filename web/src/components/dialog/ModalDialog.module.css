@@ -1,0 +1,79 @@
+/* 「その他の操作」（…）などから開くダイアログ。docs/DESIGN.md §8.4 と基準のモックの最終確認のダイアログに従う。 */
+
+.dialog {
+  width: min(480px, calc(100% - var(--space-8)));
+  max-height: calc(100dvh - var(--space-8));
+  padding: 0;
+  overflow-y: auto;
+  border: none;
+  border-radius: var(--radius-card);
+  color: var(--color-text);
+  background: var(--color-surface);
+  box-shadow: 0 16px 48px rgb(15 27 45 / 28%);
+}
+
+.dialog::backdrop {
+  background: rgb(15 27 45 / 55%);
+}
+
+.body {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-6);
+}
+
+.title {
+  margin: 0;
+  color: var(--color-heading);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.title:focus {
+  outline: none;
+}
+
+.title:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.subject {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  overflow-wrap: anywhere;
+  border-radius: var(--radius-card);
+  color: var(--color-heading);
+  background: var(--color-surface-subtle);
+  font-weight: 700;
+}
+
+.text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.error {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--color-danger);
+  color: var(--color-danger);
+  background: var(--color-danger-bg);
+  font-size: 14px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+/* ダイアログの中のフォーム。並びと間隔はダイアログの本体と同じ。 */
+.form {
+  display: grid;
+  gap: var(--space-3);
+}

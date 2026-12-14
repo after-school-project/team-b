@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { cursorPageHrefs, readCursorPosition } from "@/app/cursor-pages";
 import { QuestionDetail } from "@/app/questions/[questionId]/question-detail";
 import { hasQuestionFilter, keywordError, readQuestionParams, type QuestionFilterValues } from "@/app/questions/question-filters";
 import { QuestionResults } from "@/app/questions/question-results";
@@ -9,15 +10,20 @@ import { noCapabilities } from "@/auth/capabilities";
 import type { QuestionListItem, QuestionView } from "@/qa/questions";
 
 vi.mock("server-only", () => ({}));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }) }));
 
 /** Q&A一覧・検索（QA-01）と質問の詳細（QA-02）の表示（#9 ①③）。 */
 describe("Q&A一覧の条件", () => {
   it("空欄は指定なしとし、同名の複数指定は形式の誤りとして扱う", () => {
-    const { values, query, malformed } = readQuestionParams({ q: " ", category: "career", resolution: "", cursor: "c", other: "x" });
+    const { values, filters, query, position, malformed } =
+      readQuestionParams({ q: " ", category: "career", resolution: "", cursor: "c", prev: "b", other: "x" });
     expect(values).toEqual({ q: " ", category: "career", resolution: "" });
+    expect(filters.toString()).toBe("category=career");
     expect(query.toString()).toBe("category=career&cursor=c");
+    expect(position).toEqual({ cursor: "c", previous: ["b"], page: 3 });
     expect(malformed).toBe(false);
     expect(readQuestionParams({ q: ["a", "b"] }).malformed).toBe(true);
+    expect(readQuestionParams({ cursor: ["a", "b"] }).malformed).toBe(true);
   });
 
   it("「すべて」と空欄は、条件の指定として扱わない", () => {
@@ -39,18 +45,22 @@ describe("Q&A一覧の検索フォーム", () => {
   const render = (values: QuestionFilterValues) =>
     renderToStaticMarkup(createElement(QuestionSearchForm, { categories, values, keywordError: keywordError(values.q) }));
 
-  it("適用中の条件を選択した状態にし、入力欄に見出しを関連付ける", () => {
+  it("適用中の条件をピル型の選択肢で選んだ状態にし、送る値は置き換える前と同じにする", () => {
     const html = render({ q: "就活", category: "chat", resolution: "open" });
     expect(html).toContain('value="就活"');
-    expect(html).toContain('<option value="chat" selected="">雑談</option>');
-    expect(html).toContain('<option value="open" selected="">未解決</option>');
-    for (const id of ["question-q", "question-category", "question-resolution"]) {
-      expect(html).toContain(`for="${id}"`);
-      expect(html).toContain(`id="${id}"`);
-    }
+    expect(html).toMatch(/name="category" checked="" value="chat"/);
+    expect(html).toMatch(/name="resolution" checked="" value="open"/);
+    expect(html).toContain('for="question-q"');
+    expect(html).toContain('id="question-q"');
+    for (const legend of ["カテゴリー", "解決状態"]) expect(html).toContain(legend);
+    // 絞り込みの見出しに現在の条件を示す。
+    expect(html).toContain("雑談・未解決");
     expect(html).not.toContain("aria-invalid");
     expect(html).not.toContain('role="alert"');
-    expect(render({})).toContain('<option value="all" selected="">すべて</option>');
+    const empty = render({});
+    expect(empty).toMatch(/name="category" checked="" value=""/);
+    expect(empty).toMatch(/name="resolution" checked="" value="all"/);
+    expect(empty).toContain("すべてのカテゴリー・すべての状態");
   });
 
   it("キーワードの誤りを欄の近くとフォーム上部で案内し、入力した内容を保つ", () => {
@@ -68,13 +78,17 @@ describe("Q&A一覧の結果", () => {
     author: { userId: "user-1", displayName: "はる" }, resolution: "open", responseCount: 3,
     createdAt: "2026-11-20T15:30:00.000Z", updatedAt: "2026-11-20T15:30:00.000Z",
   };
-  const render = (props: { items?: QuestionListItem[]; totalCount: number; filtered?: boolean; continued?: boolean; nextPageHref?: string | null }) =>
+  const render = (props: {
+    items?: QuestionListItem[]; totalCount: number; filtered?: boolean; pageNumber?: number;
+    prevPageHref?: string | null; nextPageHref?: string | null;
+  }) =>
     renderToStaticMarkup(createElement(QuestionResults, {
       items: props.items ?? [],
       page: { limit: 20, hasMore: Boolean(props.nextPageHref), nextCursor: null, totalCount: props.totalCount },
-      filtered: props.filtered ?? false, continued: props.continued ?? false,
-      firstPageHref: "/questions?category=chat", nextPageHref: props.nextPageHref ?? null,
+      filtered: props.filtered ?? false, pageNumber: props.pageNumber ?? 1,
+      firstPageHref: "/questions?category=chat", prevPageHref: props.prevPageHref ?? null, nextPageHref: props.nextPageHref ?? null,
     }));
+  const many = (count: number) => Array.from({ length: count }, (_, index) => ({ ...item, id: `${item.id.slice(0, -2)}${String(index).padStart(2, "0")}` }));
 
   it("カテゴリー・状態のラベル・題名・投稿者・日本時間の日時・件数を表示する", () => {
     const html = render({ items: [item], totalCount: 1 });
@@ -87,17 +101,56 @@ describe("Q&A一覧の結果", () => {
   it("0件の案内を、条件の有無とページ送りの途中かどうかで分ける", () => {
     expect(render({ totalCount: 0 })).toContain("まだ質問はありません。");
     expect(render({ totalCount: 0, filtered: true })).toContain("条件に合う質問はありません。");
-    const changed = render({ totalCount: 2, continued: true });
+    const changed = render({ totalCount: 2, pageNumber: 2, prevPageHref: "/questions?category=chat" });
     expect(changed).toContain("一覧が変わったため");
     expect(changed).toContain('href="/questions?category=chat"');
     expect(changed).not.toContain("まだ質問はありません。");
   });
 
-  it("次のページと最初のページへの導線を、必要なときだけ表示する", () => {
-    const html = render({ items: [item], totalCount: 41, continued: true, nextPageHref: "/questions?cursor=next" });
-    expect(html).toContain("次の20件を表示");
-    expect(html).toContain("最初のページを表示");
-    expect(render({ items: [item], totalCount: 1 })).not.toContain("のページを表示");
+  it("件数の範囲・今の位置と「前へ」「次へ」のページ送りを、結果が1ページを超えるときだけ表示する", () => {
+    const html = render({ items: many(20), totalCount: 41, pageNumber: 2, prevPageHref: "/questions?category=chat",
+      nextPageHref: "/questions?category=chat&cursor=c3&prev=c2" });
+    for (const text of ["全41件中 21〜40件目", "2 / 3", "3ページ中2ページ目", "前へ", "（1〜20件目）", "次へ", "（41〜41件目）"]) {
+      expect(html).toContain(text);
+    }
+    expect(html).toContain('href="/questions?category=chat&amp;cursor=c3&amp;prev=c2"');
+    expect(html).toContain('aria-label="質問一覧のページ"');
+    expect(html).not.toContain("最初のページを表示");
+    expect(render({ items: [item], totalCount: 1 })).not.toContain("質問一覧のページ");
+  });
+
+  it("結果の見出しにフォーカスを移せるようにし、件数を示す", () => {
+    expect(render({ items: [item], totalCount: 1 })).toMatch(/<h2 id="question-results"[^>]*tabindex="-1"[^>]*>質問 <span[^>]*>1<\/span>件<\/h2>/);
+  });
+});
+
+describe("一覧のページ送りの URL（カーソル方式）", () => {
+  const filters = new URLSearchParams({ q: "就活" });
+
+  it("前のページのカーソルの数から今のページを決め、前後のページの URL を作る", () => {
+    const first = readCursorPosition({});
+    expect(first).toEqual({ position: { cursor: undefined, previous: [], page: 1 }, malformed: false });
+    expect(cursorPageHrefs("/questions", filters, first.position, "c2")).toEqual({
+      firstHref: "/questions?q=%E5%B0%B1%E6%B4%BB", currentHref: "/questions?q=%E5%B0%B1%E6%B4%BB",
+      prevHref: null, nextHref: "/questions?q=%E5%B0%B1%E6%B4%BB&cursor=c2",
+    });
+    const second = readCursorPosition({ cursor: "c2" }).position;
+    expect(second.page).toBe(2);
+    expect(cursorPageHrefs("/questions", new URLSearchParams(), second, "c3")).toMatchObject({
+      prevHref: "/questions", nextHref: "/questions?cursor=c3&prev=c2",
+    });
+    const fourth = readCursorPosition({ cursor: "c4", prev: "c2,c3" }).position;
+    expect(fourth.page).toBe(4);
+    expect(cursorPageHrefs("/questions", new URLSearchParams(), fourth, null)).toEqual({
+      firstHref: "/questions", currentHref: "/questions?cursor=c4&prev=c2%2Cc3",
+      prevHref: "/questions?cursor=c3&prev=c2", nextHref: null,
+    });
+  });
+
+  it("カーソルのない prev・空のカーソル・同名の複数指定は形式の誤りとする", () => {
+    for (const params of [{ prev: "c2" }, { cursor: "c3", prev: "c2," }, { cursor: ["a", "b"] }, { cursor: "c", prev: ["a", "b"] }]) {
+      expect(readCursorPosition(params).malformed).toBe(true);
+    }
   });
 });
 
@@ -111,7 +164,7 @@ describe("質問の詳細", () => {
     id: "q", publicationState, content: null, author: null, resolution: null, version: null, createdAt: null, updatedAt: null,
     capabilities: { ...noCapabilities },
   });
-  const render = (question: QuestionView) => renderToStaticMarkup(createElement(QuestionDetail, { question }));
+  const render = (question: QuestionView) => renderToStaticMarkup(createElement(QuestionDetail, { question, responseCount: 3 }));
 
   it("本文を制限Markdownとして、題名の下の見出し階層で表示する", () => {
     const html = render(shown);
@@ -119,7 +172,9 @@ describe("質問の詳細", () => {
     expect(html).toContain("<h2>見出し</h2>");
     expect(html).toContain("<strong>強調</strong>");
     expect(html).not.toContain("<b>");
-    for (const text of ["解決済み", "雑談", 'href="/users/a%20b"', "2026/11/21 0:30"]) expect(html).toContain(text);
+    for (const text of ["解決済み", "雑談", 'href="/users/a%20b"', "2026/11/21 0:30", "質問者", "件の回答・コメント"]) {
+      expect(html).toContain(text);
+    }
     expect(html).not.toContain("非表示");
   });
 

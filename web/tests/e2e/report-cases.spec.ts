@@ -28,23 +28,29 @@ test("Issue #15 モバイル幅で通報の最終確認から案件対応・証�
     await signIn(page, baseURL!, "poc_s002");
     await useCanonicalOrigin(page, baseURL!, "**/api/v1/reports");
     await page.goto(`/questions/${questionId}`);
-    await expect(page.locator(`#response-${answerId}`).getByRole("button", { name: "回答を通報" })).toBeVisible();
-    const trigger = page.getByRole("button", { name: "質問を通報" });
+    // 通報は投稿の「…」のメニューから開き、ダイアログを閉じると「…」へフォーカスを戻す。
+    await expect(page.locator(`#response-${answerId}`).getByRole("button", { name: "回答を通報", includeHidden: true })).toHaveCount(1);
+    const trigger = page.getByRole("button", { name: "質問のその他の操作" });
     await trigger.focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "質問を通報" })).toBeFocused();
     await page.keyboard.press("Enter");
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
     expect((await dialog.boundingBox())?.width).toBeLessThan(375);
-    const reason = dialog.getByRole("combobox", { name: "通報理由（必須）" });
+    // 「必須」「任意」はラベルの末尾の札で示し、アクセシブルな名前にも含める。
+    const reason = dialog.getByRole("combobox", { name: /^通報理由\s*必須$/ });
     await expect(reason).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await expect(trigger).toBeFocused();
     await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: "質問を通報" }).click();
     await expect(reason.locator("option")).toHaveCount(7);
     await reason.selectOption("other");
     const confirm = dialog.getByRole("button", { name: "送信前の確認へ" });
-    const detail = dialog.getByRole("textbox", { name: "詳細（必須）" });
+    const detail = dialog.getByRole("textbox", { name: /^詳細\s*必須$/ });
     await confirm.click();
     await expect(detail).toBeFocused();
     await expect(detail).toHaveAccessibleDescription(/その他を選ぶ場合は詳細を入力/);

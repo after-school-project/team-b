@@ -7,29 +7,21 @@ import { canWriteContent } from "@/auth/access";
 import type { ScreenSearchParams } from "@/auth/screen";
 import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAppScreen } from "@/components/app-shell/screen";
-import { ReportButton } from "@/components/report/ReportButton";
-import { SectionHeading } from "@/components/ui";
+import { ArrowLeftIcon } from "@/components/icons/Icons";
 import { readForScreen } from "@/db/screen-read";
 import { loadQuestion, type QuestionView } from "@/qa/questions";
 import { listResponses } from "@/qa/responses";
-import { QuestionDelete } from "./delete-confirm";
-import { QuestionDetail } from "./question-detail";
-import { ResolutionToggle } from "./resolution-toggle";
-import { ResponseThread } from "./response-thread";
-import { VisibilityAction } from "./visibility-action";
-import styles from "./page.module.css";
+import { QuestionConversation } from "./response-thread";
+import styles from "./question.module.css";
 
 export const metadata: Metadata = { title: "質問" };
-
-/** 質問の本体の枠のID。質問を削除した後のフォーカス先。 */
-const questionAreaId = "question-area";
 
 /** 最初に表示する回答・コメント・返信の件数。続きは画面の「さらに表示」で読み込む。 */
 const firstPageLimit = 50;
 
 /**
- * QA-02 Q&A詳細。質問の本体と、回答・コメント・返信のスレッド・投稿フォームを表示する。
- * 質問が削除・非表示でも、残存する回答等はそれぞれの状態で表示する。質問者本人は、解決状態の変更・編集・削除ができる。
+ * QA-02 Q&A詳細（docs/DESIGN.md §9.4）。SNS で投稿を開いたときの形で、質問の本体・回答の入力欄・回答・コメント・返信を並べる。
+ * 質問が削除・非表示でも、残存する回答等はそれぞれの状態で表示する。編集・削除・通報・非表示・復元は「その他の操作」（…）にまとめる。
  */
 export default async function QuestionPage({ params, searchParams }: {
   params: Promise<{ questionId: string }>;
@@ -57,37 +49,13 @@ export default async function QuestionPage({ params, searchParams }: {
     : canWriteContent(viewer) ? null : "プロフィールが非表示のため、回答・コメント・返信を投稿できません。";
 
   return (
-    <AppShell viewer={shell}>
+    <AppShell viewer={shell} bleed>
       <div className={styles.page}>
-        <p className={styles.back}><Link href="/questions">Q&A一覧へ</Link></p>
-        {/* 質問を削除すると、この枠へフォーカスを移してから再取得する。枠は再取得の後も同じ要素として残る。 */}
-        <div id={questionAreaId} className={styles.questionArea} tabIndex={-1}>
-          <QuestionDetail question={question} />
-        </div>
-        {question.content !== null && (question.capabilities.canEdit || question.capabilities.canDelete
-          || question.capabilities.canResolve || question.capabilities.canHide || question.capabilities.canRestore || question.capabilities.canReport) ? (
-          <div className={styles.ownerActions}>
-            {question.capabilities.canResolve && question.version !== null ? (
-              <ResolutionToggle questionId={question.id} version={question.version} resolution={question.resolution} />
-            ) : null}
-            {question.capabilities.canEdit ? <Link href={`/questions/${question.id}/edit`}>質問を編集</Link> : null}
-            {question.capabilities.canDelete && question.version !== null ? (
-              <QuestionDelete questionId={question.id} version={question.version} title={question.content.title}
-                focusTargetId={questionAreaId} />
-            ) : null}
-            {question.capabilities.canHide || question.capabilities.canRestore ? (
-              <VisibilityAction target="question" id={question.id} kind="質問" version={question.version}
-                visibility={question.capabilities.canHide ? "hidden" : "public"} />
-            ) : null}
-            {question.capabilities.canReport ? <ReportButton type="question" id={question.id} label={question.content.title} /> : null}
-          </div>
-        ) : null}
-        <section className={styles.responses} aria-labelledby="question-responses">
-          <SectionHeading id="question-responses">回答・コメント</SectionHeading>
-          <ResponseThread questionId={question.id} canAnswer={question.capabilities.canRespond}
-            unavailableReason={unavailableReason}
-            initial={{ items: responses.data.items, nextCursor: responses.page.nextCursor }} />
-        </section>
+        <p className={styles.topBar}>
+          <Link className={styles.back} href="/questions"><ArrowLeftIcon size={20} />Q&A一覧へ</Link>
+        </p>
+        <QuestionConversation question={question} viewerName={shell.displayName} unavailableReason={unavailableReason}
+          initial={{ items: responses.data.items, nextCursor: responses.page.nextCursor, totalCount: responses.page.totalCount }} />
       </div>
     </AppShell>
   );

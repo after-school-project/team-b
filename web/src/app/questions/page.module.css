@@ -1,68 +1,66 @@
-/* Q&A一覧・検索（QA-01）。docs/DESIGN.md §7・§8 に従う。 */
+/* Q&A一覧・検索（QA-01）。docs/DESIGN.md §8.3・§9.3 と基準のモックの Questions.module.css に従う。 */
 
 .page {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-  max-width: 800px;
+  display: grid;
+  gap: var(--space-8);
+  max-width: var(--layout-content-width);
+  margin-inline: auto;
+  padding: var(--space-8) var(--space-6) var(--space-16);
 }
 
-.filters {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-4);
+/* ---------- 検索条件 ---------- */
+
+.search {
+  display: grid;
+  gap: var(--space-6);
+  min-width: 0;
+  padding: var(--space-6);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
   background: var(--color-surface);
 }
 
-@media (min-width: 768px) {
-  .filters {
-    padding: var(--space-6);
-  }
-}
-
-.selects {
-  display: grid;
-  gap: var(--space-4);
-}
-
-@media (min-width: 768px) {
-  .selects {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 .formError {
   margin: 0;
   padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--color-danger);
-  border-radius: var(--radius-card);
+  border-left: 3px solid var(--color-danger);
   color: var(--color-danger);
   background: var(--color-danger-bg);
+  font-size: 14px;
+  font-weight: 600;
 }
 
-.actions {
+.keyword {
+  position: relative;
+}
+
+.keywordIcon {
+  position: absolute;
+  top: 50%;
+  left: var(--space-4);
+  color: var(--color-link);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+/* 虫眼鏡のアイコンの分だけ、文字の始まりを右へずらす。部品の余白の指定より詳細度を上げる（§8.9）。 */
+input.keywordInput {
+  padding-left: var(--space-12);
+}
+
+/* 絞り込みの折りたたみ（FilterDisclosure）。キーワードとの間に区切り線を引く。 */
+.filters {
+  border-top: 1px solid var(--color-border);
+}
+
+.searchActions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3) var(--space-6);
 }
 
-.formPage {
-  display: grid;
-  gap: var(--space-6);
-  max-width: 640px;
-}
-
-.formLink {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--control-min-size);
-  align-self: flex-start;
-  width: fit-content;
-}
+/* ---------- 結果 ---------- */
 
 .error {
   display: flex;
@@ -70,8 +68,7 @@
   align-items: flex-start;
   gap: var(--space-2);
   padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--color-danger);
-  border-radius: var(--radius-card);
+  border-left: 3px solid var(--color-danger);
   color: var(--color-danger);
   background: var(--color-danger-bg);
 }
@@ -81,77 +78,174 @@
 }
 
 .results {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
+  min-width: 0;
+}
+
+.resultsTitle {
+  margin: 0 0 var(--space-4);
+  font-size: 16px;
+  font-weight: 700;
 }
 
 .count {
-  color: var(--color-text-muted);
-  font-size: 16px;
-  font-weight: 600;
+  margin-left: var(--space-1);
+  font-family: var(--font-display);
+  font-size: 22px;
 }
 
 .list {
-  display: grid;
-  gap: var(--space-3);
   margin: 0;
   padding: 0;
+  border-top: 1px solid var(--color-border);
   list-style: none;
 }
 
-.item {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
+/* 行の一覧（§8.3）。リンクは題名に付け、行全体を押せるように広げる。 */
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px;
+  grid-template-areas:
+    "badges chevron"
+    "title chevron"
+    "meta chevron";
+  column-gap: var(--space-4);
+  row-gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-6) var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  transition: background-color var(--duration-fast) ease;
 }
 
-.itemTitle {
-  margin: 0;
-  overflow-wrap: anywhere;
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 1.5;
+.row:hover {
+  background: rgb(238 245 250 / 70%);
 }
 
-.itemTitle a {
-  display: inline-block;
-  min-height: var(--control-min-size);
-  padding: var(--space-2) 0;
+.row:has(.rowLink:focus-visible) {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -3px;
 }
 
-.meta {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: 14px;
-  overflow-wrap: anywhere;
-}
-
-.badges {
+.rowBadges {
+  grid-area: badges;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
   margin: 0;
 }
 
-.pager {
+.rowTitle {
+  grid-area: title;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+.rowLink {
+  color: var(--color-heading);
+  text-decoration: none;
+}
+
+.rowLink:focus-visible {
+  outline: none;
+}
+
+.rowLink::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.row:hover .rowLink {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.rowMeta {
+  grid-area: meta;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-3);
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
   margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-text-muted);
+  font-size: 13px;
 }
 
-/* ページ送りの途中で結果が変わったときの案内。 */
-.notice {
-  padding: var(--space-3) var(--space-4);
-  border-left: 4px solid var(--color-info);
-  background: var(--color-info-bg);
+.author {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--color-text);
+  font-weight: 600;
 }
 
-.notice p {
-  margin: 0;
+.responses {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
 }
+
+.rowChevron {
+  grid-area: chevron;
+  color: var(--color-link);
+  transition: transform var(--duration-fast) ease;
+}
+
+.row:hover .rowChevron {
+  transform: translateX(3px);
+}
+
+.empty {
+  padding: var(--space-12) var(--space-4);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-card);
+  text-align: center;
+}
+
+.emptyTitle {
+  margin: 0;
+  font-size: 16px;
+}
+
+.emptyText {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+
+@media (min-width: 640px) {
+  .row {
+    padding: var(--space-6) var(--space-4);
+  }
+}
+
+/* 広い画面：検索条件を左の列に固定し、結果を右に並べる。 */
+@media (min-width: 960px) {
+  .page {
+    grid-template-columns: 300px minmax(0, 1fr);
+    gap: var(--space-12);
+    align-items: start;
+    padding: var(--space-12) var(--space-8) var(--space-24);
+  }
+
+  .search {
+    position: sticky;
+    top: calc(var(--header-height) + var(--space-6));
+  }
+
+  .searchActions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-3);
+  }
+
+  .searchActions > :last-child {
+    align-self: center;
+  }
+}
+

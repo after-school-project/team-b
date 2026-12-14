@@ -1,0 +1,37 @@
+/* MD-01 通報ダイアログ（docs/DESIGN.md §9.20）。枠・見出し・ボタンの並びは ModalDialog と同じ。 */
+
+.form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+/* 送信前の確認：項目と値の2列。 */
+.summary {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-subtle);
+  font-size: 14px;
+}
+
+.summary div {
+  display: grid;
+  grid-template-columns: 4em minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.summary dt {
+  color: var(--color-text-muted);
+}
+
+.summary dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-heading);
+}
+
+.detail {
+  white-space: pre-wrap;
+}

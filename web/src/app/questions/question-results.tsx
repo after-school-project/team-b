@@ -1,71 +1,91 @@
 import Link from "next/link";
 import type { PageInfo } from "@/api/response";
-import { EmptyState } from "@/components/feedback/StateMessage";
-import { buttonClassName, SectionHeading, StatusBadge } from "@/components/ui";
+import { htmlDateTime } from "@/app/html-date-time";
+import { ChatIcon, ChevronRightIcon } from "@/components/icons/Icons";
+import { Avatar, StatusBadge } from "@/components/ui";
 import type { QuestionListItem } from "@/qa/questions";
 import { formatDateTime, resolutionLabels } from "./labels";
+import { ResultsPager } from "./results-focus";
 import styles from "./page.module.css";
-import { htmlDateTime } from "@/app/html-date-time";
+
+/** 結果の見出しの ID。検索・ページ送りの後のフォーカス先。 */
+export const questionResultsId = "question-results";
 
 type QuestionResultsProps = {
   items: QuestionListItem[];
   page: PageInfo;
   /** 検索条件を指定しているか。 */
   filtered: boolean;
-  /** 2ページ目以降（カーソル付き）を表示しているか。 */
-  continued: boolean;
-  /** 検索条件を保ったまま先頭ページを表示するURL。 */
+  /** 今のページ（1から）。 */
+  pageNumber: number;
+  /** 検索条件を保ったまま最初のページ・前後のページを表示するURL。端のページでは null。 */
   firstPageHref: string;
-  /** 次のページのURL。なければ null。 */
+  prevPageHref: string | null;
   nextPageHref: string | null;
 };
 
 /**
- * Q&A一覧の結果（QA-01）。
- * ページ送りの途中で質問の削除や非表示があると、該当する質問が残っていても続きのページが空になる。
- * この場合は「ありません」と表示せず、検索条件を保ったまま先頭ページへ戻る導線を示す。
+ * Q&A一覧の結果（QA-01。docs/DESIGN.md §8.3・§9.3）。件数・行の一覧・ページ送り。
+ * ページ送りの途中で質問の削除や非表示があると、取得した件数・次のページの有無が全体の件数と合わなくなる。
+ * この場合は「ありません」と表示せず、ページ送りの代わりに案内と「最初のページを表示」を出す（`Pager`）。
  */
-export function QuestionResults({ items, page, filtered, continued, firstPageHref, nextPageHref }: QuestionResultsProps) {
-  const changedWhilePaging = items.length === 0 && continued && page.totalCount > 0;
+export function QuestionResults({ items, page, filtered, pageNumber, firstPageHref, prevPageHref, nextPageHref }: QuestionResultsProps) {
+  // 2ページ目以降が空になったときは、ページ送りの案内だけを出す。
+  const emptyAfterFirst = items.length === 0 && pageNumber > 1;
   return (
-    <section className={styles.results} aria-labelledby="question-results">
-      <SectionHeading id="question-results">
-        質問 <span className={styles.count}>{page.totalCount}件</span>
-      </SectionHeading>
-      {changedWhilePaging ? (
-        <div className={styles.notice} role="status">
-          <p>一覧が変わったため、この続きに表示できる質問はありません。最初のページから確認してください。</p>
-        </div>
-      ) : items.length === 0 ? (
-        filtered
-          ? <EmptyState title="条件に合う質問はありません。" headingLevel={3} description="キーワードや絞り込みを変えて検索してください。" />
-          : <EmptyState title="まだ質問はありません。" headingLevel={3} />
+    <section className={styles.results} aria-labelledby={questionResultsId}>
+      <h2 id={questionResultsId} className={styles.resultsTitle} tabIndex={-1}>
+        質問 <span className={styles.count}>{page.totalCount}</span>件
+      </h2>
+      {items.length === 0 ? (
+        emptyAfterFirst ? null : (
+          <div className={styles.empty}>
+            <h3 className={styles.emptyTitle}>{filtered ? "条件に合う質問はありません。" : "まだ質問はありません。"}</h3>
+            {filtered ? <p className={styles.emptyText}>キーワードや絞り込みを変えて検索してください。</p> : null}
+          </div>
+        )
       ) : (
         <ul className={styles.list}>
           {items.map((question) => (
-            <li key={question.id} className={styles.item}>
-              <p className={styles.badges}>
+            <li key={question.id} className={styles.row}>
+              <p className={styles.rowBadges}>
                 <StatusBadge tone="info">{question.category.name}</StatusBadge>
                 <StatusBadge tone={question.resolution === "resolved" ? "success" : "warning"}>
                   {resolutionLabels[question.resolution]}
                 </StatusBadge>
               </p>
-              <h3 className={styles.itemTitle}><Link href={`/questions/${question.id}`}>{question.title}</Link></h3>
-              <p className={styles.meta}>
-                {question.author.displayName}・
+              <h3 className={styles.rowTitle}>
+                <Link className={styles.rowLink} href={`/questions/${question.id}`}>{question.title}</Link>
+              </h3>
+              <p className={styles.rowMeta}>
+                <span className={styles.author}>
+                  <Avatar name={question.author.displayName} size="sm" />
+                  {question.author.displayName}
+                </span>
                 <time dateTime={htmlDateTime(question.createdAt)}>{formatDateTime(question.createdAt)}</time>
-                ・回答・コメント {question.responseCount}件
+                <span className={styles.responses}>
+                  <ChatIcon size={16} />
+                  回答・コメント {question.responseCount}件
+                </span>
               </p>
+              <ChevronRightIcon className={styles.rowChevron} size={20} />
             </li>
           ))}
         </ul>
       )}
-      {continued || nextPageHref ? (
-        <p className={styles.pager}>
-          {continued ? <Link className={buttonClassName({ variant: "secondary" })} href={firstPageHref}>最初のページを表示</Link> : null}
-          {nextPageHref ? <Link className={buttonClassName({ variant: "secondary" })} href={nextPageHref}>次の{page.limit}件を表示</Link> : null}
-        </p>
-      ) : null}
+      <ResultsPager
+        label="質問一覧のページ"
+        page={pageNumber}
+        pageSize={page.limit}
+        totalCount={page.totalCount}
+        itemCount={items.length}
+        prevHref={prevPageHref}
+        nextHref={nextPageHref}
+        firstHref={firstPageHref}
+        changedMessage={items.length === 0
+          ? "一覧が変わったため、このページに表示できる質問はありません。最初のページから確認してください。"
+          : undefined}
+      />
     </section>
   );
 }

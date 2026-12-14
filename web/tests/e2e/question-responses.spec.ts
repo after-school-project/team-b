@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { createAnswer, createAnswers, createQuestions, removeQuestions } from "./database";
 import { canonicalOrigin, signIn } from "./session";
 
@@ -17,6 +17,15 @@ test.beforeEach(() => {
   marker = `e2e-response-${randomUUID()}`;
 });
 test.afterEach(() => removeQuestions(marker));
+
+/** 投稿の「…」（その他の操作）のボタン。 */
+const menuOf = (article: Locator) => article.getByRole("button", { name: /のその他の操作$/ });
+
+/** 投稿の「…」のメニューを開き、項目を選ぶ（編集・削除などはメニューの中にある）。 */
+async function select(article: Locator, item: string) {
+  await menuOf(article).click();
+  await article.getByRole("button", { name: item }).click();
+}
 
 /** 更新の要求に、本番ビルドが受け付ける正規オリジンを付けて送る。 */
 async function allowMutations(page: Page, baseURL: string) {
@@ -71,7 +80,7 @@ test("AC-07・AC-08 モバイルでキーボードを使って回答・コメン
     .getByRole("article", { name: "あおいさんの返信" })).toBeVisible();
 
   const own = page.getByRole("article", { name: "あおいさんの回答" });
-  await own.getByRole("button", { name: "回答を編集" }).click();
+  await select(own, "回答を編集");
   const editBody = own.getByRole("textbox", { name: "回答の本文" });
   await expect(editBody).toHaveValue("**最初の回答**です");
   await editBody.fill("編集した回答");
@@ -93,7 +102,7 @@ test("AC-08 プロフィール非表示中の利用者には投稿の入口を�
   await expect(page.getByText("既存の回答")).toBeVisible();
   await expect(page.getByText("プロフィールが非表示のため、回答・コメント・返信を投稿できません。")).toBeVisible();
   await expect(page.getByRole("textbox")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /コメントする|返信する|編集/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /コメントする|返信する|編集/, includeHidden: true })).toHaveCount(0);
 });
 
 test("AC-06 削除済みの質問では本文を出さず、残存する回答を表示して返信できる", async ({ page, baseURL }) => {
@@ -223,7 +232,7 @@ test("続きのページの取得中に保存した編集を、遅れて届い�
   const more = await holdResponse(page, /\/api\/v1\/questions\/[^/?]+\/responses\?/, "GET");
   await page.getByRole("button", { name: "さらに表示" }).click();
   await more.received;
-  await own.getByRole("button", { name: "回答を編集" }).click();
+  await select(own, "回答を編集");
   await own.getByRole("textbox", { name: "回答の本文" }).fill("保存した編集");
   await own.getByRole("button", { name: "保存する" }).click();
   await expect(own).toContainText("保存した編集");
@@ -236,7 +245,7 @@ test("続きのページの取得中に保存した編集を、遅れて届い�
   const bodies = await page.getByRole("region", { name: "回答・コメント" }).getByRole("article").allInnerTexts();
   expect(bodies.slice(-2).map((text) => text.match(/既存の回答51|保存した編集/)?.[0])).toEqual(["既存の回答51", "保存した編集"]);
   // 再度の編集も、最新の版番号で保存できる。
-  await own.getByRole("button", { name: "回答を編集" }).click();
+  await select(own, "回答を編集");
   await own.getByRole("textbox", { name: "回答の本文" }).fill("2回目の編集");
   await own.getByRole("button", { name: "保存する" }).click();
   await expect(own).toContainText("2回目の編集");
@@ -255,7 +264,7 @@ test("続きのページを読み込む前に投稿した投稿を編集して�
     await expect(page.getByText(text, { exact: true })).toBeVisible();
   }
   const first = page.getByRole("article", { name: "みなとさんの回答" }).filter({ hasText: "1件目の新しい回答" });
-  await first.getByRole("button", { name: "回答を編集" }).click();
+  await select(first, "回答を編集");
   await first.getByRole("textbox", { name: "回答の本文" }).fill("1件目を編集した回答");
   await first.getByRole("button", { name: "保存する" }).click();
   await expect(page.getByText("1件目を編集した回答", { exact: true })).toBeVisible();
@@ -281,7 +290,7 @@ test("遅れて届いた個別取得の古い版で、表示中の新しい版�
   await page.goto(`/questions/${questionId}`);
 
   const own = page.getByRole("article", { name: "e2eの回答者名さんの回答" });
-  await own.getByRole("button", { name: "回答を編集" }).click();
+  await select(own, "回答を編集");
   const body = own.getByRole("textbox", { name: "回答の本文" });
   await body.fill("画面での入力");
   await editElsewhere(1, "版2の回答");
@@ -341,7 +350,7 @@ test("個別取得の古い版を先に反映しても、後から届いた一�
   await expect(own).toContainText("版2の回答");
 
   // 次の編集も版2から送るため、競合にならない。
-  await own.getByRole("button", { name: "回答を編集" }).click();
+  await select(own, "回答を編集");
   await own.getByRole("textbox", { name: "回答の本文" }).fill("版3の回答");
   await own.getByRole("button", { name: "保存する" }).click();
   await expect(own).toContainText("版3の回答");
@@ -359,16 +368,23 @@ test("AC-09 モバイルでキーボードを使って、確認のうえ自分�
 
   const own = page.getByRole("article", { name: "e2eの回答者名さんの回答" }).filter({ hasText: "削除する回答" });
   const others = page.getByRole("article", { name: "e2eの回答者名さんの回答" }).filter({ hasText: "他人の回答" });
-  await expect(others.getByRole("button", { name: "回答を削除" })).toHaveCount(0);
+  // 「…」のメニューの項目は閉じている間も描画しているため、隠れた要素も含めて数える。
+  await expect(others.getByRole("button", { name: "回答を削除", includeHidden: true })).toHaveCount(0);
   await own.getByRole("button", { name: "コメントする" }).click();
   await own.getByRole("textbox", { name: "コメントの本文" }).fill("残るコメント");
   await own.getByRole("button", { name: "投稿する" }).click();
   const comment = page.getByRole("article", { name: "はるさんのコメント" });
   await expect(comment).toContainText("残るコメント");
 
-  // 削除の入口をキーボードで開き、取り消すと何も変えない。
-  const deleteAnswer = own.getByRole("button", { name: "回答を削除" });
-  await deleteAnswer.focus();
+  // 削除の入口を「…」のメニューからキーボードで開き、取り消すと何も変えず、「…」へフォーカスを戻す。
+  const answerMenu = menuOf(own);
+  await answerMenu.focus();
+  await page.keyboard.press("Enter");
+  await expect(answerMenu).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Tab");
+  await expect(own.getByRole("button", { name: "回答を編集" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(own.getByRole("button", { name: "回答を削除" })).toBeFocused();
   await page.keyboard.press("Enter");
   const answerDialog = page.getByRole("dialog", { name: "回答を削除" });
   await expect(answerDialog).toBeVisible();
@@ -377,6 +393,8 @@ test("AC-09 モバイルでキーボードを使って、確認のうえ自分�
   await expect(answerDialog.getByRole("button", { name: "キャンセル" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(answerDialog).toBeHidden();
+  await expect(answerMenu).toBeFocused();
+  await expect(answerMenu).toHaveAttribute("aria-expanded", "false");
   await expect(own).toContainText("削除する回答");
 
   // 別の投稿に入力中のコメントは、回答を削除しても閉じず、下書きを残す。
@@ -384,7 +402,7 @@ test("AC-09 モバイルでキーボードを使って、確認のうえ自分�
   const draft = others.getByRole("textbox", { name: "コメントの本文" });
   await draft.fill("入力中のコメント");
 
-  await deleteAnswer.click();
+  await select(own, "回答を削除");
   await answerDialog.getByRole("button", { name: "キャンセル" }).press("Tab");
   await expect(answerDialog.getByRole("button", { name: "削除する" })).toBeFocused();
   await page.keyboard.press("Enter");
@@ -400,6 +418,7 @@ test("AC-09 モバイルでキーボードを使って、確認のうえ自分�
   await expect(deletedItem.getByRole("article", { name: "はるさんのコメント" })).toContainText("残るコメント");
   await expect(draft).toHaveValue("入力中のコメント");
 
+  await page.getByRole("button", { name: "質問のその他の操作" }).click();
   await page.getByRole("button", { name: "質問を削除" }).click();
   const questionDialog = page.getByRole("dialog", { name: "質問を削除" });
   await expect(questionDialog).toContainText("削除する質問");
@@ -411,8 +430,8 @@ test("AC-09 モバイルでキーボードを使って、確認のうえ自分�
   await expect(questionArea).toContainText("この質問は削除されました。");
   await expect(draft).toHaveValue("入力中のコメント");
   await expect(page.getByRole("heading", { name: "削除する質問" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "質問を削除" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "質問を編集" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "質問を削除", includeHidden: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "質問を編集", includeHidden: true })).toHaveCount(0);
   await expect(comment).toContainText("残るコメント");
   await expect(others).toContainText("他人の回答");
 
@@ -452,14 +471,14 @@ test("削除した回答を、削除の前に取得を始めて遅れて届い�
   await page.goto(`/questions/${questionId}`);
 
   const answer = page.getByRole("article", { name: "e2eの回答者名さんの回答" });
-  await answer.getByRole("button", { name: "回答を編集" }).click();
+  await select(answer, "回答を編集");
   await answer.getByRole("textbox", { name: "回答の本文" }).fill("保存できない編集");
   await answer.getByRole("button", { name: "保存する" }).click();
   await answer.getByRole("button", { name: "最新の内容を読み込む" }).click();
   await fetchedBeforeDeletion;
   await answer.getByRole("button", { name: "キャンセル" }).click();
 
-  await answer.getByRole("button", { name: "回答を削除" }).click();
+  await select(answer, "回答を削除");
   await page.getByRole("dialog", { name: "回答を削除" }).getByRole("button", { name: "削除する" }).click();
   const thread = page.getByRole("region", { name: "回答・コメント" });
   await expect(thread.getByRole("status")).toHaveText("回答を削除しました。");
@@ -474,7 +493,7 @@ test("削除した回答を、削除の前に取得を始めて遅れて届い�
   await page.evaluate(() => new Promise((resolve) => setTimeout(() => requestAnimationFrame(resolve), 100)));
   await expect(thread.getByText("この回答は削除されました。")).toBeVisible();
   await expect(thread.getByText("削除前の回答")).toHaveCount(0);
-  await expect(thread.getByRole("button", { name: "回答を削除" })).toHaveCount(0);
+  await expect(thread.getByRole("button", { name: "回答を削除", includeHidden: true })).toHaveCount(0);
 });
 
 test("回答の取得が失敗する状態でも、削除の後に成功を知らせ、削除済みの案内へフォーカスを移す", async ({ page, baseURL }) => {
@@ -489,7 +508,7 @@ test("回答の取得が失敗する状態でも、削除の後に成功を知�
   });
 
   const answer = page.getByRole("article", { name: "e2eの回答者名さんの回答" });
-  await answer.getByRole("button", { name: "回答を削除" }).click();
+  await select(answer, "回答を削除");
   await page.getByRole("dialog", { name: "回答を削除" }).getByRole("button", { name: "削除する" }).click();
   const thread = page.getByRole("region", { name: "回答・コメント" });
   await expect(thread.getByRole("status")).toHaveText("回答を削除しました。");
