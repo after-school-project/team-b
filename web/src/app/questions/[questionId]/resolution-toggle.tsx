@@ -2,8 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Button } from "@/components/ui";
-import styles from "./page.module.css";
+import { CheckIcon } from "@/components/icons/Icons";
+import { cx } from "@/components/ui/cx";
+import styles from "./question.module.css";
 
 type Resolution = "open" | "resolved";
 
@@ -15,13 +16,16 @@ const labels: Record<Resolution, { action: string; done: string }> = {
 /**
  * 質問者本人による解決状態の変更（QA-02、API-QA-12）。切り替えではなく、設定する状態を送る。
  * 成功したら画面を再取得して、状態の表示と版番号を更新する。ボタンは再取得の後も同じ位置に残り、フォーカスを保つ。
+ * 操作の帯（docs/DESIGN.md §9.4）にアイコンと文字で置き、成功の案内は質問の投稿者の行の下（`onStatus`）に出す。
  * 再取得が終わるまでは、変更前の版番号・状態のままのため、次の操作を受け付けない（古い版での送信を防ぐ）。
  * 結果を確認できなかった場合は、同じ Idempotency-Key で送り直せる。
  */
-export function ResolutionToggle({ questionId, version, resolution }: {
+export function ResolutionToggle({ questionId, version, resolution, onStatus }: {
   questionId: string;
   version: number;
   resolution: Resolution;
+  /** 成功の案内（「解決済みにしました。」など）。空文字で消す。 */
+  onStatus: (text: string) => void;
 }) {
   const router = useRouter();
   const next: Resolution = resolution === "open" ? "resolved" : "open";
@@ -31,7 +35,6 @@ export function ResolutionToggle({ questionId, version, resolution }: {
   const [sending, setSending] = useState(false);
   const [refreshing, startRefresh] = useTransition();
   const busy = sending || refreshing;
-  const [status, setStatus] = useState("");
   const [error, setError] = useState("");
 
   async function change() {
@@ -42,7 +45,7 @@ export function ResolutionToggle({ questionId, version, resolution }: {
     pending.current = { body, key };
     let refreshStarted = false;
     setSending(true);
-    setStatus("");
+    onStatus("");
     setError("");
     try {
       const response = await fetch(`/api/v1/questions/${encodeURIComponent(questionId)}/resolution`, {
@@ -61,7 +64,7 @@ export function ResolutionToggle({ questionId, version, resolution }: {
           throw new Error("Resolution result unreadable");
         }
         pending.current = null;
-        setStatus(labels[next].done);
+        onStatus(labels[next].done);
         // 再取得が終わる（`refreshing` が false に戻る）まで、次の操作を受け付けない。
         refreshStarted = true;
         startRefresh(() => router.refresh());
@@ -97,11 +100,12 @@ export function ResolutionToggle({ questionId, version, resolution }: {
   return (
     <>
       {/* 変更中も無効化せずにフォーカスを保つ（無効にするとフォーカスが外れるため）。二重送信は busy で防ぐ。 */}
-      <Button type="button" variant="secondary" onClick={change} aria-disabled={busy}>
+      <button type="button" className={cx(styles.action, resolution === "open" && styles.actionResolve)}
+        onClick={change} aria-disabled={busy}>
+        <CheckIcon size={20} />
         {busy ? "変更中…" : labels[next].action}
-      </Button>
-      <span role="status" className={styles.ownerStatus}>{status}</span>
-      {error ? <p className={styles.ownerError} role="alert">{error}</p> : null}
+      </button>
+      {error ? <p className={styles.actionError} role="alert">{error}</p> : null}
     </>
   );
 }

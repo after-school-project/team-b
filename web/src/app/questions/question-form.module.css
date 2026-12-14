@@ -1,0 +1,156 @@
+/* QA-03 質問の作成・編集。docs/DESIGN.md §8.6・§9.5 と基準のモックの QuestionForm.module.css に従う。 */
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-min-size);
+  color: var(--color-heading);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.back:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.back svg {
+  color: var(--color-link);
+}
+
+/*
+ * 入力の面の幅。左右の余白を最大幅の外に取り、中身の幅を --layout-content-width（本文・フォームの最大幅）にする。
+ * こうすると入力の面の左端が、ページの見出しの帯の文字の左端にそろう。
+ */
+.page {
+  max-width: calc(var(--layout-content-width) + var(--space-6) * 2);
+  margin-inline: auto;
+  padding: var(--space-8) var(--space-6) var(--space-16);
+}
+
+.layout {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.form {
+  display: grid;
+  gap: var(--space-6);
+  min-width: 0;
+  padding: var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+.formError {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--color-danger);
+  color: var(--color-danger);
+  background: var(--color-danger-bg);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  padding-top: var(--space-2);
+}
+
+.tips {
+  align-self: start;
+  padding: var(--space-6);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-subtle);
+}
+
+.tipsTitle {
+  margin: 0 0 var(--space-4);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.tipsList {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.tipsList div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  font-size: 14px;
+}
+
+.tipsList dt {
+  color: var(--color-text-muted);
+}
+
+.tipsList dd {
+  margin: 0;
+}
+
+.tipsList code {
+  color: var(--color-heading);
+  font-size: 13px;
+}
+
+.tipsNote {
+  margin: var(--space-4) 0 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+/* プロフィール非表示中の注意の案内。左端の線を外すかはチームで確認中のため、線を残す（§8.5・§14）。 */
+.restricted {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  padding: var(--space-6);
+  border-left: 4px solid var(--color-warning);
+  border-radius: 0 var(--radius-card) var(--radius-card) 0;
+  background: var(--color-warning-bg);
+}
+
+.restricted p {
+  margin: 0;
+  color: var(--color-heading);
+  font-weight: 700;
+}
+
+.restricted a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-min-size);
+}
+
+@media (min-width: 960px) {
+  .page {
+    max-width: calc(var(--layout-content-width) + var(--space-8) * 2);
+    padding: var(--space-12) var(--space-8) var(--space-24);
+  }
+
+  /* 入力の面を広く取るため、右の補足は 260px、間は 32px にする。 */
+  .layout {
+    grid-template-columns: minmax(0, 1fr) 260px;
+    gap: var(--space-8);
+  }
+
+  .form {
+    padding: var(--space-8);
+  }
+
+  .tips {
+    position: sticky;
+    top: calc(var(--header-height) + var(--space-6));
+  }
+}

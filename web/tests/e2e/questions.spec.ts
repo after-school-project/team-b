@@ -14,6 +14,28 @@ test.use({ trace: "off", screenshot: "off", video: "off" });
 
 const seedTitle = "チーム開発で最初に揃えておくとよいことは？";
 const count = (page: Page) => page.getByRole("heading", { level: 2, name: /^質問 \d+件$/ });
+const search = (page: Page) => page.getByRole("search", { name: "質問の検索条件" });
+/** 絞り込みの選択肢のグループ。折りたたみが閉じている間も選択の状態を確かめられるよう、隠れた要素も含める。 */
+const group = (page: Page, name: "カテゴリー" | "解決状態") => search(page).getByRole("group", { name, includeHidden: true });
+/**
+ * 絞り込みを開く（条件を適用していない間は折りたたまれている）。サーバーの描画では開いており、条件がなければ
+ * ハイドレーションの後に閉じるため、読み込みが落ち着いてから開閉を確かめる。
+ */
+async function openFilters(page: Page) {
+  const details = search(page).locator("details");
+  await page.waitForLoadState("networkidle");
+  if (await details.getAttribute("open") === null) await search(page).locator("summary").click();
+  await expect(details).toHaveAttribute("open", "");
+}
+/** ピル型の選択肢を選ぶ（透明なラジオボタンを選択肢の枠全体に重ねているため、ラジオボタンを操作する）。 */
+const choose = (page: Page, name: "カテゴリー" | "解決状態", label: string) =>
+  group(page, name).getByRole("radio", { name: label, exact: true }).check();
+/** 一覧の行（題名の見出し）。 */
+const rows = (page: Page) => page.getByRole("main").getByRole("heading", { level: 3 });
+/** 質問の「…」メニューから操作を選ぶ。 */
+async function questionMenu(page: Page) {
+  await page.getByRole("button", { name: "質問のその他の操作" }).click();
+}
 
 let marker: string;
 test.beforeEach(() => {
@@ -59,6 +81,7 @@ test("AC-03・AC-04 モバイルで質問を投稿・編集し、競合時に入
     const paragraph = page.locator("article p").filter({ hasText: "👨‍👩‍👧" });
     await expect(paragraph.locator("br")).toHaveCount(3);
     await expect.poll(() => paragraph.innerText()).toBe("質問本文 👨‍👩‍👧\n2行目\n3行目\n4行目");
+    await questionMenu(page);
     await page.getByRole("link", { name: "質問を編集" }).click();
     await expect(page.getByRole("heading", { name: "質問の編集" })).toBeVisible();
     const title = page.getByRole("textbox", { name: "タイトル" });
@@ -85,6 +108,45 @@ test("AC-03・AC-04 モバイルで質問を投稿・編集し、競合時に入
   }
 });
 
+test("API が項目の誤りを返したときは、送信中に無効にしていた欄でも、その欄へフォーカスを移す", async ({ page, baseURL }) => {
+  await signIn(page, baseURL!, "poc_s001");
+  await page.route(/\/api\/v1\/questions$/, async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    await route.fulfill({ status: 422, json: {
+      error: { code: "VALIDATION_FAILED", message: "入力内容を確認してください。", fields: [{ path: "categoryCode", message: "カテゴリーを選んでください。" }] },
+      meta: {},
+    } });
+  });
+  await page.goto("/questions/new");
+  await page.getByRole("textbox", { name: "タイトル" }).fill("APIが拒否する質問");
+  const category = page.getByRole("combobox", { name: "カテゴリー" });
+  await category.selectOption("learning");
+  await page.getByRole("textbox", { name: "本文" }).fill(`本文\n\n${marker}`);
+  await page.getByRole("button", { name: "投稿する" }).click();
+  await expect(category).toBeEnabled();
+  await expect(category).toBeFocused();
+  await expect(category).toHaveAccessibleDescription(/カテゴリーを選んでください。/);
+});
+
+test("高さの低いウィンドウでは検索条件を固定せず、Tab で進んだ操作部品を表示領域に入れる", async ({ page, baseURL }) => {
+  await signIn(page, baseURL!, "poc_s002");
+  await page.setViewportSize({ width: 1280, height: 480 });
+  await page.goto("/questions");
+  await openFilters(page);
+  const position = () => search(page).evaluate((element) => getComputedStyle(element).position);
+  await expect.poll(position).toBe("static");
+  await group(page, "解決状態").getByRole("radio", { name: "すべて" }).focus();
+  await page.keyboard.press("Tab");
+  const submit = page.getByRole("button", { name: "検索する" });
+  await expect(submit).toBeFocused();
+  await expect(submit).toBeInViewport();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "条件をクリア" })).toBeInViewport();
+  // 検索条件が表示領域に収まる高さでは、左の列に固定する。
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await expect.poll(position).toBe("sticky");
+});
+
 test("AC-03 他人の編集画面とプロフィール非表示中の新規投稿を制限する", async ({ page, baseURL }) => {
   const [id] = await createQuestions(marker, [{ title: "他の利用者の質問" }]);
   await signIn(page, baseURL!, "poc_hidden");
@@ -94,7 +156,8 @@ test("AC-03 他人の編集画面とプロフィール非表示中の新規投�
   await expect(page.getByText("プロフィールが非表示の間は、質問を投稿できません。")).toBeVisible();
   await expect(page.getByRole("textbox", { name: "タイトル" })).toHaveCount(0);
   await page.goto(`/questions/${id}`);
-  await expect(page.getByRole("link", { name: "質問を編集" })).toHaveCount(0);
+  // 「…」のメニューの項目は閉じている間も描画しているため、隠れた要素も含めて数える。
+  await expect(page.getByRole("link", { name: "質問を編集", includeHidden: true })).toHaveCount(0);
   expect((await page.goto(`/questions/${id}/edit`))?.status()).toBe(404);
 });
 
@@ -110,12 +173,23 @@ test("AC-01 共通ナビから一覧を開き、キーボードだけで検索�
   await page.getByRole("textbox", { name: "キーワード" }).focus();
   await page.keyboard.type("チーム開発");
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("combobox", { name: "カテゴリー" })).toBeFocused();
+  // 絞り込みは折りたたまれている。Enter で開き、ピル型の選択肢（ラジオボタン）へ Tab で移る。
+  await expect(search(page).locator("summary")).toBeFocused();
+  await page.keyboard.press("Enter");
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("combobox", { name: "解決状態" })).toBeFocused();
+  await expect(group(page, "カテゴリー").getByRole("radio", { name: "すべて" })).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(group(page, "カテゴリー").getByRole("radio", { name: "就職・キャリア", includeHidden: true })).toBeChecked();
+  await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("Tab");
+  await expect(group(page, "解決状態").getByRole("radio", { name: "すべて" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "検索する" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/questions\?q=/);
+  // 検索した後は結果の見出しへフォーカスを移す。
+  await expect(count(page)).toBeFocused();
+  await expect(group(page, "カテゴリー").getByRole("radio", { name: "すべて", includeHidden: true })).toBeChecked();
 
   const link = page.getByRole("link", { name: seedTitle });
   await link.focus();
@@ -134,45 +208,61 @@ test("AC-01・AC-02 4カテゴリーと解決状態で絞り込め、非表示�
   ]);
   await signIn(page, baseURL!, "poc_s002");
   await page.goto(`/questions?q=${marker}`);
-  await expect(page.getByRole("combobox", { name: "カテゴリー" }).getByRole("option"))
+  await expect(group(page, "カテゴリー").locator("label"))
     .toHaveText(["すべて", "就職・キャリア", "技術・学習", "制作・プロジェクト", "雑談"]);
   await expect(count(page)).toContainText("3件");
   await expect(page.getByText("見せない題名")).toHaveCount(0);
 
-  await page.getByRole("combobox", { name: "カテゴリー" }).selectOption({ label: "就職・キャリア" });
+  await openFilters(page);
+  await choose(page, "カテゴリー", "就職・キャリア");
   await page.getByRole("button", { name: "検索する" }).click();
+  await expect(page).toHaveURL(new RegExp(`/questions\\?q=${marker}&category=career&resolution=all$`));
   await expect(count(page)).toContainText("2件");
-  await page.getByRole("combobox", { name: "解決状態" }).selectOption({ label: "解決済み" });
+  await expect(count(page)).toBeFocused();
+  // 条件を適用している間は絞り込みを開いたままにし、見出しに現在の条件を示す。
+  await expect(search(page).locator("summary")).toContainText("就職・キャリア・すべての状態");
+  await choose(page, "解決状態", "解決済み");
   await page.getByRole("button", { name: "検索する" }).click();
   await expect(count(page)).toContainText("1件");
   await expect(page.getByRole("link", { name: "就職の解決済み" })).toBeVisible();
   // 適用中の条件を、入力欄に残す。
-  await expect(page.getByRole("combobox", { name: "カテゴリー" })).toHaveValue("career");
-  await expect(page.getByRole("combobox", { name: "解決状態" })).toHaveValue("resolved");
+  await expect(group(page, "カテゴリー").getByRole("radio", { name: "就職・キャリア", includeHidden: true })).toBeChecked();
+  await expect(group(page, "解決状態").getByRole("radio", { name: "解決済み", includeHidden: true })).toBeChecked();
 
-  await page.getByRole("combobox", { name: "カテゴリー" }).selectOption({ label: "制作・プロジェクト" });
+  await choose(page, "カテゴリー", "制作・プロジェクト");
   await page.getByRole("button", { name: "検索する" }).click();
   await expect(page.getByText("条件に合う質問はありません。")).toBeVisible();
+  await expect(count(page)).toBeFocused();
 
   await page.getByRole("button", { name: "条件をクリア" }).click();
   await expect(page).toHaveURL(/\/questions\??$/);
+  await expect(count(page)).toBeFocused();
   await expect(page.getByRole("textbox", { name: "キーワード" })).toHaveValue("");
-  await expect(page.getByRole("combobox", { name: "カテゴリー" })).toHaveValue("");
+  await expect(group(page, "カテゴリー").getByRole("radio", { name: "すべて", includeHidden: true })).toBeChecked();
 });
 
-test("AC-02 条件を保ったままページを送り、最初のページへ戻れる", async ({ page, baseURL }) => {
+test("AC-02 条件を保ったまま「次へ」「前へ」でページを送り、結果の見出しへフォーカスを移す", async ({ page, baseURL }) => {
   await createQuestions(marker, Array.from({ length: 21 }, (_, index) => ({ title: `質問${String(index).padStart(2, "0")}` })));
   await signIn(page, baseURL!, "poc_s002");
   await page.goto(`/questions?q=${marker}`);
-  const links = page.getByRole("main").getByRole("listitem").getByRole("link");
-  await expect(links).toHaveCount(20);
-  const first = await links.allTextContents();
-  await page.getByRole("link", { name: "次の20件を表示" }).click();
-  await expect(links).toHaveCount(1);
+  const pager = page.getByRole("navigation", { name: "質問一覧のページ" });
+  await expect(rows(page)).toHaveCount(20);
+  await expect(pager).toContainText("全21件中 1〜20件目");
+  const first = await rows(page).allTextContents();
+  await pager.getByRole("link", { name: /^次へ/ }).click();
+  await expect(rows(page)).toHaveCount(1);
   await expect(count(page)).toContainText("21件");
-  expect(new Set([...first, ...await links.allTextContents()]).size).toBe(21);
-  await page.getByRole("link", { name: "最初のページを表示" }).click();
-  await expect(links).toHaveCount(20);
+  await expect(count(page)).toBeFocused();
+  await expect(pager).toContainText("全21件中 21〜21件目");
+  await expect(pager).toContainText("2ページ中2ページ目");
+  await expect(page).toHaveURL(new RegExp(`/questions\\?q=${marker}&cursor=[^&]+$`));
+  expect(new Set([...first, ...await rows(page).allTextContents()]).size).toBe(21);
+  // ページの位置は URL に残るため、読み直しても同じページを表示する。
+  await page.reload();
+  await expect(rows(page)).toHaveCount(1);
+  await pager.getByRole("link", { name: /^前へ/ }).click();
+  await expect(rows(page)).toHaveCount(20);
+  await expect(count(page)).toBeFocused();
   await expect(page).toHaveURL(`/questions?q=${marker}`);
 });
 
@@ -182,6 +272,11 @@ test("形式の誤った条件と、条件の合わないカーソルを画面�
   await expect(page.getByRole("alert").filter({ hasText: "検索条件を確認してください。（1件）" })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "キーワード" })).toHaveAccessibleDescription(/キーワードは100文字以内で入力してください。/);
   await expect(page.getByRole("textbox", { name: "キーワード" })).toHaveValue("あ".repeat(101));
+  // 画面内で検索したときは、修正が必要なキーワードの欄へフォーカスを移す。
+  await page.getByRole("textbox", { name: "キーワード" }).fill("い".repeat(101));
+  await page.getByRole("button", { name: "検索する" }).click();
+  await expect(page.getByRole("textbox", { name: "キーワード" })).toHaveValue("い".repeat(101));
+  await expect(page.getByRole("textbox", { name: "キーワード" })).toBeFocused();
   for (const query of ["category=unknown", "resolution=closed", "q=a&q=b"]) {
     await page.goto(`/questions?${query}`);
     await expect(page.getByRole("alert").filter({ hasText: "検索条件を確認してください。" })).toBeVisible();
@@ -267,7 +362,10 @@ test("モバイル幅でも、長い題名・本文を横スクロールなし�
     expect(overflow, path).toBeLessThanOrEqual(0);
   }
   await page.goto("/questions");
-  for (const control of [page.getByRole("button", { name: "検索する" }), page.getByRole("combobox", { name: "カテゴリー" })]) {
+  await openFilters(page);
+  for (const control of [
+    page.getByRole("button", { name: "検索する" }), search(page).locator("summary"), group(page, "カテゴリー").locator("label").first(),
+  ]) {
     expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   }
 });

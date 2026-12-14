@@ -23,8 +23,13 @@ test("Issue #10 モバイルの Q&A 詳細で質問と回答を非表示・復�
     });
     await page.goto(`/questions/${questionId}`);
 
+    // 非表示・復元は質問の「…」のメニューから開き、ダイアログを閉じると「…」へフォーカスを戻す。
+    const questionMenu = page.getByRole("button", { name: "質問のその他の操作" });
     const hideQuestion = page.getByRole("button", { name: "質問を非表示にする" });
-    await hideQuestion.focus();
+    await questionMenu.focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    await expect(hideQuestion).toBeFocused();
     await page.keyboard.press("Enter");
     const dialog = page.getByRole("dialog");
     const reason = dialog.getByRole("textbox", { name: "本人向け理由" });
@@ -33,8 +38,9 @@ test("Issue #10 モバイルの Q&A 詳細で質問と回答を非表示・復�
     expect(box?.width).toBeLessThan(375);
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
-    await expect(hideQuestion).toBeFocused();
+    await expect(questionMenu).toBeFocused();
     await page.keyboard.press("Enter");
+    await hideQuestion.click();
     await dialog.getByRole("button", { name: "非表示にする", exact: true }).click();
     await expect(reason).toBeFocused();
     await expect(reason).toHaveAccessibleDescription(/本人向け理由を入力してください/);
@@ -43,9 +49,10 @@ test("Issue #10 モバイルの Q&A 詳細で質問と回答を非表示・復�
     await expect(dialog.getByRole("button", { name: "キャンセル" })).toBeFocused();
     await page.keyboard.press("Tab");
     await page.keyboard.press("Enter");
-    const restoreQuestion = page.getByRole("button", { name: "質問を復元する" });
-    await expect(restoreQuestion).toBeEnabled();
-    await expect(restoreQuestion).toBeFocused();
+    const restoreQuestion = page.getByRole("button", { name: "質問を復元する", includeHidden: true });
+    await expect(restoreQuestion).toHaveCount(1);
+    await expect(questionMenu).toBeFocused();
+    await expect(page.getByRole("status").filter({ hasText: "非表示にしました。" })).toBeVisible();
     await expect(page.getByText("この質問には新しい回答・コメントを投稿できません。")).toBeVisible();
 
     const publicPage = await visitor.newPage();
@@ -54,26 +61,31 @@ test("Issue #10 モバイルの Q&A 詳細で質問と回答を非表示・復�
     await expect(publicPage.getByRole("heading", { name: title })).toHaveCount(0);
     await expect(publicPage.getByText("この質問は現在表示できません。")).toBeVisible();
     await expect(publicPage.getByText(answer, { exact: true })).toBeVisible();
-    await expect(publicPage.getByRole("button", { name: /非表示にする|復元する/ })).toHaveCount(0);
+    await expect(publicPage.getByRole("button", { name: /非表示にする|復元する/, includeHidden: true })).toHaveCount(0);
 
     const answerCard = page.locator(`#response-${answerId}`);
+    const answerMenu = answerCard.getByRole("button", { name: /のその他の操作$/ });
+    await answerMenu.click();
     await answerCard.getByRole("button", { name: "回答を非表示にする" }).click();
     await dialog.getByRole("textbox", { name: "本人向け理由" }).fill("回答の内容を確認するため");
     await dialog.getByRole("button", { name: "非表示にする", exact: true }).click();
-    const restoreAnswer = answerCard.getByRole("button", { name: "回答を復元する" });
-    await expect(restoreAnswer).toBeEnabled();
+    const restoreAnswer = answerCard.getByRole("button", { name: "回答を復元する", includeHidden: true });
+    await expect(restoreAnswer).toHaveCount(1);
+    await expect(answerMenu).toBeFocused();
     await expect(answerCard.getByText("非表示", { exact: true })).toBeVisible();
     await publicPage.reload();
     await expect(publicPage.getByText(answer, { exact: true })).toHaveCount(0);
     await expect(publicPage.getByText("この回答は現在表示できません。")).toBeVisible();
 
+    await answerMenu.click();
     await restoreAnswer.click();
     await expect(dialog.getByRole("textbox", { name: "復元理由" })).toBeEmpty();
     await dialog.getByRole("button", { name: "復元する", exact: true }).click();
-    await expect(answerCard.getByRole("button", { name: "回答を非表示にする" })).toBeEnabled();
+    await expect(answerCard.getByRole("button", { name: "回答を非表示にする", includeHidden: true })).toHaveCount(1);
+    await questionMenu.click();
     await restoreQuestion.click();
     await dialog.getByRole("button", { name: "復元する", exact: true }).click();
-    await expect(hideQuestion).toBeEnabled();
+    await expect(page.getByRole("button", { name: "質問を非表示にする", includeHidden: true })).toHaveCount(1);
     await publicPage.reload();
     await expect(publicPage.getByRole("heading", { name: title })).toBeVisible();
     await expect(publicPage.getByText(answer, { exact: true })).toBeVisible();
