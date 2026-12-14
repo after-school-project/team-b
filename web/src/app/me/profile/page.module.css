@@ -157,6 +157,11 @@
   font-weight: 600;
 }
 
+/* 保存できたか確認できず、最新の内容を表示したときの案内。成功の色にしない。 */
+.statusInfo {
+  color: var(--color-heading);
+}
+
 .status:not(:empty) {
   margin-bottom: var(--space-3);
 }
@@ -169,9 +174,18 @@
   gap: var(--space-2) var(--space-4);
 }
 
-/* フォームを開いたときにフォーカスを移す見出し。枠は出さない（キーボードでは次の入力欄へ進む）。 */
-h2.formTitle:focus {
+/*
+ * フォームを開いたときにフォーカスを移す見出し。キーボードで開いたときは、ほかの部品と同じ枠で位置を示す（§13）。
+ * マウスで開いたときは枠を出さない。
+ */
+h2.formTitle:focus:not(:focus-visible) {
   outline: none;
+}
+
+h2.formTitle:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 4px;
+  border-radius: 2px;
 }
 
 .formError {

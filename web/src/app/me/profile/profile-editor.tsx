@@ -9,10 +9,11 @@ import {
   SectionHeading, StatusBadge, TextArea, TextInput, VisuallyHidden,
 } from "@/components/ui";
 import type { MyProfile } from "@/profile/my-profile";
+import { cx } from "@/components/ui/cx";
 import { countCharacters, displayNameMaxLength, optionalFieldLimits } from "@/profile/limits";
 import styles from "./page.module.css";
 import { ProfileStatus } from "./profile-status";
-import { saveOutcome, type SaveOutcome, type SavedFieldError } from "./save-outcome";
+import { latestPublicInfo, saveOutcome, type SaveOutcome, type SavedFieldError } from "./save-outcome";
 
 type FieldName = "bio" | "occupation" | "interests";
 type Visibility = "members" | "self";
@@ -24,6 +25,8 @@ type FormState = {
 };
 type FieldErrors = Partial<Record<"displayName" | FieldName, string>>;
 type FormNotice = { message: string; reload?: boolean } | null;
+/** 表示に戻ったときの結果の案内。`saved` は保存できたことを示す（チェックの印を付ける）。 */
+type ResultStatus = { message: string; saved: boolean } | null;
 
 const optionalFieldOrder: readonly FieldName[] = ["bio", "occupation", "interests"];
 const optionalFieldLabels: Record<FieldName, string> = { bio: "自己紹介", occupation: "職種", interests: "関心分野" };
@@ -33,6 +36,8 @@ const conflictMessage = "内容が更新されています。最新の内容を�
 const failureMessage = "保存できませんでした。時間をおいてもう一度お試しください。";
 const unconfirmedMessage =
   "保存できたか確認できませんでした。内容を変えずにもう一度「保存する」を押すと、同じ保存として確認します。";
+const latestShownMessage = "保存できたか確認できなかったため、保存されている最新の内容を表示しています。";
+const latestFailedMessage = "保存されている内容を確認できませんでした。最新の内容を読み込んでください。";
 
 function initialState(profile: MyProfile): FormState {
   const field = (name: FieldName): OptionalFieldState => ({
@@ -92,8 +97,10 @@ export function ProfileEditor({ profile }: { profile: MyProfile }) {
   const [version, setVersion] = useState(profile.version);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [notice, setNotice] = useState<FormNotice>(null);
-  const [success, setSuccess] = useState("");
+  const [result, setResult] = useState<ResultStatus>(null);
   const [saving, setSaving] = useState(false);
+  /** 保存できたか確認できないまま編集をやめるときに、保存されている内容を取得し直している。 */
+  const [checking, setChecking] = useState(false);
   /** 応答を受け取れなかった送信。同じ内容で送り直すときは同じ再送キーを使い、二重に保存しない。 */
   const pending = useRef<{ body: string; key: string } | null>(null);
 
@@ -111,17 +118,53 @@ export function ProfileEditor({ profile }: { profile: MyProfile }) {
     setForm(saved);
     setErrors({});
     setNotice(null);
-    setSuccess("");
+    setResult(null);
     focusAfterSwitch.current = "form";
     setEditing(true);
   }
 
-  function cancel() {
-    if (saving) return;
+  function backToDisplay() {
     setErrors({});
     setNotice(null);
     focusAfterSwitch.current = "edit";
     setEditing(false);
+  }
+
+  /**
+   * 変更を捨てて表示に戻る。保存できたか確認できない送信があるときは、サーバーでは保存が確定している場合があるため、
+   * 保存されている内容と版番号を取得し直してから戻る（古い版番号のまま次の保存を送ると 409 になる）。
+   * 取得できなければ、編集フォームのまま最新の内容を読み込む導線を出す。
+   */
+  async function cancel() {
+    if (saving || checking) return;
+    if (!pending.current) {
+      backToDisplay();
+      return;
+    }
+    setChecking(true);
+    setNotice(null);
+    try {
+      let latest = null;
+      try {
+        const response = await fetch("/api/v1/me/profile", { headers: { Accept: "application/json" }, cache: "no-store" });
+        latest = response.ok ? latestPublicInfo(await response.json().catch(() => null)) : null;
+      } catch {
+        latest = null;
+      }
+      if (!latest) {
+        setNotice({ message: latestFailedMessage, reload: true });
+        return;
+      }
+      pending.current = null;
+      setVersion(latest.version);
+      setSaved({ displayName: latest.displayName, searchOptIn: latest.searchOptIn, optionalFields: latest.optionalFields });
+      setResult({ message: latestShownMessage, saved: false });
+      backToDisplay();
+      // 共通ナビの表示名と公開状態・審査状況も最新にする。
+      router.refresh();
+    } finally {
+      setChecking(false);
+    }
   }
 
   function updateField(field: FieldName, change: Partial<OptionalFieldState>) {
@@ -172,9 +215,12 @@ export function ProfileEditor({ profile }: { profile: MyProfile }) {
         case "saved":
           setVersion(outcome.version);
           setSaved(submitted);
-          setSuccess(outcome.state === "hidden"
-            ? "プロフィールを保存しました。再公開の申請として審査されます。"
-            : "プロフィールを保存しました。");
+          setResult({
+            message: outcome.state === "hidden"
+              ? "プロフィールを保存しました。再公開の申請として審査されます。"
+              : "プロフィールを保存しました。",
+            saved: true,
+          });
           focusAfterSwitch.current = "edit";
           setEditing(false);
           // 共通ナビの表示名と審査状況を最新にする。
@@ -238,8 +284,8 @@ export function ProfileEditor({ profile }: { profile: MyProfile }) {
 
       <div className={styles.publicArea}>
         {/* 保存の結果。表示と編集を切り替えても残る場所に置き、読み上げる。 */}
-        <p className={styles.status} role="status" aria-live="polite">
-          {success ? <><CheckIcon size={18} />{success}</> : null}
+        <p className={cx(styles.status, result && !result.saved && styles.statusInfo)} role="status" aria-live="polite">
+          {result ? <>{result.saved ? <CheckIcon size={18} /> : null}{result.message}</> : null}
         </p>
 
         {editing ? (
@@ -343,11 +389,12 @@ export function ProfileEditor({ profile }: { profile: MyProfile }) {
             </Field>
 
             <div className={styles.actions}>
-              <Button type="submit" wide pill pending={saving}>
+              <Button type="submit" wide pill pending={saving} disabled={checking}>
                 {saving ? "保存中…" : "保存する"}
               </Button>
-              <Button type="button" variant="secondary" pill disabled={saving} onClick={cancel}>
-                キャンセル
+              {/* 確認中も押した場所にフォーカスを保つため、無効にせず aria-disabled にする（押しても cancel で止める）。 */}
+              <Button type="button" variant="secondary" pill disabled={saving} aria-disabled={checking || undefined} onClick={cancel}>
+                {checking ? "確認中…" : "キャンセル"}
               </Button>
             </div>
           </form>
@@ -380,7 +427,8 @@ export function ProfileEditor({ profile }: { profile: MyProfile }) {
                       {filled
                         ? <span className={field === "bio" ? styles.bioText : styles.value}>{value}</span>
                         : <span className={styles.empty}>未入力</span>}
-                      {filled ? <VisibilityTag visibility={visibility} /> : null}
+                      {/* 未入力でも、保存されている公開範囲を示す（入力したときの公開範囲になる）。 */}
+                      <VisibilityTag visibility={visibility} />
                     </dd>
                   </div>
                 );

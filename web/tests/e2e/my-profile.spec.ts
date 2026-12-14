@@ -46,6 +46,9 @@ test("本人メニューからマイプロフィールを開き、公開状態�
   // 開いたときは公開情報の表示で、入力欄を出さない。
   await expect(page.getByRole("heading", { level: 2, name: "公開情報" })).toBeVisible();
   await expect(page.getByRole("textbox")).toHaveCount(0);
+  // 未入力の任意項目にも、保存されている公開範囲を示す。
+  await expect(page.getByRole("region", { name: "公開情報" }).getByRole("definition").filter({ hasText: "未入力" }).first())
+    .toContainText(/ログインした利用者に公開|自分だけ/);
   await openEditor(page);
   // 所属・学科・年度は表示だけで、入力欄にしない。
   await expect(page.getByRole("textbox", { name: /学科|入学年度|卒業年度/ })).toHaveCount(0);
@@ -60,7 +63,10 @@ test("キャンセルすると変更を捨てて表示に戻り、「編集す�
   const shownName = page.getByRole("region", { name: "公開情報" }).getByRole("definition").first();
   const name = await shownName.textContent();
   await openEditor(page);
-  await expect(page.getByRole("heading", { level: 2, name: "公開情報の編集" })).toBeFocused();
+  const formTitle = page.getByRole("heading", { level: 2, name: "公開情報の編集" });
+  await expect(formTitle).toBeFocused();
+  // マウスで開いたときは、見出しにフォーカスの枠を出さない。
+  await expect(formTitle).toHaveCSS("outline-style", "none");
   await page.getByRole("textbox", { name: /公開表示名/ }).fill("キャンセルする名前");
   await page.getByRole("button", { name: "キャンセル" }).click();
 
@@ -79,7 +85,10 @@ test("キーボードだけで任意項目と公開範囲を変更して保存�
   // 「編集する」を押すと、フォームの見出しへフォーカスが移る。
   await page.getByRole("button", { name: "編集する" }).focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { level: 2, name: "公開情報の編集" })).toBeFocused();
+  const formTitle = page.getByRole("heading", { level: 2, name: "公開情報の編集" });
+  await expect(formTitle).toBeFocused();
+  // キーボードで開いたときは、見出しにフォーカスの枠を出す（docs/DESIGN.md §13）。
+  await expect(formTitle).toHaveCSS("outline-style", "solid");
 
   const occupation = `E2E確認 ${Date.now()}`;
   const input = page.getByRole("textbox", { name: "職種の内容" });
@@ -147,6 +156,61 @@ test("保存の応答を読めなかった場合は、同じ再送キーで送�
   await expect(page.getByRole("status").filter({ hasText: "プロフィールを保存しました。" })).toBeVisible();
   // 保存に成功すると表示に戻る（409 などの案内を出したフォームが残らない）。
   await expect(form).toHaveCount(0);
+});
+
+test("保存できたか確認できないままキャンセルすると、保存されている最新の内容を取得して表示し、次の保存も競合しない", async ({ page, baseURL }) => {
+  // 並行して保存するほかのテストと版番号が競合しないよう、このテストだけで保存する利用者にする。
+  await signIn(page, baseURL!, "poc_s001");
+  const origin = canonicalOrigin ?? new URL(baseURL!).origin;
+  let truncateNext = true;
+  let failGet = true;
+  await page.route("**/api/v1/me/profile", async (route) => {
+    const method = route.request().method();
+    if (method === "GET" && failGet) {
+      // 1回目は、最新の内容を取得できない状態を再現する。
+      failGet = false;
+      return route.fulfill({ status: 503, contentType: "application/json", body: "{}" });
+    }
+    if (method !== "PATCH") return route.continue();
+    const response = await route.fetch({ headers: { ...await route.request().allHeaders(), origin } });
+    if (truncateNext) {
+      // サーバーでは保存が確定し200を返したが、本文が途中で途切れた状態を再現する。
+      truncateNext = false;
+      return route.fulfill({ status: response.status(), contentType: "application/json", body: "{\"data\":" });
+    }
+    await route.fulfill({ response });
+  });
+  await page.goto("/me/profile");
+  await openEditor(page);
+
+  const form = page.getByRole("form", { name: "公開情報の編集" });
+  const input = page.getByRole("textbox", { name: "職種の内容" });
+  const committed = `確定した職種 ${Date.now()}`;
+  await input.fill(committed);
+  await page.getByRole("button", { name: "保存する" }).click();
+  await expect(form.getByRole("alert")).toContainText("保存できたか確認できませんでした。");
+
+  // 最新の内容を取得できなければ、編集フォームのまま読み込み直す導線を出す。
+  const cancel = page.getByRole("button", { name: "キャンセル" });
+  await cancel.click();
+  await expect(form.getByRole("alert")).toContainText("保存されている内容を確認できませんでした。");
+  await expect(form.getByRole("button", { name: "最新の内容を読み込む" })).toBeVisible();
+
+  // 取得できれば、サーバーで確定していた内容を表示に戻す（保存前の値を表示しない）。
+  await cancel.click();
+  await expect(form).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "保存されている最新の内容を表示しています。" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "編集する" })).toBeFocused();
+  await expect(page.getByRole("region", { name: "公開情報" }).getByText(committed, { exact: true })).toBeVisible();
+
+  // 取得し直した版番号で送るため、続けて保存しても409にならない。
+  await openEditor(page);
+  await expect(input).toHaveValue(committed);
+  const next = `続けて保存した職種 ${Date.now()}`;
+  await input.fill(next);
+  await page.getByRole("button", { name: "保存する" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "プロフィールを保存しました。" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "公開情報" }).getByText(next, { exact: true })).toBeVisible();
 });
 
 test("入力エラーは項目の近くに表示し、入力した内容を保つ", async ({ page, baseURL }) => {
