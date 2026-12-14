@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { userIdOf } from "./database";
 import { routeFormSignIn, signIn } from "./session";
 
 /**
@@ -70,8 +71,53 @@ test("本人が自分の公開プロフィールを開くと、ほかの利用�
   await signIn(page, baseURL!, "poc_a001");
   await openProfileFromSearch(page, "あおい");
   await expect(page.getByText("あなたのプロフィールです。ほかの利用者には、この内容が表示されます。")).toBeVisible();
+  // 本人には通報の「…」を出さない。
+  await expect(page.getByRole("button", { name: /その他の操作/ })).toHaveCount(0);
   await page.getByRole("link", { name: "マイプロフィールを編集" }).click();
   await expect(page).toHaveURL("/me/profile");
+});
+
+test("所属区分・学科と年度・自己紹介を並べ、学校職員には学科・年度の登録なしを出さない", async ({ page, baseURL }) => {
+  await signIn(page, baseURL!, "poc_s001");
+  await openProfileFromSearch(page, "あおい");
+  const profile = page.getByRole("article", { name: "あおい" });
+  await expect(profile.getByText("卒業生", { exact: true })).toBeVisible();
+  // 職種と学科・年度は、アイコンの代わりに読み上げ用の項目名で伝える。
+  await expect(profile.getByRole("term").filter({ hasText: "学科・年度" })).toHaveCount(1);
+  await expect(profile.getByRole("definition")).toHaveText(["IT学科（架空）　2026年度卒業"]);
+  await expect(profile.getByText("開発用のサンプルプロフィールです。")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "所属" })).toHaveCount(0);
+
+  await page.goto(`/users/${encodeURIComponent(await userIdOf("poc_school"))}`);
+  const staff = page.getByRole("article", { name: "学校管理者（サンプル）" });
+  await expect(staff.getByText("学校職員", { exact: true })).toBeVisible();
+  await expect(staff.getByText("学科・年度の登録なし")).toHaveCount(0);
+  await expect(staff.getByRole("term")).toHaveCount(0);
+});
+
+test("非表示中のプロフィールは、本人が見るときも状態の案内だけを表示する", async ({ page, browser, baseURL }) => {
+  const path = `/users/${encodeURIComponent(await userIdOf("poc_hidden"))}`;
+  await signIn(page, baseURL!, "poc_hidden");
+  await page.goto(path);
+  await expect(page.getByRole("heading", { level: 1, name: "プロフィール" })).toBeVisible();
+  await expect(page.getByText("このプロフィールは現在表示できません。")).toBeVisible();
+  await expect(page.getByRole("article").getByText("ゆう", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("あなたのプロフィールです。非表示の間は、ほかの利用者に内容は表示されません。")).toBeVisible();
+  await expect(page.getByRole("link", { name: "マイプロフィールを編集" })).toBeVisible();
+
+  // ほかの利用者には、アカウントの通報だけを「…」に出す。
+  const other = await browser.newPage({ baseURL });
+  try {
+    await signIn(other, baseURL!, "poc_s001");
+    await other.goto(path);
+    await expect(other.getByText("このプロフィールは現在表示できません。")).toBeVisible();
+    await expect(other.getByRole("article").getByText("ゆう", { exact: true })).toHaveCount(0);
+    await other.getByRole("button", { name: "このアカウントのその他の操作" }).click();
+    await expect(other.getByRole("button", { name: "アカウントを通報" })).toBeVisible();
+    await expect(other.getByRole("button", { name: "プロフィールを通報", includeHidden: true })).toHaveCount(0);
+  } finally {
+    await other.close();
+  }
 });
 
 test("該当者がいない検索と、形式の誤った年度を画面内で案内する", async ({ page, baseURL }) => {

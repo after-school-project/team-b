@@ -53,3 +53,41 @@ export function saveOutcome(status: number, body: unknown): SaveOutcome {
   if (status === 401 || status === 403) return { kind: "unauthorized" };
   return { kind: "failed" };
 }
+
+type Visibility = "members" | "self";
+type OptionalFieldName = "bio" | "occupation" | "interests";
+
+/** 取得し直した公開情報（API-PRO-01 の応答のうち、画面で表示・編集する項目）。 */
+export type LatestPublicInfo = {
+  version: number;
+  displayName: string;
+  searchOptIn: boolean;
+  optionalFields: Record<OptionalFieldName, { value: string; visibility: Visibility }>;
+};
+
+/**
+ * マイプロフィールの取得（GET /api/v1/me/profile）の本文から、表示に使う公開情報を取り出す。形が合わなければ null。
+ * 保存できたか確認できないまま編集をやめるときに、画面の内容と版番号を保存されている状態にそろえるために使う。
+ * 値のない任意項目は空欄、公開範囲のない任意項目は「自分だけ」として扱う（保存のときと同じ）。
+ */
+export function latestPublicInfo(body: unknown): LatestPublicInfo | null {
+  const data = (body as { data?: Record<string, unknown> } | null)?.data;
+  if (!data || typeof data.version !== "number" || !Number.isInteger(data.version) || data.version < 1) return null;
+  if (typeof data.searchOptIn !== "boolean") return null;
+  const fields = data.fields as { displayName?: unknown; optionalFields?: unknown } | undefined;
+  if (!fields || typeof fields.displayName !== "string") return null;
+  const optional = fields.optionalFields;
+  if (!optional || typeof optional !== "object") return null;
+  const read = (name: OptionalFieldName) => {
+    const field = (optional as Record<string, { value?: unknown; visibility?: unknown } | undefined>)[name];
+    const value = typeof field?.value === "string" ? field.value : "";
+    const visibility: Visibility = field?.visibility === "members" ? "members" : "self";
+    return { value, visibility };
+  };
+  return {
+    version: data.version,
+    displayName: fields.displayName,
+    searchOptIn: data.searchOptIn,
+    optionalFields: { bio: read("bio"), occupation: read("occupation"), interests: read("interests") },
+  };
+}
