@@ -54,6 +54,12 @@
 .headerFloating {
   position: fixed;
   inset: 0 0 auto;
+  /*
+   * 背景・文字・アイコンの色を同時に、時間をかけずに切り替える。中の文字・アイコンの色は時間をかけずに変わるため、
+   * 背景だけを時間をかけて変えると、ヒーローへ戻る途中で白地に白いアイコンになる。透明から紺へ変えるときも、
+   * 先頭から途中へ一度に移る（Space キーなど）と、紺になるまでの間に写真の明るい部分が背面に来る（§3.4）。
+   */
+  transition: none;
 }
 
 /*
@@ -78,7 +84,6 @@
   backdrop-filter: blur(12px);
   border-bottom-color: rgb(255 255 255 / 16%); /* 装飾 */
 }
-
 /* マイメニューと狭い画面のメニューは白い面のため、ヒーローの上のヘッダーの白い枠を引き継がず、通常の枠の色に戻す。 */
 .headerOnHero .popover,
 .headerOnHero .mobilePanel {
