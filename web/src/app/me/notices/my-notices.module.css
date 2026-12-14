@@ -1,0 +1,279 @@
+/*
+ * 自分のお知らせ（NO-04）の詳細と、申請詳細（NO-05）。一覧は notices/notices.module.css を使う。
+ * docs/DESIGN.md §9.11 と基準のモックの MyNotices.module.css に従う。本文の面と右の補足（申請履歴・審査状況）の並べ方は、
+ * 作成・編集の画面（questions/question-form.module.css）と同じ幅の考え方にする。
+ */
+
+.page {
+  max-width: calc(var(--layout-content-width) + var(--space-6) * 2);
+  margin-inline: auto;
+  padding: var(--space-8) var(--space-6) var(--space-16);
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-min-size);
+  color: var(--color-heading);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.back:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.back svg {
+  color: var(--color-link);
+}
+
+.headerBadges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.detailGrid {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.detailMain {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* 注意の案内（審査中の編集申請など）。左端の線は付けず、背景色で示す（§8.5）。 */
+.note {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-heading);
+  background: var(--color-warning-bg);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.7;
+}
+
+/* ---------- 一覧の絞り込み（折りたたみ） ---------- */
+
+/* 見出し「絞り込み」が面の先頭に来るため、上下の余白を詰める。中身の下の余白は .filterActions で取る。
+ * notices.module.css の .search の padding より優先させるため、要素名を付ける（読み込み順に頼らない）。 */
+form.filterForm {
+  padding-block: var(--space-2);
+}
+
+.filterActions {
+  padding-bottom: var(--space-4);
+}
+
+/* ---------- 本文の面 ---------- */
+
+.panel {
+  min-width: 0;
+  padding: var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+.panelHeader {
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.panelEyebrow {
+  margin: 0 0 var(--space-1);
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.panelTitle {
+  margin: 0;
+  color: var(--color-heading);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.panelTitle:focus {
+  outline: none;
+}
+
+.requestTitle {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-heading);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.panelMeta {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+/* 本文はプレーンテキスト。改行をそのまま表示する。 */
+.body {
+  padding-top: var(--space-4);
+  font-size: 16px;
+  line-height: 1.85;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.removeArea {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* ---------- 申請履歴・審査状況 ---------- */
+
+.history,
+.summary {
+  align-self: start;
+  min-width: 0;
+  padding: var(--space-6);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-subtle);
+}
+
+.historyList {
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  border-top: 1px solid var(--color-border);
+  list-style: none;
+}
+
+.historyLink {
+  position: relative;
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-8) var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-heading);
+  text-decoration: none;
+}
+
+.historyLink:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.historyMain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 15px;
+}
+
+.historyMeta {
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.historyChevron {
+  position: absolute;
+  top: 50%;
+  right: var(--space-1);
+  color: var(--color-link);
+  transform: translateY(-50%);
+}
+
+.historyPager {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.summaryList {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-4) 0 0;
+}
+
+.summaryList div {
+  display: grid;
+  gap: var(--space-1);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  font-size: 14px;
+}
+
+.summaryList dt {
+  color: var(--color-text-muted);
+  font-weight: 700;
+}
+
+.summaryList dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-heading);
+}
+
+.preserveLines {
+  white-space: pre-wrap;
+}
+
+.summaryLead {
+  margin: var(--space-4) 0 0;
+  color: var(--color-text);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.summaryActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.summaryActions:empty {
+  display: none;
+}
+
+/* 結果を出せないときの案内（エラー。左端の線あり。§8.5）。 */
+.error {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--color-danger);
+  color: var(--color-danger);
+  background: var(--color-danger-bg);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.error p {
+  margin: 0;
+}
+
+@media (min-width: 960px) {
+  .page {
+    max-width: calc(var(--layout-content-width) + var(--space-8) * 2);
+    padding: var(--space-12) var(--space-8) var(--space-24);
+  }
+
+  .detailGrid {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+
+  .panel {
+    padding: var(--space-8);
+  }
+
+  /* 広い画面では申請履歴が横に見えるため、「申請履歴へ」は出さない。部品の display の指定より詳細度を上げる（§8.9）。 */
+  a.historyJump {
+    display: none;
+  }
+}

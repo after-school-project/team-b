@@ -2,12 +2,16 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type FormEvent } from "react";
-import type { NoticeContent } from "@/notices/notices";
+import { useId, useRef, useState, type FormEvent } from "react";
+import {
+  closeDialog, DialogActions, DialogError, DialogForm, DialogSubject, DialogText, DialogTitle, ModalDialog,
+} from "@/components/dialog/ModalDialog";
+import { Button, buttonClassName, Field, FieldError, FieldHint, FieldLabel, TextArea, TextInput } from "@/components/ui";
 import { NOTICE_CATEGORY } from "@/notices/category";
-import { Button, buttonClassName, Field, FieldHint, FieldLabel, TextArea, TextInput } from "@/components/ui";
+import type { NoticeContent } from "@/notices/notices";
+import formStyles from "@/app/questions/question-form.module.css";
 import { myNoticeHref } from "./notice-links";
-import styles from "./notices.module.css";
+import styles from "./notice-form.module.css";
 
 type ApiEnvelope<T> = { data?: T; error?: { message?: string } };
 type PendingMutation = { path: string; body: string; key: string };
@@ -40,34 +44,76 @@ async function sendMutation<T>(
   return result.data;
 }
 
-const formLabels = {
-  create: "お知らせを作成",
-  edit: "お知らせを編集",
-  resubmit: "修正して再申請",
+type Submission = "publish" | "review" | "hidden";
+type Mode = "create" | "edit" | "resubmit";
+
+/** 送信ボタンの文言。 */
+const submitLabels: Record<Submission, string> = {
+  publish: "公開する",
+  review: "審査に提出する",
+  hidden: "編集を保存する",
 };
 
-const submissionLabels = {
-  publish: { label: "公開する", description: "保存すると、利用者に公開されます。" },
-  review: { label: "審査に提出する", description: "承認されると公開されます。" },
-  hidden: { label: "編集を保存する", description: "保存後も管理者による非表示は続きます。" },
+/**
+ * 入力欄の右に置く、保存した後の流れ（docs/DESIGN.md §9.11）。既存の設計（画面一覧設計書 NO-03〜05、
+ * 画面遷移・状態遷移設計書 5・6節）にある条件だけで、新しい規則は足さない。
+ */
+const flows: Record<Mode, Partial<Record<Submission, string[]>>> = {
+  create: {
+    publish: ["「公開する」を押すと、すぐにお知らせの一覧に表示されます。", "公開した後の編集・削除は「自分のお知らせ」から行えます。"],
+    review: [
+      "「審査に提出する」を押すと、管理者の審査に回ります。",
+      "審査中は内容を編集できません。申請の取り下げはできます。",
+      "承認されると公開されます。審査の結果は通知でお知らせします。",
+    ],
+  },
+  edit: {
+    publish: ["「公開する」を押すと、公開中のお知らせがすぐに編集した内容に変わります。", "削除は「自分のお知らせ」から行えます。"],
+    review: [
+      "「審査に提出する」を押すと、編集した内容が管理者の審査に回ります。",
+      "審査中は内容を編集できません。そのあいだも、今公開している内容がそのまま表示されます。",
+      "承認されると、編集した内容に変わります。却下・取り下げのときは、今の内容のままです。",
+    ],
+    hidden: [
+      "「編集を保存する」を押すと、内容が保存されます。",
+      "管理者による非表示は続きます。編集しても非表示は解除されません。",
+    ],
+  },
+  resubmit: {
+    review: [
+      "「再申請する」を押すと、新しい申請として管理者の審査に回ります。却下された申請は履歴に残ります。",
+      "審査中は内容を編集できません。申請の取り下げはできます。",
+      "承認されると公開されます。審査の結果は通知でお知らせします。",
+    ],
+  },
 };
+
+type FieldErrors = { title?: string; body?: string };
 
 type FormProps = { cancelHref: string; listSearch?: string } & (
   | { mode: "create"; submission: "publish" | "review" }
-  | { mode: "edit"; submission: keyof typeof submissionLabels; noticeId: string; expectedVersion: number; initialContent: NoticeContent }
+  | { mode: "edit"; submission: Submission; noticeId: string; expectedVersion: number; initialContent: NoticeContent }
   | { mode: "resubmit"; submission: "review"; noticeId: string; requestId: string; expectedVersion: number; initialContent: NoticeContent }
 );
 
+/**
+ * お知らせの作成・編集・却下後の再申請のフォーム（NO-03。docs/DESIGN.md §9.5・§9.11）。見出しの帯は各画面で置く。
+ * 空の欄はブラウザーの検査で止め、文字数の誤りは欄の下に示す。誤りがなければ、`web/` と同じ行き先へ移る。
+ * すぐに公開したときは公開中のお知らせ詳細（NO-02）、非表示中の編集を保存したときは自分のお知らせの詳細（NO-04）、
+ * 審査に提出・再申請したときは申請詳細（NO-05）。
+ */
 export function NoticeForm(props: FormProps) {
   const router = useRouter();
   const { mode, submission, cancelHref } = props;
   const initialContent = mode === "create" ? undefined : props.initialContent;
   const [title, setTitle] = useState(initialContent?.title ?? "");
   const [body, setBody] = useState(initialContent?.body ?? "");
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [acceptedRequest, setAcceptedRequest] = useState<string | null>(null);
   const pending = useRef<PendingMutation | null>(null);
+  const myNoticesHref = myNoticeHref({}, new URLSearchParams(props.listSearch));
 
   async function openNewRequest(id: string, position: URLSearchParams) {
     try {
@@ -84,16 +130,31 @@ export function NoticeForm(props: FormProps) {
     event.preventDefault();
     if (busy) return;
     setError(null);
-    setBusy(true);
-    try {
-      const position = new URLSearchParams(props.listSearch);
-      if (acceptedRequest) {
+    const position = new URLSearchParams(props.listSearch);
+    if (acceptedRequest) {
+      setBusy(true);
+      try {
         router.replace(await openNewRequest(acceptedRequest, position));
         router.refresh();
-        return;
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : "処理に失敗しました。");
+      } finally {
+        setBusy(false);
       }
-      if ([...title.trim()].length > 100) throw new Error("タイトルは100文字以内で入力してください。");
-      if ([...body].length > 10000) throw new Error("本文は10,000文字以内で入力してください。");
+      return;
+    }
+    // 空の欄はブラウザーの検査で止める。文字数は送る前に確かめ、欄の下に示す（サーバーでも同じ検査をする）。
+    if (!event.currentTarget.reportValidity()) return;
+    const found: FieldErrors = {};
+    if ([...title.trim()].length > 100) found.title = "タイトルは100文字以内で入力してください。";
+    if ([...body].length > 10000) found.body = "本文は10,000文字以内で入力してください。";
+    setFieldErrors(found);
+    if (found.title || found.body) {
+      document.getElementById(found.title ? "notice-title" : "notice-body")?.focus();
+      return;
+    }
+    setBusy(true);
+    try {
       const content = { title, body, categoryCode: NOTICE_CATEGORY.code };
       const path = mode === "create" ? "/api/v1/notices"
         : mode === "edit" ? `/api/v1/notices/${encodeURIComponent(props.noticeId)}/revisions`
@@ -124,72 +185,101 @@ export function NoticeForm(props: FormProps) {
     }
   }
 
-  const { label, description } = submissionLabels[submission];
+  const locked = busy || Boolean(acceptedRequest);
+  const steps = flows[mode][submission] ?? [];
+  const hasFieldError = Boolean(fieldErrors.title || fieldErrors.body);
   return (
-    <>
-      <header className={styles.header}>
-        <h1 className={styles.title}>{formLabels[mode]}</h1>
-        <p className={styles.lead}>{mode === "edit" && submission === "review"
-          ? "編集内容は審査に提出され、承認後に公開版に反映されます。"
-          : description}</p>
-      </header>
-      <form className={styles.form} onSubmit={submit}>
-        {error ? <p className={styles.formError} role="alert">{error}</p> : null}
-        <Field relaxed>
-          <FieldLabel compact htmlFor="notice-title">タイトル</FieldLabel>
-          <TextInput id="notice-title" value={title} required
-            readOnly={busy || Boolean(acceptedRequest)}
-            aria-describedby="notice-title-help" onChange={(event) => setTitle(event.target.value)} />
+    <div className={formStyles.layout}>
+      <form className={formStyles.form} method="post" onSubmit={submit} aria-busy={busy}>
+        {hasFieldError || error ? (
+          <p className={formStyles.formError} role="alert">{error ?? "入力内容を確認してください。"}</p>
+        ) : null}
+        <Field>
+          <FieldLabel htmlFor="notice-title" required>タイトル</FieldLabel>
+          <TextInput id="notice-title" name="title" value={title} required readOnly={locked}
+            aria-invalid={fieldErrors.title ? true : undefined}
+            aria-describedby={fieldErrors.title ? "notice-title-help notice-title-error" : "notice-title-help"}
+            onChange={(event) => setTitle(event.target.value)} />
           <FieldHint id="notice-title-help">100文字まで</FieldHint>
+          {fieldErrors.title ? <FieldError id="notice-title-error">{fieldErrors.title}</FieldError> : null}
         </Field>
-        <Field relaxed>
-          <FieldLabel compact htmlFor="notice-body">本文</FieldLabel>
-          <TextArea id="notice-body" className={styles.bodyInput} value={body} required rows={11}
-            readOnly={busy || Boolean(acceptedRequest)}
-            aria-describedby="notice-body-help" onChange={(event) => setBody(event.target.value)} />
+        <Field>
+          <FieldLabel htmlFor="notice-body" required>本文</FieldLabel>
+          <TextArea id="notice-body" name="body" value={body} required rows={12} readOnly={locked}
+            aria-invalid={fieldErrors.body ? true : undefined}
+            aria-describedby={fieldErrors.body ? "notice-body-help notice-body-error" : "notice-body-help"}
+            onChange={(event) => setBody(event.target.value)} />
           <FieldHint id="notice-body-help">プレーンテキストで10,000文字まで</FieldHint>
+          {fieldErrors.body ? <FieldError id="notice-body-error">{fieldErrors.body}</FieldError> : null}
         </Field>
-        <p className={styles.meta}>カテゴリー　{NOTICE_CATEGORY.name}</p>
-        <div className={styles.actions}>
-          <Button className={styles.fitContent} type="submit" pending={busy}>
-            {busy ? "処理中…" : acceptedRequest ? "申請詳細を開く" : mode === "resubmit" ? "再申請する" : label}
+        <dl className={styles.category}>
+          <dt>カテゴリー</dt>
+          <dd>{NOTICE_CATEGORY.name}</dd>
+        </dl>
+        <div className={formStyles.actions}>
+          <Button type="submit" pill pending={busy}>
+            {busy ? "処理中…" : acceptedRequest ? "申請詳細を開く" : mode === "resubmit" ? "再申請する" : submitLabels[submission]}
           </Button>
-          <Link className={buttonClassName({ variant: "quiet", className: styles.fitContent })} href={acceptedRequest ? myNoticeHref({}, new URLSearchParams(props.listSearch)) : cancelHref}>
+          <Link className={buttonClassName({ variant: "quiet" })} href={acceptedRequest ? myNoticesHref : cancelHref}>
             {acceptedRequest ? "自分のお知らせへ" : "キャンセル"}
           </Link>
         </div>
       </form>
-    </>
+
+      <aside className={formStyles.tips} aria-labelledby="notice-flow">
+        <h2 id="notice-flow" className={formStyles.tipsTitle}>{mode === "edit" ? "保存した後の流れ" : "公開までの流れ"}</h2>
+        <ol className={styles.steps}>
+          {steps.map((step) => <li key={step}>{step}</li>)}
+        </ol>
+        <p className={formStyles.tipsNote}>
+          {submission === "review" ? "申請" : "公開"}の状況は<Link href={myNoticesHref}>自分のお知らせ</Link>で確認できます。画像は添付できません。
+        </p>
+      </aside>
+    </div>
   );
 }
 
-export function ConfirmNoticeAction({ operation, subject, target, version, hasPendingEdit = false, retentionDays }: {
+/**
+ * お知らせの本人削除（NO-04）と申請の取り下げ（NO-05）の最終確認（docs/DESIGN.md §8.4）。控えめな危険のボタンから開く。
+ * 最初のフォーカスは「キャンセル」。閉じたときは開いたボタンへ戻し、確定できたときは `doneFocusId` の見出しへ移す
+ * （削除・取り下げの後はボタンがなくなるため）。
+ */
+export function ConfirmNoticeAction({ operation, subject, target, version, hasPendingEdit = false, retentionDays, doneFocusId }: {
   operation: "delete" | "withdraw";
-  /** 削除済み本文を閲覧できる日数。サーバー側の `deletedNoticeRetentionDays` を渡す。 */
-  retentionDays?: number;
   subject: string;
   target: string;
   version: number;
   hasPendingEdit?: boolean;
+  /** 削除済み本文を閲覧できる日数。サーバー側の `deletedNoticeRetentionDays` を渡す。 */
+  retentionDays?: number;
+  /** 確定した後にフォーカスを移す要素の ID（`tabIndex={-1}` の見出し）。 */
+  doneFocusId: string;
 }) {
   const router = useRouter();
-  const dialog = useRef<HTMLDialogElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
   const pending = useRef<PendingMutation | null>(null);
+  const done = useRef(false);
+  const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const titleId = useId();
+  const descriptionId = useId();
   const deleting = operation === "delete";
   const label = deleting ? "お知らせを削除" : "申請を取り下げる";
 
   async function confirm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+    const form = event.currentTarget;
     setError(null);
     setBusy(true);
     try {
       await sendMutation(deleting ? `/api/v1/notices/${encodeURIComponent(target)}/deletion`
         : `/api/v1/me/notice-requests/${encodeURIComponent(target)}/withdrawal`,
         deleting ? { expectedVersion: version, confirmed: true } : { expectedVersion: version }, pending);
-      dialog.current?.close();
+      done.current = true;
+      closeDialog(form);
       router.refresh();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "処理に失敗しました。");
@@ -200,29 +290,41 @@ export function ConfirmNoticeAction({ operation, subject, target, version, hasPe
 
   return (
     <>
-      <Button type="button" variant="dangerQuiet" className={styles.fitContent} pending={busy} onClick={() => dialog.current?.showModal()}>
+      <Button ref={opener} type="button" variant="dangerQuiet" aria-haspopup="dialog" onClick={() => {
+        setError(null);
+        setOpen(true);
+      }}>
         {label}
       </Button>
-      <dialog ref={dialog} className={styles.confirmDialog} aria-labelledby={`notice-${operation}-heading`}
-        aria-describedby={`notice-${operation}-description`} onCancel={(event) => { if (busy) event.preventDefault(); }}>
-        <form onSubmit={confirm} className={styles.dialogContent}>
-          <h2 className={styles.sectionTitle} id={`notice-${operation}-heading`}>{label}</h2>
-          <p className={styles.dialogSubject}>{subject}</p>
-          <p className={styles.lead} id={`notice-${operation}-description`}>
+      <ModalDialog open={open} onClose={() => setOpen(false)} labelledBy={titleId} describedBy={descriptionId}
+        initialFocus={cancel} busy={busy}
+        returnFocus={() => {
+          if (!done.current) {
+            opener.current?.focus();
+            return;
+          }
+          done.current = false;
+          document.getElementById(doneFocusId)?.focus();
+        }}>
+        <DialogForm onSubmit={confirm}>
+          <DialogTitle id={titleId}>{label}</DialogTitle>
+          <DialogSubject>{subject}</DialogSubject>
+          <DialogText id={descriptionId}>
             {deleting
               ? `削除すると一般公開から外れ、本文は${retentionDays ? `削除から${retentionDays}日未満のみ` : "一定期間のみ"}閲覧できます。${hasPendingEdit ? "審査中の編集申請も同時に取り下げます。" : ""}`
               : "この申請の審査を取り消します。取り下げた内容は申請履歴に残ります。"}
-          </p>
-          {error ? <p className={styles.formError} role="alert">{error}</p> : null}
-          <div className={styles.actions}>
-            <Button autoFocus type="button" variant="secondary" className={styles.fitContent} pending={busy}
-              onClick={() => dialog.current?.close()}>キャンセル</Button>
-            <Button type="submit" variant="danger" className={styles.fitContent} pending={busy}>
+          </DialogText>
+          {error ? <DialogError>{error}</DialogError> : null}
+          <DialogActions>
+            <Button ref={cancel} type="button" variant="secondary" pending={busy} onClick={(event) => closeDialog(event.currentTarget)}>
+              キャンセル
+            </Button>
+            <Button type="submit" variant="danger" pending={busy}>
               {busy ? "処理中…" : deleting ? "削除する" : "取り下げる"}
             </Button>
-          </div>
-        </form>
-      </dialog>
+          </DialogActions>
+        </DialogForm>
+      </ModalDialog>
     </>
   );
 }

@@ -14,8 +14,8 @@ async function signInForNotices(page: Page, baseURL: string, user: string) {
   });
 }
 
-// 「申請履歴へ」は、申請履歴を横に並べない幅（820px未満）だけに表示する。
-for (const width of [768, 819]) {
+// 「申請履歴へ」は、申請履歴を横に並べない幅（960px未満。docs/DESIGN.md §9.11）だけに表示する。
+for (const width of [768, 959]) {
   test(`幅${width}pxで「申請履歴へ」を開いても、移動先の見出しが固定ヘッダーに隠れない`, async ({ page, baseURL }) => {
     await signIn(page, baseURL!, "poc_a001");
     await page.setViewportSize({ width, height: 700 });
@@ -50,15 +50,16 @@ test("本人一覧から詳細へ移り、審査中の申請だけに取り下�
   await expect(page.getByRole("heading", { level: 1, name: "新規申請" })).toBeVisible();
   await expect(page.getByRole("button", { name: "申請を取り下げる" })).toHaveCount(0);
 
-  const breadcrumbs = page.getByRole("navigation", { name: "パンくず" });
-  await breadcrumbs.getByRole("link", { name: "卒業生とのキャリア相談" }).click();
+  await page.getByRole("link", { name: "お知らせ詳細へ" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "卒業生とのキャリア相談" })).toBeVisible();
   const pending = page.getByRole("link", { name: /編集申請.*審査中/ });
   await pending.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { level: 1, name: "編集申請" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "卒業生とのキャリア相談（詳細追記）" })).toBeVisible();
   await expect(page.getByRole("button", { name: "申請を取り下げる" })).toBeVisible();
-  await breadcrumbs.getByRole("link", { name: "自分のお知らせ" }).click();
+  await page.getByRole("link", { name: "お知らせ詳細へ" }).click();
+  await page.getByRole("link", { name: "自分のお知らせへ" }).click();
   await expect(page).toHaveURL("/me/notices?state=pending&sort=updated_desc");
 });
 
@@ -154,4 +155,85 @@ test("管理者がモバイル幅で申請詳細を開き、キーボードで�
   await page.getByRole("link", { name: "公開管理一覧へ" }).press("Enter");
   await expect(page.getByRole("heading", { name: /公開管理一覧/ })).toBeVisible();
   await expect(page.getByRole("link", { name: title })).toBeVisible();
+});
+
+test("AC-07 キーワードで検索して結果の見出しへフォーカスを移し、条件を保ったままページを送る", async ({ page, baseURL }) => {
+  const origin = canonicalOrigin ?? new URL(baseURL!).origin;
+  const marker = randomUUID().slice(0, 8);
+  // 学校職員の投稿はすぐに公開される。並行するテストの状態を変えない学校管理者で投稿する。
+  await signIn(page, baseURL!, "poc_school");
+  for (let index = 0; index < 21; index += 1) {
+    const response = await page.request.post("/api/v1/notices", {
+      headers: { Origin: origin, "Idempotency-Key": randomUUID() },
+      data: { title: `ページ送り${marker} ${String(index).padStart(2, "0")}`, body: "ページ送りの確認用。", categoryCode: "general" },
+    });
+    expect(response.status()).toBe(201);
+  }
+
+  await page.goto("/notices");
+  const results = page.getByRole("heading", { level: 2, name: /^(お知らせ|検索結果) \d+件$/ });
+  const keyword = page.getByRole("searchbox", { name: "キーワード" });
+  await keyword.fill(marker);
+  await keyword.press("Enter");
+  await expect(page).toHaveURL(`/notices?q=${marker}`);
+  await expect(results).toHaveText("検索結果 21件");
+  await expect(results).toBeFocused();
+
+  const pager = page.getByRole("navigation", { name: "お知らせ一覧のページ" });
+  const rows = page.getByRole("main").getByRole("heading", { level: 3 });
+  await expect(rows).toHaveCount(20);
+  await expect(pager).toContainText("全21件中 1〜20件目");
+  await pager.getByRole("link", { name: /^次へ/ }).press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/notices\\?q=${marker}&cursor=[^&]+$`));
+  await expect(rows).toHaveCount(1);
+  await expect(results).toBeFocused();
+
+  // 詳細の「お知らせ一覧へ」で、同じ条件・ページへ戻る。
+  const listUrl = page.url();
+  await rows.first().getByRole("link").click();
+  await expect(page.getByRole("heading", { level: 1, name: new RegExp(`ページ送り${marker}`) })).toBeVisible();
+  await page.getByRole("link", { name: "お知らせ一覧へ" }).click();
+  await expect(page).toHaveURL(listUrl);
+  await pager.getByRole("link", { name: /^前へ/ }).click();
+  await expect(page).toHaveURL(`/notices?q=${marker}`);
+  await expect(results).toBeFocused();
+
+  // キーワードが長すぎるときは、結果を出さずにキーワードの欄へフォーカスを移す。
+  await keyword.fill("あ".repeat(101));
+  await keyword.press("Enter");
+  await expect(keyword).toBeFocused();
+  await expect(keyword).toHaveAccessibleDescription(/キーワードは前後空白を除いて1〜100文字で入力してください。/);
+  await expect(results).toHaveCount(0);
+  await page.getByRole("link", { name: "条件をクリア" }).click();
+  await expect(page).toHaveURL("/notices");
+  await expect(results).toBeFocused();
+});
+
+test("AC-08 自分のお知らせの削除を最終確認のダイアログで確定し、閉じたときは元のボタンへフォーカスを戻す", async ({ page, baseURL }) => {
+  await signInForNotices(page, baseURL!, "poc_school");
+  const title = "削除するお知らせ " + randomUUID();
+  await page.goto("/notices/new");
+  await page.getByRole("textbox", { name: "タイトル" }).fill(title);
+  await page.getByRole("textbox", { name: "本文" }).fill("削除を確認するためのお知らせです。");
+  await page.getByRole("button", { name: "公開する", exact: true }).click();
+  await expect(page).toHaveURL(/\/notices\/[\da-f-]+$/);
+  const id = new URL(page.url()).pathname.split("/").at(-1)!;
+
+  await page.goto(`/me/notices?notice=${id}`);
+  await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+  const remove = page.getByRole("button", { name: "お知らせを削除" });
+  await remove.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "お知らせを削除" });
+  await expect(dialog.getByText(title)).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "キャンセル" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(remove).toBeFocused();
+
+  await remove.press("Enter");
+  await dialog.getByRole("button", { name: "削除する", exact: true }).click();
+  await expect(page.getByText("削除済み", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "お知らせを削除" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 2, name: "本文" })).toBeFocused();
 });

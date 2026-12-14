@@ -1,0 +1,64 @@
+/*
+ * NO-03 お知らせの作成・編集・再申請。枠組み（戻るリンク・入力の面・右の補足）は質問の作成（questions/question-form.module.css）を使い、
+ * ここにはお知らせだけの部分を置く。docs/DESIGN.md §9.11 と基準のモックの NoticeForm.module.css に従う。
+ */
+
+/* カテゴリーは選ばない（PoC の仮値に固定）。入力欄にせず、固定の値として示す。 */
+.category {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-subtle);
+  font-size: 14px;
+}
+
+.category dt {
+  color: var(--color-text-muted);
+  font-weight: 700;
+}
+
+.category dd {
+  margin: 0;
+  color: var(--color-heading);
+  font-weight: 700;
+}
+
+/* 保存した後の流れ。番号付きの手順にする。 */
+.steps {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  counter-reset: step;
+  list-style: none;
+}
+
+.steps li {
+  position: relative;
+  padding: 0 0 var(--space-3) var(--space-8);
+  border-bottom: 1px solid var(--color-border);
+  font-size: 14px;
+  line-height: 1.7;
+  counter-increment: step;
+}
+
+.steps li::before {
+  content: counter(step);
+  position: absolute;
+  top: 1px;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--brand-navy);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+}

@@ -1,15 +1,18 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { containing } from "../../src/api/list-filters";
 import { noCapabilities } from "../../src/auth/capabilities";
-import {
-  ManagedNoticeDetail, MyNoticeFilter, NoticeRequests, NoticeResults, NoticeSearchForm, PublicNoticeDetail,
-} from "../../src/app/notices/components";
+import { NoticeResults, PublicNoticeDetail } from "../../src/app/notices/components";
+import { NoticeSearchForm } from "../../src/app/notices/notice-search-form";
+import { MyNoticeFilter } from "../../src/app/me/notices/my-notice-filter";
+import { ManagedNoticeMain, NoticeRequestHistory } from "../../src/app/me/notices/my-notice-parts";
 import {
   createNoticeInput, parseMyNoticeQuery, parsePublicNoticeQuery, parseRequestQuery,
   type ManagedContent, type NoticeListItem, type PublicNotice,
 } from "../../src/notices/notices";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }) }));
 
 const noticeId = "0b6f2c1e-5d4a-4c3b-9a8f-7e6d5c4b3a21";
 
@@ -61,36 +64,42 @@ describe("お知らせ画面", () => {
     capabilities: { ...noCapabilities, canDelete: true },
   };
 
-  it("一覧に本文を出さず、検索欄・件数・ページ導線を正しく表示する", () => {
+  it("一覧に本文を出さず、検索欄・件数・ページ送りを正しく表示する", () => {
     const form = renderToStaticMarkup(createElement(NoticeSearchForm, { q: "行事" }));
     expect(form).toContain('for="notice-q"');
     expect(form).toContain('value="行事"');
+    expect(form).toContain("条件をクリア");
     const html = renderToStaticMarkup(createElement(NoticeResults, {
-      items: [item],
+      items: [item, ...Array.from({ length: 19 }, (_, index) => ({ ...item, id: `other-${index}`, title: "別の題名" }))],
       page: { limit: 20, hasMore: true, nextCursor: "cursor", totalCount: 21 },
-      filtered: true, continued: false, firstPageHref: "/notices?q=x", nextPageHref: "/notices?q=x&cursor=cursor",
+      filtered: true, pageNumber: 1, listSearch: "q=x", firstPageHref: "/notices?q=x",
+      prevPageHref: null, nextPageHref: "/notices?q=x&cursor=cursor",
     }));
-    expect(html).toContain("21件");
+    expect(html).toContain("21</span>件");
     expect(html).toContain("&lt;b&gt;題名&lt;/b&gt;");
-    expect(html).toContain("次の20件を表示");
+    expect(html).toContain(`href="/notices/${noticeId}?q=x"`);
+    expect(html).toContain('href="/notices?q=x&amp;cursor=cursor"');
     expect(html).not.toContain("本文");
   });
 
   it("プレーンテキストをHTMLとして実行せず、非表示・本人状態を明示する", () => {
-    const publicHtml = renderToStaticMarkup(createElement(PublicNoticeDetail, { notice: publicNotice }));
+    const publicHtml = renderToStaticMarkup(createElement(PublicNoticeDetail, { notice: publicNotice, listHref: "/notices?q=x" }));
     expect(publicHtml).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
     expect(publicHtml).not.toContain("<script>");
-    const managedHtml = renderToStaticMarkup(createElement(ManagedNoticeDetail, { notice: managed }));
+    expect(publicHtml).toContain('href="/notices?q=x"');
+    const managedHtml = renderToStaticMarkup(createElement(ManagedNoticeMain, { notice: managed, title: "非表示題名", retentionDays: 180 }));
     expect(managedHtml).toContain("管理者により非表示");
     expect(managedHtml).toContain("本人用本文");
   });
 
   it("本人一覧の状態・並び替えと独立した申請詳細へのリンクを示す", () => {
     const filter = renderToStaticMarkup(createElement(MyNoticeFilter, { state: "pending", sort: "updated_desc" }));
-    expect(filter).toContain('<option value="pending" selected="">審査中</option>');
-    expect(filter).toContain('<option value="updated_desc" selected="">更新日時の新しい順</option>');
-    const history = renderToStaticMarkup(createElement(NoticeRequests, {
+    expect(filter).toMatch(/<input[^>]*name="state" checked="" value="pending"/);
+    expect(filter).toMatch(/<input[^>]*name="sort" checked="" value="updated_desc"/);
+    const history = renderToStaticMarkup(createElement(NoticeRequestHistory, {
       noticeId,
+      historyError: false,
+      position: new URLSearchParams(),
       requestCursor: "previous",
       nextPageHref: `/me/notices?notice=${noticeId}&requestCursor=cursor`,
       items: [{
