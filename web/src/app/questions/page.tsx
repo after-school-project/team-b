@@ -13,7 +13,7 @@ import { listQuestionCategories, parseQuestionQuery, searchQuestions, type Quest
 import { hasQuestionFilter, keywordError, readQuestionParams } from "./question-filters";
 import { questionResultsId, QuestionResults } from "./question-results";
 import { QuestionSearchForm } from "./question-search-form";
-import { ResultsFocus } from "./results-focus";
+import { ResultsFocus } from "@/app/results-focus";
 import styles from "./page.module.css";
 
 export const metadata: Metadata = { title: "Q&A" };

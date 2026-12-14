@@ -1,43 +1,83 @@
-/* 卒業生検索（GE-04）。docs/DESIGN.md §7・§8 に従う。 */
+/*
+ * 卒業生検索（GE-04）。docs/DESIGN.md §8.2・§8.3・§9.8 と、基準のモックの Alumni.module.css に従う。
+ * ページの枠・検索の面・結果の見出し・空の状態は、モックのお知らせ（Notices.module.css）・Q&A（Questions.module.css）と同じ。
+ * 検索の面は一覧の上に置き、Q&A一覧のように左の列には固定しない。
+ */
 
 .page {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-  max-width: 800px;
+  display: grid;
+  gap: var(--space-8);
+  max-width: var(--layout-content-width);
+  margin-inline: auto;
+  padding: var(--space-6) var(--space-6) var(--space-16);
 }
 
-.filters {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-4);
+/* ---------- 検索条件 ---------- */
+
+.search {
+  display: grid;
+  gap: var(--space-6);
+  min-width: 0;
+  padding: var(--space-6);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
   background: var(--color-surface);
 }
 
-@media (min-width: 768px) {
-  .filters {
-    padding: var(--space-6);
-  }
+.formError {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--color-danger);
+  color: var(--color-danger);
+  background: var(--color-danger-bg);
+  font-size: 14px;
+  font-weight: 600;
 }
 
+.keyword {
+  position: relative;
+}
+
+.keywordIcon {
+  position: absolute;
+  top: 50%;
+  left: var(--space-4);
+  color: var(--color-link);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+/* 虫眼鏡のアイコンの分だけ、文字の始まりを右へずらす。部品の余白の指定より詳細度を上げる（§8.9）。 */
+input.keywordInput {
+  padding-left: var(--space-12);
+}
+
+/* 絞り込みの折りたたみ（FilterDisclosure）。キーワードとの間に区切り線を引く。 */
+.filters {
+  border-top: 1px solid var(--color-border);
+}
+
+.filterFields {
+  display: grid;
+  gap: var(--space-4);
+  padding-bottom: var(--space-4);
+}
+
+/* 入学年度と卒業年度は横に並べる（4桁だけなので狭い画面でも並ぶ）。 */
 .years {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-4);
+  align-items: start;
 }
 
-.formError {
-  margin: 0;
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--color-danger);
-  border-radius: var(--radius-card);
-  color: var(--color-danger);
-  background: var(--color-danger-bg);
+@media (min-width: 640px) {
+  .years {
+    grid-template-columns: repeat(2, minmax(0, 200px));
+  }
 }
 
+/* 検索のボタンと「条件をクリア」は、広い画面でも横に並べる。 */
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -45,96 +85,192 @@
   gap: var(--space-3) var(--space-6);
 }
 
+/* ---------- 結果 ---------- */
+
 .error {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-2);
+  display: grid;
+  justify-items: start;
+  gap: var(--space-1);
   padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--color-danger);
-  border-radius: var(--radius-card);
+  border-left: 3px solid var(--color-danger);
   color: var(--color-danger);
   background: var(--color-danger-bg);
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .error p {
   margin: 0;
 }
 
+.error a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-min-size);
+}
+
 .results {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
+  min-width: 0;
+}
+
+.resultsTitle {
+  margin: 0 0 var(--space-4);
+  font-size: 16px;
+  font-weight: 700;
 }
 
 .count {
-  color: var(--color-text-muted);
-  font-size: 16px;
-  font-weight: 600;
+  margin-left: var(--space-1);
+  font-family: var(--font-display);
+  font-size: 22px;
 }
 
-.list {
+.empty {
+  padding: var(--space-12) var(--space-4);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-card);
+  text-align: center;
+}
+
+.emptyTitle {
+  margin: 0;
+  font-size: 16px;
+}
+
+.emptyText {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+
+/* 1人分の情報が短いため、広い画面ではカードを2列に並べる。 */
+.cards {
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-4);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.item {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+@media (min-width: 768px) {
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* カード全体を押せるのは一覧の行と同じ（名前のリンクを広げる。カードの中の操作は1つだけ）。 */
+.card {
+  position: relative;
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 24px;
+  grid-template-areas:
+    "avatar badges chevron"
+    "avatar name chevron"
+    "avatar details chevron";
+  column-gap: var(--space-4);
+  row-gap: var(--space-1);
+  align-items: center;
   padding: var(--space-4);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
   background: var(--color-surface);
+  transition:
+    border-color var(--duration-fast) ease,
+    box-shadow var(--duration-fast) ease;
 }
 
-.itemTitle {
-  margin: 0;
+.card:hover {
+  border-color: var(--brand-light-blue);
+  box-shadow: 0 6px 18px rgb(28 42 84 / 8%);
+}
+
+.card:has(.nameLink:focus-visible) {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.avatar {
+  grid-area: avatar;
+  align-self: start;
+}
+
+/* 一覧のカードでは、頭文字のアイコンを少し大きくする。 */
+.avatar > span {
+  width: 48px;
+  height: 48px;
   font-size: 18px;
-  font-weight: 600;
-  line-height: 1.5;
-}
-
-.itemTitle a {
-  display: inline-block;
-  min-height: var(--control-min-size);
-  padding: var(--space-2) 0;
-}
-
-.summary,
-.meta {
-  margin: 0;
-}
-
-.meta {
-  color: var(--color-text-muted);
-  font-size: 14px;
 }
 
 .badges {
+  grid-area: badges;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
   margin: 0;
 }
 
-.pager {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
+.name {
+  grid-area: name;
   margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.5;
 }
 
-/* ページ送りの途中で結果が変わったときの案内。 */
-.notice {
-  padding: var(--space-3) var(--space-4);
-  border-left: 4px solid var(--color-info);
-  background: var(--color-info-bg);
+.nameLink {
+  color: var(--color-heading);
+  text-decoration: none;
 }
 
-.notice p {
-  margin: 0;
+.nameLink:focus-visible {
+  outline: none;
 }
+
+.nameLink::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.card:hover .nameLink {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.details {
+  grid-area: details;
+  min-width: 0;
+}
+
+.occupation {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.meta {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.chevron {
+  grid-area: chevron;
+  color: var(--color-link);
+  transition: transform var(--duration-fast) ease;
+}
+
+.card:hover .chevron {
+  transform: translateX(3px);
+}
+
+@media (min-width: 960px) {
+  .card {
+    padding: var(--space-6);
+  }
+}
+

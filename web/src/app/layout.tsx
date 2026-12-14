@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter, Noto_Sans_JP } from "next/font/google";
 import type { ReactNode } from "react";
 import "./globals.css";
+import { ResultsFocusReset } from "./results-focus";
 
 /*
  * Webフォント（docs/DESIGN.md §5）。可変フォントをビルド時に取り込み、アプリと同じ配信元から返す。
@@ -20,7 +21,11 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="ja" className={`${notoSansJp.variable} ${inter.variable}`}>
-      <body>{children}</body>
+      <body>
+        {children}
+        {/* 一覧の検索・ページ送りの応答を待つ間にほかの画面へ移ったら、結果の見出しへのフォーカスの要求を捨てる。 */}
+        <ResultsFocusReset />
+      </body>
     </html>
   );
 }

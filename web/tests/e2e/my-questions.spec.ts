@@ -102,6 +102,46 @@ test("AC-12 モバイルで自分の投稿を種類で絞り込み、残存す�
   await expect(page.locator(`#response-${answerId}`)).toContainText(`残っている回答 ${marker}`);
 });
 
+test("AC-08 種類のタブを保ったまま、キーボードでページ送りし、結果の見出しへフォーカスを移す", async ({ page, baseURL }) => {
+  const [questionId] = await createQuestions(marker, [{ title: `ページ送りの質問 ${marker}` }]);
+  await createAnswers(questionId, "poc_s001", Array.from({ length: 25 }, (_, index) => `ページ送りの回答${index + 1} ${marker}`));
+  await signIn(page, baseURL!, "poc_s001");
+  await page.goto("/me/questions?kind=answer");
+  const kinds = page.getByRole("navigation", { name: "投稿の種類" });
+  const pager = page.getByRole("navigation", { name: "投稿一覧のページ" });
+  await expect(pager).toContainText(/全\d+件中 1〜20件目/);
+
+  await pager.getByRole("link", { name: /^次へ/ }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL((url) => url.pathname === "/me/questions" && url.searchParams.get("kind") === "answer"
+    && url.searchParams.has("cursor"));
+  await expect(pager).toContainText(/全\d+件中 21〜/);
+  await expect(page.getByRole("heading", { level: 2, name: /^回答/ })).toBeFocused();
+  await expect(kinds.getByRole("link", { name: "回答", exact: true })).toHaveAttribute("aria-current", "page");
+
+  await pager.getByRole("link", { name: /^前へ/ }).click();
+  await expect(page).toHaveURL("/me/questions?kind=answer");
+  await expect(pager).toContainText(/全\d+件中 1〜20件目/);
+});
+
+test("見出しの帯に「質問を投稿」を置き、Q&Aの作成画面を開ける", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await signIn(page, baseURL!, "poc_s001");
+  await page.goto("/me/questions");
+  await expect(page.getByRole("navigation", { name: "投稿の種類" }).getByRole("link")).toHaveText(["すべて", "質問", "回答", "コメント", "返信"]);
+  expect(await noHorizontalScroll(page)).toBeLessThanOrEqual(0);
+  await page.getByRole("link", { name: "質問を投稿" }).click();
+  await expect(page).toHaveURL("/questions/new");
+  await expect(page.getByRole("heading", { level: 1, name: "質問の新規作成" })).toBeVisible();
+});
+
+test("プロフィール非表示中は、自分の投稿を確認できるが「質問を投稿」は出さない", async ({ page, baseURL }) => {
+  await signIn(page, baseURL!, "poc_hidden");
+  await page.goto("/me/questions");
+  await expect(page.getByRole("heading", { level: 1, name: "自分のQ&A" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "質問を投稿" })).toHaveCount(0);
+});
+
 test("最初に表示する50件より後の自分の回答へのリンクでも、その回答まで移動する", async ({ page, baseURL }) => {
   const [questionId] = await createQuestions(marker, [{ title: `回答の多い質問 ${marker}` }]);
   await createAnswers(questionId, "poc_s002", Array.from({ length: 51 }, (_, index) => `先の回答${index + 1}`));

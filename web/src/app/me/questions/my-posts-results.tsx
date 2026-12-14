@@ -1,12 +1,15 @@
 import Link from "next/link";
 import type { PageInfo } from "@/api/response";
-import { EmptyState } from "@/components/feedback/StateMessage";
-import { buttonClassName, SectionHeading, StatusBadge } from "@/components/ui";
-import type { MyQaItem, MyQaKind } from "@/qa/my-posts";
-import { formatDateTime } from "../../questions/labels";
-import listStyles from "../../questions/page.module.css";
-import styles from "./page.module.css";
 import { htmlDateTime } from "@/app/html-date-time";
+import { formatDateTime } from "@/app/questions/labels";
+import { ResultsPager } from "@/app/results-focus";
+import { ChevronRightIcon } from "@/components/icons/Icons";
+import { StatusBadge } from "@/components/ui";
+import type { MyQaItem, MyQaKind } from "@/qa/my-posts";
+import styles from "./page.module.css";
+
+/** 結果の見出しの ID。ページ送りの後のフォーカス先。 */
+export const myPostsResultsId = "my-posts-results";
 
 export const myQaKindLabels: Record<MyQaKind, string> = {
   question: "質問", answer: "回答", comment: "コメント", reply: "返信",
@@ -20,59 +23,76 @@ function itemTitle(item: MyQaItem): string {
   return item.questionState === "deleted" ? `削除された質問への${kind}` : `表示できない質問への${kind}`;
 }
 
-/**
- * 自分のQ&A投稿の一覧（GE-05）。各投稿から QA-02 へ移動する。
- * 削除済みの質問の題名は表示せず、その下に残る自分の回答等への導線だけを示す。
- */
-export function MyPostsResults({ items, page, kind, continued, firstPageHref, nextPageHref }: {
+type MyPostsResultsProps = {
   items: MyQaItem[];
   page: PageInfo;
   kind: MyQaKind | "all";
-  continued: boolean;
+  /** 今のページ（1から）。 */
+  pageNumber: number;
+  /** 種類を保ったまま最初のページ・前後のページを表示するURL。端のページでは null。 */
   firstPageHref: string;
+  prevPageHref: string | null;
   nextPageHref: string | null;
-}) {
-  const changedWhilePaging = items.length === 0 && continued && page.totalCount > 0;
+};
+
+/**
+ * 自分のQ&A投稿の一覧（GE-05。docs/DESIGN.md §8.3・§9.9）。件数・行の一覧（題名の下に本文の冒頭）・ページ送り。
+ * 各投稿から QA-02 へ移動する。削除済みの質問の題名は表示せず、その下に残る自分の回答等への導線だけを示す。
+ * ページ送りの途中で投稿の削除などがあると、該当する投稿が残っていても続きのページが空になる。
+ * この場合は「ありません」と表示せず、ページ送りの代わりに案内と「最初のページを表示」を出す（`Pager`）。
+ */
+export function MyPostsResults({ items, page, kind, pageNumber, firstPageHref, prevPageHref, nextPageHref }: MyPostsResultsProps) {
+  // 2ページ目以降が空になったときは、投稿が残っていればページ送りの案内だけを出す（なくなったときは0件の案内も出す）。
+  const emptyAfterFirst = items.length === 0 && pageNumber > 1 && page.totalCount > 0;
   return (
-    <section className={listStyles.results} aria-labelledby="my-posts-results">
-      <SectionHeading id="my-posts-results">
-        {kind === "all" ? "投稿" : myQaKindLabels[kind]} <span className={listStyles.count}>{page.totalCount}件</span>
-      </SectionHeading>
-      {changedWhilePaging ? (
-        <div className={listStyles.notice} role="status">
-          <p>一覧が変わったため、この続きに表示できる投稿はありません。最初のページから確認してください。</p>
-        </div>
-      ) : items.length === 0 ? (
-        <EmptyState title={kind === "all" ? "まだ投稿はありません。" : `${myQaKindLabels[kind]}の投稿はありません。`}
-          headingLevel={3} />
+    <section className={styles.results} aria-labelledby={myPostsResultsId}>
+      <h2 id={myPostsResultsId} className={styles.resultsTitle} tabIndex={-1}>
+        {kind === "all" ? "投稿" : myQaKindLabels[kind]} <span className={styles.count}>{page.totalCount}</span>件
+      </h2>
+      {items.length === 0 ? (
+        emptyAfterFirst ? null : (
+          <div className={styles.empty}>
+            <h3 className={styles.emptyTitle}>
+              {kind === "all" ? "まだ投稿はありません。" : `${myQaKindLabels[kind]}の投稿はありません。`}
+            </h3>
+          </div>
+        )
       ) : (
-        <ul className={listStyles.list}>
+        <ul className={styles.list}>
           {items.map((item) => (
-            <li key={`${item.kind}:${item.id}`} className={listStyles.item}>
-              <p className={listStyles.badges}>
-                <StatusBadge tone={item.kind === "question" ? "info" : "neutral"}>
-                  {myQaKindLabels[item.kind]}
-                </StatusBadge>
+            <li key={`${item.kind}:${item.id}`} className={styles.row}>
+              <p className={styles.rowBadges}>
+                <StatusBadge tone={item.kind === "question" ? "info" : "neutral"}>{myQaKindLabels[item.kind]}</StatusBadge>
                 {item.questionState === "deleted" ? <StatusBadge tone="neutral">質問は削除済み</StatusBadge> : null}
-                {item.questionState === "hidden" ? <StatusBadge tone="neutral">
-                  {item.kind === "question" ? "非表示" : "質問は非表示"}
-                </StatusBadge> : null}
+                {item.questionState === "hidden" ? (
+                  <StatusBadge tone="neutral">{item.kind === "question" ? "非表示" : "質問は非表示"}</StatusBadge>
+                ) : null}
               </p>
-              <h3 className={listStyles.itemTitle}><Link href={item.targetPath}>{itemTitle(item)}</Link></h3>
+              <h3 className={styles.rowTitle}>
+                <Link className={styles.rowLink} href={item.targetPath}>{itemTitle(item)}</Link>
+              </h3>
               {item.excerpt ? <p className={styles.excerpt}>{item.excerpt}</p> : null}
-              <p className={listStyles.meta}>
+              <p className={styles.rowMeta}>
                 <time dateTime={htmlDateTime(item.createdAt)}>{formatDateTime(item.createdAt)}</time>
               </p>
+              <ChevronRightIcon className={styles.rowChevron} size={20} />
             </li>
           ))}
         </ul>
       )}
-      {continued || nextPageHref ? (
-        <p className={listStyles.pager}>
-          {continued ? <Link className={buttonClassName({ variant: "secondary" })} href={firstPageHref}>最初のページを表示</Link> : null}
-          {nextPageHref ? <Link className={buttonClassName({ variant: "secondary" })} href={nextPageHref}>次の{page.limit}件を表示</Link> : null}
-        </p>
-      ) : null}
+      <ResultsPager
+        label="投稿一覧のページ"
+        page={pageNumber}
+        pageSize={page.limit}
+        totalCount={page.totalCount}
+        itemCount={items.length}
+        prevHref={prevPageHref}
+        nextHref={nextPageHref}
+        firstHref={firstPageHref}
+        changedMessage={emptyAfterFirst
+          ? "一覧が変わったため、この続きに表示できる投稿はありません。最初のページから確認してください。"
+          : undefined}
+      />
     </section>
   );
 }
