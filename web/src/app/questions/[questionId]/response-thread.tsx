@@ -133,7 +133,9 @@ function ResponseForm({ questionId, create, edit, label, placeholder, viewerName
   const [notice, setNotice] = useState("");
   const [conflict, setConflict] = useState(false);
   const inFlight = useRef(false);
-  const pending = useRef<{ body: string; key: string } | null>(null);
+  // 保存結果を確認できなかった送信。同じ内容で送り直すときは、同じ再送キーと、初回の送信を始めたときの取得結果を使う。
+  // 初回の送信で保存されていれば、その後の取得結果の件数にはすでに含まれるため、再送の時点の取得結果を控えると二重に数える。
+  const pending = useRef<{ body: string; key: string; startedWith: unknown } | null>(null);
   const counter = useContext(CreatedContext);
 
   useEffect(() => {
@@ -155,9 +157,10 @@ function ResponseForm({ questionId, create, edit, label, placeholder, viewerName
     const body = JSON.stringify(edit
       ? { expectedVersion: edit.version, bodyMarkdown }
       : { kind, parentResponseId: create!.parentResponseId, bodyMarkdown });
-    const key = pending.current?.body === body ? pending.current.key : crypto.randomUUID();
-    const startedWith = counter.snapshot;
-    pending.current = { body, key };
+    const resend = pending.current?.body === body ? pending.current : null;
+    const key = resend?.key ?? crypto.randomUUID();
+    const startedWith = resend ? resend.startedWith : counter.snapshot;
+    pending.current = { body, key, startedWith };
     inFlight.current = true;
     setSending(true);
     setNotice("");

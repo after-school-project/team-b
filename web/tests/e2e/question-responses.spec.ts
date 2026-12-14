@@ -322,6 +322,44 @@ test("投稿の応答を待つ間に画面を再取得しても、件数を二�
   await expect(page.getByRole("heading", { level: 2, name: /^回答・コメント\s*1件$/ })).toBeVisible();
 });
 
+test("保存された投稿を、画面の再取得の後に同じ内容で再送しても、件数を二重に数えない", async ({ page, baseURL }) => {
+  const [questionId] = await createQuestions(marker, [{ title: "再送する質問" }]);
+  await signIn(page, baseURL!, "poc_s001");
+  await allowMutations(page, baseURL!);
+  const origin = canonicalOrigin ?? new URL(baseURL!).origin;
+  await page.context().route(/\/api\/v1\/questions\/[^/?]+\/resolution$/, async (route) => {
+    await route.fulfill({ response: await route.fetch({ headers: { ...await route.request().allHeaders(), origin } }) });
+  });
+  await page.goto(`/questions/${questionId}`);
+
+  // 初回の送信は保存されるが、応答を受け取れない。
+  let first = true;
+  await page.route(/\/api\/v1\/questions\/[^/?]+\/responses$/, async (route) => {
+    if (!first || route.request().method() !== "POST") return route.fallback();
+    first = false;
+    await route.fetch({ headers: { ...await route.request().allHeaders(), origin } });
+    await route.abort();
+  });
+  await page.getByRole("textbox", { name: "回答の本文" }).fill("再送する回答");
+  await page.getByRole("button", { name: "投稿する" }).click();
+  await expect(page.getByText(/保存結果を確認できませんでした。/)).toBeVisible();
+
+  // 画面を再取得すると、件数には保存された回答が含まれる。
+  await page.getByRole("button", { name: "解決済みにする" }).click();
+  await expect(page.getByRole("button", { name: "未解決に戻す" })).toBeVisible();
+  await expect(page.getByText("1件の回答・コメント")).toBeVisible();
+
+  // 同じ内容で再送する。再送の後の画面の取り直しを止め、画面で数えた件数だけを確かめる。
+  await page.route(new RegExp(`/questions/${questionId}(\\?.*)?$`), async (route) => {
+    if (route.request().method() !== "GET" || !await route.request().headerValue("rsc")) return route.fallback();
+    await new Promise(() => undefined);
+  });
+  await page.getByRole("button", { name: "投稿する" }).click();
+  await expect(page.getByText("再送する回答", { exact: true })).toBeVisible();
+  await expect(page.getByText("1件の回答・コメント")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: /^回答・コメント\s*1件$/ })).toBeVisible();
+});
+
 test("投稿より前に始まった画面の再取得が投稿の後に届いても、件数に新しい投稿を含める", async ({ page, baseURL }) => {
   const [questionId] = await createQuestions(marker, [{ title: "再取得が遅れて届く質問" }]);
   // 1ページ（50件）を超える回答があり、読み込んだ投稿の数では全体の件数を補えない状態にする。
