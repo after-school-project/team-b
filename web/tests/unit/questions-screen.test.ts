@@ -132,9 +132,9 @@ describe("一覧のページ送りの URL（カーソル方式）", () => {
     expect(first).toEqual({ position: { cursor: undefined, previous: [], page: 1 }, malformed: false });
     expect(cursorPageHrefs("/questions", filters, first.position, "c2")).toEqual({
       firstHref: "/questions?q=%E5%B0%B1%E6%B4%BB", currentHref: "/questions?q=%E5%B0%B1%E6%B4%BB",
-      prevHref: null, nextHref: "/questions?q=%E5%B0%B1%E6%B4%BB&cursor=c2&page=2",
+      prevHref: null, nextHref: "/questions?q=%E5%B0%B1%E6%B4%BB&cursor=c2",
     });
-    const second = readCursorPosition({ cursor: "c2", page: "2" }).position;
+    const second = readCursorPosition({ cursor: "c2" }).position;
     expect(second.page).toBe(2);
     expect(cursorPageHrefs("/questions", new URLSearchParams(), second, "c3")).toMatchObject({
       prevHref: "/questions", nextHref: "/questions?cursor=c3&prev=c2",
@@ -147,15 +147,31 @@ describe("一覧のページ送りの URL（カーソル方式）", () => {
     });
   });
 
-  it("ページ送りを入れる前の URL（cursor だけ）は、何ページ目か分からない位置として続きを読み進める", () => {
-    const legacy = readCursorPosition({ cursor: "c41" });
+  it("お知らせの一覧（legacyCursorOnly）だけ、cursor だけの URL を何ページ目か分からない旧形式として続きを読み進める", () => {
+    const options = { legacyCursorOnly: true };
+    const legacy = readCursorPosition({ cursor: "c41" }, options);
     expect(legacy).toEqual({ position: { cursor: "c41", previous: [], page: null }, malformed: false });
-    expect(cursorPageHrefs("/questions", filters, legacy.position, "c61")).toEqual({
-      firstHref: "/questions?q=%E5%B0%B1%E6%B4%BB", currentHref: "/questions?q=%E5%B0%B1%E6%B4%BB&cursor=c41",
-      prevHref: null, nextHref: "/questions?q=%E5%B0%B1%E6%B4%BB&cursor=c61",
+    expect(cursorPageHrefs("/notices", filters, legacy.position, "c61", options)).toEqual({
+      firstHref: "/notices?q=%E5%B0%B1%E6%B4%BB", currentHref: "/notices?q=%E5%B0%B1%E6%B4%BB&cursor=c41",
+      prevHref: null, nextHref: "/notices?q=%E5%B0%B1%E6%B4%BB&cursor=c61",
     });
-    // 2ページ目は page=2 を付けるため、ページ送りを入れる前の URL と区別できる。
-    expect(readCursorPosition({ cursor: "c2", page: "2" }).position.page).toBe(2);
+    // 2ページ目は page=2 を付けるため、旧形式の URL と区別できる。3ページ目からは prev があるので付けない。
+    const first = readCursorPosition({}, options).position;
+    expect(cursorPageHrefs("/notices", filters, first, "c2", options).nextHref).toBe("/notices?q=%E5%B0%B1%E6%B4%BB&cursor=c2&page=2");
+    const second = readCursorPosition({ cursor: "c2", page: "2" }, options).position;
+    expect(second.page).toBe(2);
+    expect(cursorPageHrefs("/notices", filters, second, "c3", options)).toMatchObject({
+      prevHref: "/notices?q=%E5%B0%B1%E6%B4%BB", nextHref: "/notices?q=%E5%B0%B1%E6%B4%BB&cursor=c3&prev=c2",
+    });
+    expect(cursorPageHrefs("/notices", filters, readCursorPosition({ cursor: "c3", prev: "c2" }, options).position, null, options).prevHref)
+      .toBe("/notices?q=%E5%B0%B1%E6%B4%BB&cursor=c2&page=2");
+
+    // ほかの一覧は、今までどおり cursor だけの URL を2ページ目とする（既存のリンク・ブックマークを保つ）。
+    const kept = readCursorPosition({ cursor: "c2" }).position;
+    expect(kept.page).toBe(2);
+    expect(cursorPageHrefs("/questions", filters, kept, "c3")).toMatchObject({
+      prevHref: "/questions?q=%E5%B0%B1%E6%B4%BB", nextHref: "/questions?q=%E5%B0%B1%E6%B4%BB&cursor=c3&prev=c2",
+    });
   });
 
   it("カーソルのない prev・空のカーソル・同名の複数指定は形式の誤りとする", () => {

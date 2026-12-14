@@ -118,7 +118,12 @@ export function ManagedNoticeMain({ notice, title, retentionDays }: { notice: Ma
   return (
     <div className={styles.detailMain}>
       {notice.pendingRequest?.kind === "edit" ? (
-        <p className={styles.note}>編集申請を審査中です。承認されるまで、公開中の本文は変わりません。審査中は編集できません。</p>
+        <p className={styles.note}>
+          {notice.publicationState === "hidden"
+            // 編集が承認されても、管理者による非表示は解除されない（NO-27）。
+            ? "編集申請を審査中です。承認されると本文は編集した内容に変わりますが、管理者による非表示は続き、管理者が復元するまで公開されません。審査中は編集できません。"
+            : "編集申請を審査中です。承認されるまで、公開中の本文は変わりません。審査中は編集できません。"}
+        </p>
       ) : null}
       <section className={styles.panel} aria-labelledby={noticeBodyHeadingId}>
         <header className={styles.panelHeader}>

@@ -61,7 +61,7 @@ const resultErrorId = "my-notice-results-error";
 async function NoticeList({ viewer, params, position }: {
   viewer: Viewer; params: ScreenSearchParams; position: URLSearchParams;
 }) {
-  const { position: page, malformed } = readCursorPosition(params);
+  const { position: page, malformed } = readCursorPosition(params, { legacyCursorOnly: true });
   const filters = new URLSearchParams();
   for (const key of ["state", "sort"] as const) {
     const value = position.get(key);
@@ -82,7 +82,7 @@ async function NoticeList({ viewer, params, position }: {
       invalid = error.code === "INVALID_CURSOR" ? "一覧の続きを表示できませんでした。" : "一覧条件を確認してください。";
     }
   }
-  const hrefs = cursorPageHrefs("/me/notices", filters, page, invalid ? null : pageInfo.nextCursor);
+  const hrefs = cursorPageHrefs("/me/notices", filters, page, invalid ? null : pageInfo.nextCursor, { legacyCursorOnly: true });
   const canCreate = viewer.profileState === "public" && viewer.baseRole !== "student";
   return (
     <>

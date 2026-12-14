@@ -8,10 +8,11 @@ import type { ScreenSearchParams } from "@/auth/screen";
  * - `prev`：今のページの直前までのカーソルを、ページの順に `,` でつないだもの。2ページ目から残すが、URL の長さを抑えるため
  *   直近の `maxPreviousCursors` ページ分までにする（カーソルは1つ約100文字。すべて残すと約100ページ目で公開環境の
  *   URL の上限 14KB を超える）。「前へ」はこの最後のカーソルのページを開く。
- * - `page`：今のページ。2ページ目と、`prev` を上限で切り詰めた後に付ける。付けないときは `prev` の数 + 2（`cursor` があるとき）。
- *   `cursor` だけで `prev`・`page` のない URL は、ページ送りを入れる前の「次の20件を表示」の URL（すべてのページで
- *   `cursor` だけを渡していた）として扱い、何ページ目か分からない位置（`page` が null）にする。その位置でも、取得した続きを
- *   表示し、「最初のページへ」と「次へ」で読み進められる（`Pager`）。
+ * - `page`：今のページ。`prev` を上限で切り詰めた後だけ付ける。付けないときは `prev` の数 + 2（`cursor` があるとき）。
+ *   ただし `legacyCursorOnly` の一覧（お知らせの一覧）は2ページ目にも付ける。これらの一覧は、ページ送りを入れる前の
+ *   「次の20件を表示」で、すべてのページの URL に `cursor` だけを渡していた。そのため `cursor` だけで `prev`・`page` のない URL は
+ *   何ページ目か分からない位置（`page` が null）として開き、取得した続きを「最初のページへ」と「次へ」で読み進める（`Pager`）。
+ *   ほかの一覧（Q&A・卒業生検索・自分のQ&A）は、`cursor` だけの URL を今までどおり2ページ目とする。
  * 切り詰めた後で `prev` を使い切ったページ（前のページのカーソルが分からないページ）では、「前へ」の代わりに
  * 「最初のページへ」を出す（`Pager`。docs/DESIGN.md §8.3）。
  * カーソルは署名付きのため、`prev` を書き換えても別の一覧の行は読めない（API が INVALID_CURSOR を返す）。
@@ -27,6 +28,9 @@ export type CursorPosition = {
 
 export const cursorParamNames = ["cursor", "prev", "page"] as const;
 
+/** 一覧ごとの URL の扱い。`legacyCursorOnly`：`cursor` だけの URL を、何ページ目か分からない旧形式として扱う（お知らせの一覧）。 */
+export type CursorPageOptions = { legacyCursorOnly?: boolean };
+
 /** URL に残す前のページのカーソルの数の上限。20ページ分で約2KB。 */
 export const maxPreviousCursors = 20;
 
@@ -37,7 +41,9 @@ const separator = ",";
  * 同名の複数指定、空のカーソルを含む `prev`、上限より多い `prev`、`cursor` のない `prev`・`page`、
  * 整数でない `page`、`prev` の数と合わない `page`（`prev` の数 + 2 より小さい）。
  */
-export function readCursorPosition(searchParams: ScreenSearchParams): { position: CursorPosition; malformed: boolean } {
+export function readCursorPosition(
+  searchParams: ScreenSearchParams, { legacyCursorOnly = false }: CursorPageOptions = {},
+): { position: CursorPosition; malformed: boolean } {
   const cursorValue = searchParams.cursor;
   const prevValue = searchParams.prev;
   const pageValue = searchParams.page;
@@ -47,7 +53,8 @@ export function readCursorPosition(searchParams: ScreenSearchParams): { position
   if (previous.some((value) => value.trim() === "") || previous.length > maxPreviousCursors
     || (previous.length > 0 && !cursor)) malformed = true;
   const least = cursor ? previous.length + 2 : 1;
-  let page: number | null = cursor && previous.length === 0 && (typeof pageValue !== "string" || pageValue === "") ? null : least;
+  let page: number | null = legacyCursorOnly && cursor && previous.length === 0 && (typeof pageValue !== "string" || pageValue === "")
+    ? null : least;
   if (typeof pageValue === "string" && pageValue !== "") {
     const value = /^[1-9][0-9]{0,5}$/.test(pageValue) ? Number(pageValue) : Number.NaN;
     if (!cursor || !(value >= least)) malformed = true;
@@ -60,8 +67,14 @@ export function readCursorPosition(searchParams: ScreenSearchParams): { position
  * ページ送りのリンク先。`filters` は今の条件（カーソルを含まない）で、どのリンクにもそのまま付ける。
  * `nextCursor` は API が返した次のページのカーソル（なければ null）。
  */
-export function cursorPageHrefs(path: string, filters: URLSearchParams, position: CursorPosition, nextCursor: string | null) {
-  /** `target` ページの URL。`previous` は直近の上限の数までに切り詰める。`prev` がない（2ページ目）か切り詰めたときは `page` を付ける。 */
+export function cursorPageHrefs(
+  path: string, filters: URLSearchParams, position: CursorPosition, nextCursor: string | null,
+  { legacyCursorOnly = false }: CursorPageOptions = {},
+) {
+  /**
+   * `target` ページの URL。`previous` は直近の上限の数までに切り詰め、切り詰めたときは `page` を付ける。
+   * `legacyCursorOnly` の一覧は、`prev` がない2ページ目にも `page` を付けて旧形式と区別する。
+   */
   const href = (target: number, cursor?: string, previous: string[] = []) => {
     const query = new URLSearchParams(filters);
     for (const name of cursorParamNames) query.delete(name);
@@ -69,7 +82,7 @@ export function cursorPageHrefs(path: string, filters: URLSearchParams, position
       const kept = previous.slice(-maxPreviousCursors);
       query.set("cursor", cursor);
       if (kept.length) query.set("prev", kept.join(separator));
-      if (kept.length === 0 || target !== kept.length + 2) query.set("page", String(target));
+      if ((legacyCursorOnly && kept.length === 0) || target !== kept.length + 2) query.set("page", String(target));
     }
     return query.size ? `${path}?${query}` : path;
   };

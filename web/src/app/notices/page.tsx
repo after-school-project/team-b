@@ -34,7 +34,7 @@ export default async function NoticesPage({ searchParams }: { searchParams: Prom
   const resolved = await searchParams;
   const { viewer, shell } = await requireAppScreen("/notices", resolved);
   const rawQ = resolved.q;
-  const { position, malformed: malformedPosition } = readCursorPosition(resolved);
+  const { position, malformed: malformedPosition } = readCursorPosition(resolved, { legacyCursorOnly: true });
   const malformed = malformedPosition || Array.isArray(rawQ) ||
     Object.keys(resolved).some((key) => !(["q", ...cursorParamNames] as readonly string[]).includes(key));
   const q = typeof rawQ === "string" ? rawQ : "";
@@ -61,7 +61,7 @@ export default async function NoticesPage({ searchParams }: { searchParams: Prom
     }
   }
 
-  const hrefs = cursorPageHrefs("/notices", filters, position, result.kind === "ok" ? result.page.nextCursor : null);
+  const hrefs = cursorPageHrefs("/notices", filters, position, result.kind === "ok" ? result.page.nextCursor : null, { legacyCursorOnly: true });
   const canCreate = viewer.profileState === "public" && viewer.baseRole !== "student";
   return (
     <AppShell viewer={shell} bleed>

@@ -91,6 +91,19 @@ describe("お知らせ画面", () => {
     const managedHtml = renderToStaticMarkup(createElement(ManagedNoticeMain, { notice: managed, title: "非表示題名", retentionDays: 180 }));
     expect(managedHtml).toContain("管理者により非表示");
     expect(managedHtml).toContain("本人用本文");
+
+    // 審査中の編集申請の案内は、今の公開状態に合わせる（非表示中は承認後も非表示が続く。NO-27）。
+    const pendingRequest = {
+      id: "request-1", resourceId: noticeId, kind: "edit" as const, status: "pending" as const,
+      submittedAt: "2026-12-01T00:00:00.000Z", decidedAt: null, version: 1, needsDateCorrection: false,
+    };
+    const hiddenPending = renderToStaticMarkup(createElement(ManagedNoticeMain, { notice: { ...managed, pendingRequest }, title: "t", retentionDays: 180 }));
+    expect(hiddenPending).toContain("管理者が復元するまで公開されません");
+    expect(hiddenPending).not.toContain("公開中の本文は変わりません");
+    const publicPending = renderToStaticMarkup(createElement(ManagedNoticeMain, {
+      notice: { ...managed, publicationState: "public", pendingRequest }, title: "t", retentionDays: 180,
+    }));
+    expect(publicPending).toContain("承認されるまで、公開中の本文は変わりません");
   });
 
   it("本人一覧の状態・並び替えと独立した申請詳細へのリンクを示す", () => {
