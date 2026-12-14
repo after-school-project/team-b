@@ -5,7 +5,7 @@ import { ChatIcon, ChevronRightIcon } from "@/components/icons/Icons";
 import { Avatar, StatusBadge } from "@/components/ui";
 import type { QuestionListItem } from "@/qa/questions";
 import { formatDateTime, resolutionLabels } from "./labels";
-import { ResultsPager } from "./results-focus";
+import { ResultsPager } from "@/app/results-focus";
 import styles from "./page.module.css";
 
 /** 結果の見出しの ID。検索・ページ送りの後のフォーカス先。 */

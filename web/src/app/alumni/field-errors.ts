@@ -1,3 +1,5 @@
+import { readCursorPosition } from "@/app/cursor-pages";
+import type { ScreenSearchParams } from "@/auth/screen";
 import { alumniFilters } from "@/profile/public-profile";
 
 export const alumniFilterNames = ["q", "department", "entryYear", "graduationYear"] as const;
@@ -27,4 +29,27 @@ export function alumniFieldErrors(values: AlumniFilterValues): AlumniFieldErrors
     if (value.trim() !== "" && !alumniFilters[name].safeParse(value).success) errors[name] = messageFor(name, value);
   }
   return errors;
+}
+
+/**
+ * 画面のクエリーから、検索条件（空欄は指定なし）とページの位置を取り出す。
+ * - `filters`：URL に入れる条件（カーソルを含まない）。
+ * - `query`：検索に渡す条件とカーソル。
+ * 同名の複数指定と、ページの位置の形式の誤りは `malformed` とする。
+ */
+export function readAlumniParams(searchParams: ScreenSearchParams) {
+  const values: AlumniFilterValues = {};
+  const filters = new URLSearchParams();
+  let malformed = false;
+  for (const name of alumniFilterNames) {
+    const raw = searchParams[name];
+    if (Array.isArray(raw)) malformed = true;
+    const value = typeof raw === "string" ? raw : "";
+    values[name] = value;
+    if (value.trim() !== "") filters.set(name, value);
+  }
+  const { position, malformed: malformedPosition } = readCursorPosition(searchParams);
+  const query = new URLSearchParams(filters);
+  if (position.cursor) query.set("cursor", position.cursor);
+  return { values, filters, query, position, malformed: malformed || malformedPosition };
 }

@@ -16,6 +16,15 @@ async function openProfileFromSearch(page: Page, displayName: string): Promise<s
   return new URL(page.url()).pathname;
 }
 
+/** 学科・年度の欄がある「絞り込み」の折りたたみを開く（学科・年度を指定していないときは閉じている。docs/DESIGN.md §8.2）。 */
+async function openFilters(page: Page) {
+  const disclosure = page.getByRole("search", { name: "卒業生の検索条件" }).locator("details");
+  if (!await disclosure.evaluate((element: HTMLDetailsElement) => element.open)) {
+    await disclosure.locator("summary").click();
+  }
+  await expect(page.getByRole("textbox", { name: "学科" })).toBeVisible();
+}
+
 test("#48 AC-03 未認証で可変パスの画面を開くと、戻り先付きでログイン画面に移り、ログイン後にその画面へ戻る", async ({ page, baseURL }) => {
   await signIn(page, baseURL!, "poc_s001");
   const path = await openProfileFromSearch(page, "あおい");
@@ -55,7 +64,10 @@ test("共通ナビから卒業生検索を開き、キーボードだけで検�
   await page.keyboard.type("あおい");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/alumni\?q=/);
-  await expect(page.getByRole("heading", { name: /検索結果/ })).toContainText("1件");
+  const results = page.getByRole("heading", { name: /検索結果/ });
+  await expect(results).toContainText("1件");
+  // 検索の後は、結果の見出しへフォーカスを移す。
+  await expect(results).toBeFocused();
 
   const result = page.getByRole("link", { name: "あおい", exact: true });
   await result.focus();
@@ -82,6 +94,8 @@ test("該当者がいない検索と、形式の誤った年度を画面内で�
 
   await page.goto("/alumni?graduationYear=26");
   await expect(page.getByRole("alert").filter({ hasText: "検索条件を確認してください。" })).toBeVisible();
+  // 絞り込みの欄の誤りは、折りたたみを開いて示す。
+  await expect(page.getByRole("search").locator("details")).toHaveAttribute("open", "");
   await expect(page.getByRole("textbox", { name: "卒業年度" })).toHaveValue("26");
   await expect(page.getByRole("textbox", { name: "卒業年度" })).toHaveAccessibleDescription(/卒業年度は4桁の半角数字で入力してください。/);
   await expect(page.getByRole("textbox", { name: "入学年度" })).not.toHaveAttribute("aria-invalid");
@@ -93,6 +107,7 @@ test("キーワードと学科はコードポイントで100文字まで送信�
     // 「𠮷」はUTF-16では2単位。画面で切り詰めず、APIと同じコードポイントの数え方で受け付ける。
     const accepted = "𠮷".repeat(100);
     await page.goto("/alumni");
+    await openFilters(page);
     await page.getByRole("textbox", { name: label }).focus();
     await page.keyboard.insertText(accepted);
     await page.keyboard.press("Enter");
@@ -101,10 +116,15 @@ test("キーワードと学科はコードポイントで100文字まで送信�
 
     const rejected = "𠮷".repeat(101);
     await page.goto("/alumni");
+    await openFilters(page);
     await page.getByRole("textbox", { name: label }).focus();
     await page.keyboard.insertText(rejected);
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("alert").filter({ hasText: "検索条件を確認してください。（1件）" })).toBeVisible();
+    const summary = page.getByRole("alert").filter({ hasText: "検索条件を確認してください。（1件）" });
+    await expect(summary).toBeVisible();
+    // 検索の後は、修正が必要な欄の件数の案内へフォーカスを移す。
+    await expect(summary).toBeFocused();
+    await openFilters(page);
     // エラーは該当する欄だけに関連付ける。
     for (const other of ["キーワード", "学科", "入学年度", "卒業年度"]) {
       const input = page.getByRole("textbox", { name: other });
@@ -124,6 +144,7 @@ test("キーワードと学科はコードポイントで100文字まで送信�
 const filterLabels = ["キーワード", "学科", "入学年度", "卒業年度"] as const;
 
 async function fillFilters(page: Page) {
+  await openFilters(page);
   await page.getByRole("textbox", { name: "キーワード" }).fill("みなと");
   await page.getByRole("textbox", { name: "学科" }).fill("未送信の学科");
   await page.getByRole("textbox", { name: "入学年度" }).fill("2024");
@@ -131,7 +152,8 @@ async function fillFilters(page: Page) {
 }
 
 async function expectFiltersEmpty(page: Page) {
-  for (const label of filterLabels) await expect(page.getByRole("textbox", { name: label })).toHaveValue("");
+  // 条件を消すと絞り込みの折りたたみは閉じるため、閉じた欄も含めて確かめる。
+  for (const label of filterLabels) await expect(page.getByRole("textbox", { name: label, includeHidden: true })).toHaveValue("");
 }
 
 test("検索前でも「条件をクリア」で未送信の入力を消し、そのまま検索しても消した条件を送らない", async ({ page, baseURL }) => {
@@ -167,6 +189,25 @@ test("検索後に共通ナビから卒業生検索を開き直すと、入力�
   await expectFiltersEmpty(page);
 });
 
+test("幅768px以上では人のカードを2列に並べ、カードのどこを押してもプロフィールを開ける", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn(page, baseURL!, "poc_s001");
+  await page.goto("/alumni");
+  const cards = page.getByRole("list").filter({ has: page.getByRole("link", { name: "あおい", exact: true }) }).getByRole("listitem");
+  await expect(cards).toHaveCount(2);
+  const [first, second] = await Promise.all([cards.nth(0).boundingBox(), cards.nth(1).boundingBox()]);
+  expect(Math.abs(first!.y - second!.y)).toBeLessThan(1);
+  expect(second!.x).toBeGreaterThan(first!.x + first!.width - 1);
+  // 1ページに収まるときは、ページ送りを出さない。
+  await expect(page.getByRole("navigation", { name: "検索結果のページ" })).toHaveCount(0);
+  // カードの右端（名前の外）を押しても開ける。
+  const card = cards.filter({ hasText: "あおい" });
+  await card.scrollIntoViewIfNeeded();
+  const box = (await card.boundingBox())!;
+  await page.mouse.click(box.x + box.width - 16, box.y + box.height / 2);
+  await expect(page.getByRole("heading", { level: 1, name: "あおい" })).toBeVisible();
+});
+
 test("存在しない利用者のプロフィールは404と日本語の案内になり、ホームへ戻れる", async ({ page, baseURL }) => {
   await signIn(page, baseURL!, "poc_s001");
   const response = await page.goto("/users/no-such-user");
@@ -182,6 +223,7 @@ test("モバイル幅でも横スクロールなしで、検索条件と結果�
   await signIn(page, baseURL!, "poc_s001");
   await page.goto("/alumni");
   await expect(page.getByRole("heading", { level: 1, name: "卒業生検索" })).toBeVisible();
+  await openFilters(page);
   for (const label of ["キーワード", "学科", "入学年度", "卒業年度"]) {
     await expect(page.getByRole("textbox", { name: label })).toBeVisible();
   }

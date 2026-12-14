@@ -85,10 +85,15 @@ function item(overrides: Partial<MyQaItem>): MyQaItem {
   };
 }
 
-const render = (items: MyQaItem[], options: { kind?: MyQaItem["kind"] | "all"; nextPageHref?: string | null } = {}) =>
+type RenderOptions = {
+  kind?: MyQaItem["kind"] | "all"; totalCount?: number; pageNumber?: number; prevPageHref?: string | null; nextPageHref?: string | null;
+};
+
+const render = (items: MyQaItem[], options: RenderOptions = {}) =>
   renderToStaticMarkup(createElement(MyPostsResults, {
-    items, page: { ...page, totalCount: items.length }, kind: options.kind ?? "all", continued: false,
-    firstPageHref: "/me/questions", nextPageHref: options.nextPageHref ?? null,
+    items, page: { ...page, totalCount: options.totalCount ?? items.length }, kind: options.kind ?? "all",
+    pageNumber: options.pageNumber ?? 1, firstPageHref: "/me/questions",
+    prevPageHref: options.prevPageHref ?? null, nextPageHref: options.nextPageHref ?? null,
   }));
 
 describe("自分のQ&A投稿の一覧", () => {
@@ -100,7 +105,7 @@ describe("自分のQ&A投稿の一覧", () => {
     expect(html).toContain('href="/questions/q1">自分の質問</a>');
     expect(html).toContain('href="/questions/q#response-c1">「他人の質問」へのコメント</a>');
     expect(html).toContain("投稿 <span");
-    expect(html).toContain("2件");
+    expect(html).toContain("2</span>件");
     expect(html).toContain("2026/11/21 0:30");
   });
 
@@ -118,10 +123,30 @@ describe("自分のQ&A投稿の一覧", () => {
     expect(html).toContain("非表示の自分の質問");
   });
 
-  it("投稿がないときは種類に合わせて案内し、続きがあるときだけ次のページへの導線を出す", () => {
+  it("投稿がないときは種類に合わせて案内し、1ページに収まるときはページ送りを出さない", () => {
     expect(render([])).toContain("まだ投稿はありません。");
     expect(render([], { kind: "reply" })).toContain("返信の投稿はありません。");
-    expect(render([item({})], { nextPageHref: "/me/questions?cursor=x" })).toContain("次の20件を表示");
-    expect(render([item({})])).not.toContain("次の20件を表示");
+    expect(render([item({})])).not.toContain("投稿一覧のページ");
+  });
+
+  it("続きがあるときは、種類を保ったページ送り（全件数と今の範囲・前へ・次へ）を出す（AC-08）", () => {
+    const items = Array.from({ length: 20 }, (_, index) => item({ id: `r${index}` }));
+    const first = render(items, { kind: "comment", totalCount: 45, nextPageHref: "/me/questions?kind=comment&cursor=x" });
+    expect(first).toContain('aria-label="投稿一覧のページ"');
+    expect(first).toContain("全45件中 1〜20件目");
+    expect(first).toContain('href="/me/questions?kind=comment&amp;cursor=x"');
+    const second = render(items, {
+      kind: "comment", totalCount: 45, pageNumber: 2, prevPageHref: "/me/questions?kind=comment",
+      nextPageHref: "/me/questions?kind=comment&cursor=y&prev=x",
+    });
+    expect(second).toContain("全45件中 21〜40件目");
+    expect(second).toContain('rel="prev" href="/me/questions?kind=comment"');
+  });
+
+  it("ページ送りの途中で続きが空になったら、「ありません」とせず最初のページへの導線を出す", () => {
+    const html = render([], { totalCount: 3, pageNumber: 2, prevPageHref: "/me/questions" });
+    expect(html).not.toContain("まだ投稿はありません。");
+    expect(html).toContain("一覧が変わったため、この続きに表示できる投稿はありません。");
+    expect(html).toContain("最初のページを表示");
   });
 });

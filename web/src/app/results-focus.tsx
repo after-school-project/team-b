@@ -4,7 +4,7 @@ import { useEffect, type MouseEvent } from "react";
 import { Pager, type PagerProps } from "@/components/ui";
 
 /*
- * QA-01 の検索・「条件をクリア」・ページ送りの後に、結果の見出しへフォーカスを移す（docs/DESIGN.md §8.3・§9.3）。
+ * 一覧（Q&A一覧・卒業生検索・自分のQ&A）の検索・「条件をクリア」・ページ送りの後に、結果の見出しへフォーカスを移す（docs/DESIGN.md §8.3）。
  * 操作したときに印を付け、画面を作り直した後（サーバーの描画ごとに `ResultsFocus` を作り直す）に印があれば移す。
  * 最初に開いたときや、ほかの画面から来たときは移さない。JavaScript がないときは通常の GET の遷移になり、フォーカスは移さない。
  */

@@ -9,7 +9,7 @@ import type { Category } from "@/qa/questions";
 import { resolutionLabels } from "./labels";
 // question-filters.ts はサーバー専用の検証（@/qa/questions）を読み込むため、型だけを使う。
 import type { QuestionFilterValues } from "./question-filters";
-import { requestResultsFocus } from "./results-focus";
+import { requestResultsFocus } from "@/app/results-focus";
 import styles from "./page.module.css";
 
 /** カテゴリー・解決状態で絞り込んでいるか（絞り込みの折りたたみを開いておくか）。キーワードは含めない。 */
