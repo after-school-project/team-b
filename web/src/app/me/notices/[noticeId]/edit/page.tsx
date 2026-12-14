@@ -50,6 +50,7 @@ export default async function EditNoticePage({ params, searchParams }: {
       <div className={formStyles.page}>
         {notice.capabilities.canEdit && notice.publicContent ? (
           <NoticeForm key={notice.id} mode="edit" submission={submission} initialContent={notice.publicContent}
+            hidden={notice.publicationState === "hidden"}
             noticeId={notice.id} expectedVersion={notice.version} cancelHref={cancelHref} listSearch={position.toString()} />
         ) : (
           <div className={formStyles.restricted}>

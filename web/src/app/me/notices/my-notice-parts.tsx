@@ -40,13 +40,13 @@ export function MyNoticeResults({ items, page, position, pageNumber, firstPageHr
   page: PageInfo;
   /** 今の一覧の位置（絞り込みとページ）。 */
   position: URLSearchParams;
-  pageNumber: number;
+  pageNumber: number | null;
   firstPageHref: string;
   prevPageHref: string | null;
   nextPageHref: string | null;
 }) {
   const sortByUpdated = position.get("sort") === "updated_desc";
-  const emptyAfterFirst = items.length === 0 && pageNumber > 1;
+  const emptyAfterFirst = items.length === 0 && pageNumber !== 1;
   return (
     <section className={listStyles.results} aria-labelledby={myNoticeResultsId}>
       <h2 id={myNoticeResultsId} className={listStyles.resultsTitle} tabIndex={-1}>

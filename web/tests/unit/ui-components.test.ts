@@ -169,6 +169,25 @@ describe("v0.2 で追加した部品", () => {
     expect(html).toContain("3ページ中2ページ目");
   });
 
+  it("何ページ目か分からないとき（ページ送りを入れる前の URL）は、範囲の代わりに表示中の件数と「最初のページへ」「次へ」を出す", () => {
+    // 全41件の旧3ページ目（41件目だけ）を開いた場合。結果が変わったとは扱わない。
+    const html = render(createElement(Pager, {
+      label: "p", page: null, pageSize: 20, totalCount: 41, prevHref: null, nextHref: null, firstHref: "/x", itemCount: 1,
+    }));
+    expect(html).toContain("全41件のうち、続きの1件");
+    expect(html).toContain('href="/x"');
+    expect(html).toContain("最初のページへ");
+    expect(html).not.toContain("一覧が変わった");
+    expect(html).not.toContain('rel="next"');
+    expect(render(createElement(Pager, {
+      label: "p", page: null, pageSize: 20, totalCount: 60, prevHref: null, nextHref: "/x?cursor=c", firstHref: "/x", itemCount: 20,
+    }))).toContain('rel="next"');
+    // 続きが空になったときだけ、結果が変わった案内を出す。
+    expect(render(createElement(Pager, {
+      label: "p", page: null, pageSize: 20, totalCount: 41, prevHref: null, nextHref: null, firstHref: "/x", itemCount: 0,
+    }))).toContain("最初のページを表示");
+  });
+
   it("ページ送りは端のページでその側のリンクを出さず、1ページに収まるときは何も出さない", () => {
     const first = render(createElement(Pager, {
       label: "p", page: 1, pageSize: 20, totalCount: 47, prevHref: null, nextHref: "/x?page=2", firstHref: "/x", itemCount: 20,

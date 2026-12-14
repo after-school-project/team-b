@@ -5,6 +5,7 @@ import { containing } from "../../src/api/list-filters";
 import { noCapabilities } from "../../src/auth/capabilities";
 import { NoticeResults, PublicNoticeDetail } from "../../src/app/notices/components";
 import { NoticeSearchForm } from "../../src/app/notices/notice-search-form";
+import { NoticeForm } from "../../src/app/notices/notice-forms";
 import { MyNoticeFilter } from "../../src/app/me/notices/my-notice-filter";
 import { ManagedNoticeMain, NoticeRequestHistory } from "../../src/app/me/notices/my-notice-parts";
 import {
@@ -110,5 +111,24 @@ describe("お知らせ画面", () => {
     expect(history).toContain(`href="/me/notices?notice=${noticeId}&amp;request=request-1&amp;requestCursor=previous"`);
     expect(history).toContain("取り下げ済み");
     expect(history).toContain("申請履歴の続きを表示");
+  });
+
+  it("管理者により非表示中のお知らせの編集・再申請では、承認後も非表示が続くことを案内する（NO-27）", () => {
+    const content = { title: "題名", body: "本文", categoryCode: "general" as const };
+    const common = { cancelHref: "/me/notices", noticeId, expectedVersion: 3, initialContent: content };
+    const hiddenEdit = renderToStaticMarkup(createElement(NoticeForm, { ...common, mode: "edit", submission: "review", hidden: true }));
+    expect(hiddenEdit).toContain("管理者が復元するまで公開されません");
+    expect(hiddenEdit).not.toContain("今公開している内容がそのまま表示されます");
+    const publicEdit = renderToStaticMarkup(createElement(NoticeForm, { ...common, mode: "edit", submission: "review", hidden: false }));
+    expect(publicEdit).toContain("今公開している内容がそのまま表示されます");
+    const hiddenResubmit = renderToStaticMarkup(createElement(NoticeForm, {
+      ...common, mode: "resubmit", submission: "review", requestId: "request-1", requestKind: "edit", hidden: true,
+    }));
+    expect(hiddenResubmit).toContain("管理者が復元するまで公開されません");
+    expect(hiddenResubmit).not.toContain("承認されると公開されます");
+    const newResubmit = renderToStaticMarkup(createElement(NoticeForm, {
+      ...common, mode: "resubmit", submission: "review", requestId: "request-1", requestKind: "new", hidden: false,
+    }));
+    expect(newResubmit).toContain("承認されると公開されます");
   });
 });

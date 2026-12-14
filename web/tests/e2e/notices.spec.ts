@@ -184,9 +184,19 @@ test("AC-07 キーワードで検索して結果の見出しへフォーカス�
   await expect(rows).toHaveCount(20);
   await expect(pager).toContainText("全21件中 1〜20件目");
   await pager.getByRole("link", { name: /^次へ/ }).press("Enter");
-  await expect(page).toHaveURL(new RegExp(`/notices\\?q=${marker}&cursor=[^&]+$`));
+  await expect(page).toHaveURL(new RegExp(`/notices\\?q=${marker}&cursor=[^&]+&page=2$`));
   await expect(rows).toHaveCount(1);
   await expect(results).toBeFocused();
+  await expect(pager).toContainText("全21件中 21〜21件目");
+
+  // ページ送りを入れる前の URL（cursor だけ）は、何ページ目か分からない位置として、取得した続きを表示する。
+  const cursor = new URL(page.url()).searchParams.get("cursor")!;
+  await page.goto(`/notices?${new URLSearchParams({ q: marker, cursor })}`);
+  await expect(rows).toHaveCount(1);
+  await expect(pager).toContainText("全21件のうち、続きの1件");
+  await expect(pager).not.toContainText("一覧が変わった");
+  await expect(pager.getByRole("link", { name: "最初のページへ" })).toHaveAttribute("href", `/notices?q=${marker}`);
+  await page.goBack();
 
   // 詳細の「お知らせ一覧へ」で、同じ条件・ページへ戻る。
   const listUrl = page.url();

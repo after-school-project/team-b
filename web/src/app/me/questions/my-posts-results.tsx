@@ -27,8 +27,8 @@ type MyPostsResultsProps = {
   items: MyQaItem[];
   page: PageInfo;
   kind: MyQaKind | "all";
-  /** 今のページ（1から）。 */
-  pageNumber: number;
+  /** 今のページ（1から）。ページ送りを入れる前の URL（`cursor` だけ）では分からないため null。 */
+  pageNumber: number | null;
   /** 種類を保ったまま最初のページ・前後のページを表示するURL。端のページでは null。 */
   firstPageHref: string;
   prevPageHref: string | null;
@@ -43,7 +43,7 @@ type MyPostsResultsProps = {
  */
 export function MyPostsResults({ items, page, kind, pageNumber, firstPageHref, prevPageHref, nextPageHref }: MyPostsResultsProps) {
   // 2ページ目以降が空になったときは、投稿が残っていればページ送りの案内だけを出す（なくなったときは0件の案内も出す）。
-  const emptyAfterFirst = items.length === 0 && pageNumber > 1 && page.totalCount > 0;
+  const emptyAfterFirst = items.length === 0 && pageNumber !== 1 && page.totalCount > 0;
   return (
     <section className={styles.results} aria-labelledby={myPostsResultsId}>
       <h2 id={myPostsResultsId} className={styles.resultsTitle} tabIndex={-1}>

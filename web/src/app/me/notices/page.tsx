@@ -143,6 +143,7 @@ async function NoticeDetails({ viewer, params, position }: {
           <div className={formStyles.page}>
             {request.capabilities.canResubmit ? (
               <NoticeForm key={request.id} mode="resubmit" submission="review" requestId={request.id} noticeId={id}
+                requestKind={request.kind} hidden={notice.publicationState === "hidden"}
                 initialContent={request.content} expectedVersion={request.version} cancelHref={requestHref}
                 listSearch={position.toString()} />
             ) : (

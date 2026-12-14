@@ -8,7 +8,10 @@ import type { ScreenSearchParams } from "@/auth/screen";
  * - `prev`：今のページの直前までのカーソルを、ページの順に `,` でつないだもの。2ページ目から残すが、URL の長さを抑えるため
  *   直近の `maxPreviousCursors` ページ分までにする（カーソルは1つ約100文字。すべて残すと約100ページ目で公開環境の
  *   URL の上限 14KB を超える）。「前へ」はこの最後のカーソルのページを開く。
- * - `page`：今のページ。`prev` を上限で切り詰めた後だけ付ける。付けないときは `prev` の数 + 2（`cursor` があるとき）。
+ * - `page`：今のページ。2ページ目と、`prev` を上限で切り詰めた後に付ける。付けないときは `prev` の数 + 2（`cursor` があるとき）。
+ *   `cursor` だけで `prev`・`page` のない URL は、ページ送りを入れる前の「次の20件を表示」の URL（すべてのページで
+ *   `cursor` だけを渡していた）として扱い、何ページ目か分からない位置（`page` が null）にする。その位置でも、取得した続きを
+ *   表示し、「最初のページへ」と「次へ」で読み進められる（`Pager`）。
  * 切り詰めた後で `prev` を使い切ったページ（前のページのカーソルが分からないページ）では、「前へ」の代わりに
  * 「最初のページへ」を出す（`Pager`。docs/DESIGN.md §8.3）。
  * カーソルは署名付きのため、`prev` を書き換えても別の一覧の行は読めない（API が INVALID_CURSOR を返す）。
@@ -18,8 +21,8 @@ export type CursorPosition = {
   cursor: string | undefined;
   /** 今のページの直前までのカーソル（直近の `maxPreviousCursors` ページ分まで）。 */
   previous: string[];
-  /** 今のページ（1から）。 */
-  page: number;
+  /** 今のページ（1から）。ページ送りを入れる前の URL（`cursor` だけ）では分からないため null。 */
+  page: number | null;
 };
 
 export const cursorParamNames = ["cursor", "prev", "page"] as const;
@@ -44,7 +47,7 @@ export function readCursorPosition(searchParams: ScreenSearchParams): { position
   if (previous.some((value) => value.trim() === "") || previous.length > maxPreviousCursors
     || (previous.length > 0 && !cursor)) malformed = true;
   const least = cursor ? previous.length + 2 : 1;
-  let page = least;
+  let page: number | null = cursor && previous.length === 0 && (typeof pageValue !== "string" || pageValue === "") ? null : least;
   if (typeof pageValue === "string" && pageValue !== "") {
     const value = /^[1-9][0-9]{0,5}$/.test(pageValue) ? Number(pageValue) : Number.NaN;
     if (!cursor || !(value >= least)) malformed = true;
@@ -58,7 +61,7 @@ export function readCursorPosition(searchParams: ScreenSearchParams): { position
  * `nextCursor` は API が返した次のページのカーソル（なければ null）。
  */
 export function cursorPageHrefs(path: string, filters: URLSearchParams, position: CursorPosition, nextCursor: string | null) {
-  /** `target` ページの URL。`previous` は直近の上限の数までに切り詰め、切り詰めたときだけ `page` を付ける。 */
+  /** `target` ページの URL。`previous` は直近の上限の数までに切り詰める。`prev` がない（2ページ目）か切り詰めたときは `page` を付ける。 */
   const href = (target: number, cursor?: string, previous: string[] = []) => {
     const query = new URLSearchParams(filters);
     for (const name of cursorParamNames) query.delete(name);
@@ -66,11 +69,21 @@ export function cursorPageHrefs(path: string, filters: URLSearchParams, position
       const kept = previous.slice(-maxPreviousCursors);
       query.set("cursor", cursor);
       if (kept.length) query.set("prev", kept.join(separator));
-      if (target !== kept.length + 2) query.set("page", String(target));
+      if (kept.length === 0 || target !== kept.length + 2) query.set("page", String(target));
     }
     return query.size ? `${path}?${query}` : path;
   };
   const { cursor, previous, page } = position;
+  if (page === null) {
+    // 何ページ目か分からない位置（ページ送りを入れる前の URL）。続きも同じ形（`cursor` だけ）で読み進める。
+    const unknown = (next: string) => {
+      const query = new URLSearchParams(filters);
+      for (const name of cursorParamNames) query.delete(name);
+      query.set("cursor", next);
+      return `${path}?${query}`;
+    };
+    return { firstHref: href(1), currentHref: unknown(cursor!), prevHref: null, nextHref: nextCursor ? unknown(nextCursor) : null };
+  }
   // 前のページのカーソルが残っていない（切り詰めた後で使い切った）ときは null。Pager が「最初のページへ」を出す。
   const prevHref = page <= 1 ? null
     : page === 2 ? href(1)

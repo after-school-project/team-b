@@ -54,46 +54,52 @@ const submitLabels: Record<Submission, string> = {
   hidden: "編集を保存する",
 };
 
+/** 審査の結果を受け取る手段の案内（審査の結果の通知 notice_review_decided）。 */
+const reviewResult = "審査の結果は通知でお知らせします。";
+
 /**
  * 入力欄の右に置く、保存した後の流れ（docs/DESIGN.md §9.11）。既存の設計（画面一覧設計書 NO-03〜05、
- * 画面遷移・状態遷移設計書 5・6節）にある条件だけで、新しい規則は足さない。
+ * 画面遷移・状態遷移設計書 5・6節、MVP機能要件定義書 NO-27）にある条件だけで、新しい規則は足さない。
+ * - `kind`：審査に回す申請の種類。新規（まだ公開していない）か、公開版への編集か。
+ * - `hidden`：管理者により非表示中か。編集が承認されても非表示は解除されず、管理者の復元が必要（NO-27）。
  */
-const flows: Record<Mode, Partial<Record<Submission, string[]>>> = {
-  create: {
-    publish: ["「公開する」を押すと、すぐにお知らせの一覧に表示されます。", "公開した後の編集・削除は「自分のお知らせ」から行えます。"],
-    review: [
-      "「審査に提出する」を押すと、管理者の審査に回ります。",
+function flowSteps({ mode, submission, kind, hidden }: { mode: Mode; submission: Submission; kind: "new" | "edit"; hidden: boolean }): string[] {
+  if (submission === "publish") {
+    return mode === "create"
+      ? ["「公開する」を押すと、すぐにお知らせの一覧に表示されます。", "公開した後の編集・削除は「自分のお知らせ」から行えます。"]
+      : ["「公開する」を押すと、公開中のお知らせがすぐに編集した内容に変わります。", "削除は「自分のお知らせ」から行えます。"];
+  }
+  if (submission === "hidden") {
+    return ["「編集を保存する」を押すと、内容が保存されます。", "管理者による非表示は続きます。編集しても非表示は解除されません。"];
+  }
+  const send = mode === "resubmit"
+    ? "「再申請する」を押すと、新しい申請として管理者の審査に回ります。却下された申請は履歴に残ります。"
+    : kind === "edit" ? "「審査に提出する」を押すと、編集した内容が管理者の審査に回ります。" : "「審査に提出する」を押すと、管理者の審査に回ります。";
+  if (kind === "new") return [send, "審査中は内容を編集できません。申請の取り下げはできます。", `承認されると公開されます。${reviewResult}`];
+  if (hidden) {
+    return [
+      send,
       "審査中は内容を編集できません。申請の取り下げはできます。",
-      "承認されると公開されます。審査の結果は通知でお知らせします。",
-    ],
-  },
-  edit: {
-    publish: ["「公開する」を押すと、公開中のお知らせがすぐに編集した内容に変わります。", "削除は「自分のお知らせ」から行えます。"],
-    review: [
-      "「審査に提出する」を押すと、編集した内容が管理者の審査に回ります。",
-      "審査中は内容を編集できません。そのあいだも、今公開している内容がそのまま表示されます。",
-      "承認されると、編集した内容に変わります。却下・取り下げのときは、今の内容のままです。",
-    ],
-    hidden: [
-      "「編集を保存する」を押すと、内容が保存されます。",
-      "管理者による非表示は続きます。編集しても非表示は解除されません。",
-    ],
-  },
-  resubmit: {
-    review: [
-      "「再申請する」を押すと、新しい申請として管理者の審査に回ります。却下された申請は履歴に残ります。",
-      "審査中は内容を編集できません。申請の取り下げはできます。",
-      "承認されると公開されます。審査の結果は通知でお知らせします。",
-    ],
-  },
-};
+      `承認されると編集した内容に変わりますが、管理者による非表示は続き、管理者が復元するまで公開されません。${reviewResult}`,
+    ];
+  }
+  return [
+    send,
+    "審査中は内容を編集できません。そのあいだも、今公開している内容がそのまま表示されます。",
+    `承認されると、編集した内容に変わります。却下・取り下げのときは、今の内容のままです。${reviewResult}`,
+  ];
+}
 
 type FieldErrors = { title?: string; body?: string };
 
 type FormProps = { cancelHref: string; listSearch?: string } & (
   | { mode: "create"; submission: "publish" | "review" }
-  | { mode: "edit"; submission: Submission; noticeId: string; expectedVersion: number; initialContent: NoticeContent }
-  | { mode: "resubmit"; submission: "review"; noticeId: string; requestId: string; expectedVersion: number; initialContent: NoticeContent }
+  | { mode: "edit"; submission: Submission; noticeId: string; expectedVersion: number; initialContent: NoticeContent;
+      /** 管理者により非表示中か。案内に反映する（NO-27）。 */
+      hidden: boolean }
+  | { mode: "resubmit"; submission: "review"; noticeId: string; requestId: string; expectedVersion: number; initialContent: NoticeContent;
+      /** 再申請する申請の種類と、お知らせが管理者により非表示中か。案内に反映する（NO-27）。 */
+      requestKind: "new" | "edit"; hidden: boolean }
 );
 
 /**
@@ -186,7 +192,8 @@ export function NoticeForm(props: FormProps) {
   }
 
   const locked = busy || Boolean(acceptedRequest);
-  const steps = flows[mode][submission] ?? [];
+  const kind = mode === "create" ? "new" : mode === "edit" ? "edit" : props.requestKind;
+  const steps = flowSteps({ mode, submission, kind, hidden: mode === "create" ? false : props.hidden });
   const hasFieldError = Boolean(fieldErrors.title || fieldErrors.body);
   return (
     <div className={formStyles.layout}>
@@ -227,7 +234,7 @@ export function NoticeForm(props: FormProps) {
       </form>
 
       <aside className={formStyles.tips} aria-labelledby="notice-flow">
-        <h2 id="notice-flow" className={formStyles.tipsTitle}>{mode === "edit" ? "保存した後の流れ" : "公開までの流れ"}</h2>
+        <h2 id="notice-flow" className={formStyles.tipsTitle}>{kind === "edit" ? "保存した後の流れ" : "公開までの流れ"}</h2>
         <ol className={styles.steps}>
           {steps.map((step) => <li key={step}>{step}</li>)}
         </ol>

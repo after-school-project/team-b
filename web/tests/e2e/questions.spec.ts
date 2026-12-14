@@ -255,7 +255,7 @@ test("AC-02 条件を保ったまま「次へ」「前へ」でページを送�
   await expect(count(page)).toBeFocused();
   await expect(pager).toContainText("全21件中 21〜21件目");
   await expect(pager).toContainText("2ページ中2ページ目");
-  await expect(page).toHaveURL(new RegExp(`/questions\\?q=${marker}&cursor=[^&]+$`));
+  await expect(page).toHaveURL(new RegExp(`/questions\\?q=${marker}&cursor=[^&]+&page=2$`));
   expect(new Set([...first, ...await rows(page).allTextContents()]).size).toBe(21);
   // ページの位置は URL に残るため、読み直しても同じページを表示する。
   await page.reload();

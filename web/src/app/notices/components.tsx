@@ -56,8 +56,8 @@ export function NoticeResults({ items, page, filtered, pageNumber, listSearch, f
   page: PageInfo;
   /** キーワードを指定しているか。 */
   filtered: boolean;
-  /** 今のページ（1から）。 */
-  pageNumber: number;
+  /** 今のページ（1から）。ページ送りを入れる前の URL（`cursor` だけ）では分からないため null。 */
+  pageNumber: number | null;
   /** 今の一覧の位置（検索条件とページ）。詳細へ渡す。 */
   listSearch: string;
   firstPageHref: string;
@@ -65,7 +65,7 @@ export function NoticeResults({ items, page, filtered, pageNumber, listSearch, f
   nextPageHref: string | null;
 }) {
   // 2ページ目以降が空になったときは、ページ送りの案内だけを出す。
-  const emptyAfterFirst = items.length === 0 && pageNumber > 1;
+  const emptyAfterFirst = items.length === 0 && pageNumber !== 1;
   return (
     <section className={styles.results} aria-labelledby={noticeResultsId}>
       <h2 id={noticeResultsId} className={styles.resultsTitle} tabIndex={-1}>
