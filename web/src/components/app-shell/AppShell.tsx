@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { AppNavigation } from "./AppNavigation";
+import { HeroHeaderLayout } from "./HeroHeader";
 import type { AppShellViewer } from "./navigation";
 import { SchoolLogo } from "./SchoolLogo";
 import styles from "./AppShell.module.css";
@@ -13,6 +14,11 @@ export type AppShellProps = {
    * 仮の値を表示する開発用プレビューだけが指定する。未指定・0件はバッジを表示しない。
    */
   unreadNotificationCount?: number;
+  /**
+   * 全面のヒーローがある画面（ホーム。docs/DESIGN.md §7.1）。ヘッダーを画面の上に固定してヒーローに重ね、
+   * 本文の余白と最大幅を外す（各領域が自分で幅をそろえる）。ヒーローは `useHeroHeaderPosition` でヘッダーの見え方を切り替える。
+   */
+  hero?: boolean;
   children: ReactNode;
 };
 
@@ -20,19 +26,31 @@ export type AppShellProps = {
  * ログイン後の画面で共通利用するレイアウト（SCR-01。docs/DESIGN.md §4.2・§7）。
  * ヘッダー（ロゴとアプリ名、主要メニュー、管理エリアへの導線、通知、マイメニュー、狭い画面のメニュー）・本文・フッター。
  */
-export function AppShell({ viewer, unreadNotificationCount = viewer.unreadNotificationCount, children }: AppShellProps) {
+export function AppShell({
+  viewer, unreadNotificationCount = viewer.unreadNotificationCount, hero = false, children,
+}: AppShellProps) {
+  const headerContent = (
+    <div className={styles.headerInner}>
+      <AppBrandLink className={styles.brand} />
+      <AppNavigation viewer={viewer} unreadNotificationCount={unreadNotificationCount} />
+    </div>
+  );
+  const main = (
+    <main id="main-content" className={hero ? styles.mainBleed : styles.main} tabIndex={-1}>
+      {children}
+    </main>
+  );
   return (
     <div className={styles.shell}>
       <SkipLink href="#main-content" />
-      <header className={styles.header}>
-        <div className={styles.headerInner}>
-          <AppBrandLink className={styles.brand} />
-          <AppNavigation viewer={viewer} unreadNotificationCount={unreadNotificationCount} />
-        </div>
-      </header>
-      <main id="main-content" className={styles.main} tabIndex={-1}>
-        {children}
-      </main>
+      {hero ? (
+        <HeroHeaderLayout header={headerContent}>{main}</HeroHeaderLayout>
+      ) : (
+        <>
+          <header className={styles.header}>{headerContent}</header>
+          {main}
+        </>
+      )}
       <footer className={styles.footer}>
         <div className={styles.footerInner}>
           <AppBrandLink className={styles.footerBrand} logoClassName={styles.footerLogo} />

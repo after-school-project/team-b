@@ -1,0 +1,250 @@
+/*
+ * ホーム（GE-01）のファーストビュー（docs/DESIGN.md §4.3・§9.2）。背景に校舎の3Dモデルの描画画像、手前に見出しを置く。
+ * スクリムの値は §4.3 の表、文字と背景の比は §3.4 の「写真の上」の表で確かめた値。写真の上の色はトークンにないため、ここで指定する（§12）。
+ */
+
+.hero {
+  --hero-parallax: 0;
+  --color-focus: var(--color-on-hero); /* 写真＋スクリムの上でフォーカスの枠を 3:1 以上にする（§3.4） */
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-height: max(600px, 100svh);
+  overflow: hidden;
+  color: var(--color-on-hero);
+  /* 画像の読み込み前・失敗時に見せる空のグラデーション（§4.3）。中間の色は昼の画像の空に合わせる。 */
+  background: linear-gradient(180deg, var(--color-hero-sky-top) 0%, #c3d9e8 52%, var(--color-hero-horizon) 78%);
+}
+
+/* 夜の画像の読み込み前・失敗時に見せる夜空のグラデーション。夜の画像の空と地面の色に合わせる。 */
+.hero[data-lighting="night"] {
+  background: linear-gradient(180deg, #17304a 0%, #243e57 40%, #405a74 78%, #151f29 88%, #202c36 100%);
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  opacity: 0;
+  /*
+   * スクロールに対して背景を遅らせる（下方向へずらす）。ずれた分はヒーローの外にはみ出して隠れるため、
+   * 背景を上下に延ばす必要がなく、画像の下端（建物の足元）が初期表示で隠れない。
+   */
+  transform: translate3d(0, calc(var(--hero-parallax) * 30%), 0) scale(1.04);
+  transition:
+    opacity var(--duration-slow) ease,
+    scale 1.8s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.backdropLoaded {
+  opacity: 1;
+  scale: calc(1 / 1.04);
+}
+
+.backdropImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* 縦長の構図は建物が上にあるため、上端を基準に切り抜く。 */
+  object-position: 50% 0%;
+}
+
+/*
+ * 文字の背面を暗くして、白い外壁の上でもコントラストを確保する。狭い画面では下から、広い画面では左から濃いネイビーをかける。
+ * 上はヘッダーの白い文字（アプリ名）の背面を暗くする。ヒーローの高さによらず同じ濃さになるよう px で指定する（§4.3）。
+ */
+.scrim {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgb(20 31 64 / 55%) 0, rgb(20 31 64 / 45%) 64px, rgb(20 31 64 / 0%) 160px),
+    linear-gradient(0deg, var(--color-hero-scrim) 0%, rgb(20 31 64 / 72%) 38%, rgb(20 31 64 / 0%) 70%);
+}
+
+/* 夜の縦長の構図は、明かりの付いた窓が見出しの背面に来る。見出しの範囲まで暗くする（§3.4）。 */
+.hero[data-lighting="night"] .scrim {
+  background: linear-gradient(0deg, rgb(9 17 30 / 86%) 0%, rgb(9 17 30 / 62%) 40%, rgb(9 17 30 / 0%) 70%);
+}
+
+.inner {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  width: 100%;
+  max-width: var(--layout-max-width);
+  margin-inline: auto;
+  /* 下の余白は、右下の「コミュニティを見る」と説明文が重ならない高さにする（§9.2）。 */
+  padding: calc(var(--header-height) + var(--space-8)) var(--space-6) var(--space-24);
+}
+
+.title {
+  margin: 0;
+  color: var(--color-on-hero);
+  font-family: var(--font-display);
+  font-size: clamp(44px, 12.5vw, 112px);
+  font-weight: 700;
+  letter-spacing: -0.045em;
+  line-height: 0.96;
+  text-wrap: balance;
+  overflow-wrap: normal;
+}
+
+.titleLine {
+  display: block;
+}
+
+.lead {
+  max-width: 30em;
+  margin: var(--space-6) 0 0;
+  color: var(--color-on-hero-muted);
+  font-size: 15px;
+  line-height: 1.8;
+}
+
+/* 右下の「コミュニティを見る」。押せる範囲は文字と線を含めて縦横44px以上にし、フォーカスの枠は白にする（§9.2・§11）。 */
+.scroll {
+  position: absolute;
+  right: var(--space-4);
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) 0;
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
+  color: var(--color-on-hero);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.5;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.scroll:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* 下端にあるため、枠を外側へ離すと画面の外にはみ出す。間隔をなくして枠をリンクの範囲の内側にそろえる。 */
+.scroll:focus-visible {
+  outline-color: var(--color-on-hero);
+  outline-offset: 0;
+}
+
+.scrollLine {
+  position: relative;
+  width: 1px;
+  height: 48px;
+  overflow: hidden;
+  background: rgb(255 255 255 / 30%); /* 動く線の通り道（装飾） */
+}
+
+.scrollLine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--color-on-hero);
+  animation: scroll-cue 2.4s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+
+@keyframes scroll-cue {
+  0% {
+    transform: translateY(-100%);
+  }
+
+  55%,
+  100% {
+    transform: translateY(100%);
+  }
+}
+
+/* 横長の画面（3Dのカメラが建物を右側に置く条件と同じ。§7.2）では、左から暗くして文字を縦中央に置く。 */
+@media (min-aspect-ratio: 11/10) and (min-width: 640px) {
+  /*
+   * 横長の構図は建物が右にあるため、狭い横長の画面では左側から切り抜く。
+   * 縦に切り抜かれる画面（16:10より横長）では、屋上と足元の両方が残るよう中央よりやや下を基準にする。
+   */
+  .backdropImage {
+    object-position: 72% 55%;
+  }
+
+  /*
+   * 上：ヘッダーの白い文字（14px）を空の上でも 4.5:1 以上にする。左：見出しの右端が白い外壁にかかっても 3:1 以上にする。
+   * 下：右下の「コミュニティを見る」の背面を暗くする。
+   */
+  .scrim {
+    background:
+      linear-gradient(180deg, rgb(20 31 64 / 66%) 0%, rgb(20 31 64 / 0%) 26%),
+      linear-gradient(0deg, rgb(20 31 64 / 80%) 0%, rgb(20 31 64 / 0%) 24%),
+      linear-gradient(90deg, var(--color-hero-scrim) 0%, rgb(20 31 64 / 76%) 48%, rgb(20 31 64 / 0%) 82%);
+  }
+
+  /* 夜の横長の構図は、明かりの付いた窓が見出しの右側の背面に来る。見出しの右端まで暗くする（§3.4）。 */
+  .hero[data-lighting="night"] .scrim {
+    background:
+      linear-gradient(0deg, rgb(9 17 30 / 50%) 0%, transparent 18%),
+      linear-gradient(90deg, rgb(9 17 30 / 82%) 0%, rgb(9 17 30 / 64%) 55%, transparent 82%);
+  }
+
+  .inner {
+    justify-content: center;
+  }
+
+  /* 昼と夜で見出しの大きさと説明文の位置をそろえる（§4.3）。 */
+  .title {
+    font-size: clamp(44px, 6.3vw, 112px);
+  }
+}
+
+/*
+ * 超横長の画面（19:10より横長）。画像を画面いっぱいに広げると建物の上下が切れるため、
+ * 画像の高さをヒーローに合わせて右に寄せ、左端をぼかして、画像の左端と同じ色の背景になじませる。
+ */
+@media (min-aspect-ratio: 19/10) and (min-width: 640px) {
+  .hero {
+    background: linear-gradient(180deg, #9eb4c8 0%, #b0bdcb 40%, #c5cace 80%, #a1a8b0 84%, #7a838a 87%, #677077 100%);
+  }
+
+  .backdropImage {
+    object-fit: contain;
+    object-position: 100% 50%;
+    mask-image: linear-gradient(90deg, transparent calc(100% - 100svh * 1.6), #000 calc(100% - 100svh * 1.6 + 240px));
+  }
+}
+
+@media (min-width: 960px) {
+  .inner {
+    padding: calc(var(--header-height) + var(--space-12)) var(--space-8) var(--space-24);
+  }
+
+  .scroll {
+    right: var(--space-6);
+  }
+}
+
+@media (min-width: 1264px) {
+  .scroll {
+    right: calc((100vw - var(--layout-max-width)) / 2 + var(--space-6));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .backdrop {
+    transform: none;
+    transition: none;
+  }
+
+  .backdropLoaded {
+    scale: 1;
+  }
+
+  .scrollLine::after {
+    animation: none;
+    transform: none;
+  }
+}

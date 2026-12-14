@@ -40,13 +40,16 @@ const implementedNavHrefs = new Set([
 ]);
 
 /** `viewerUnread` は `requireAppScreen` がサーバーで数えた件数、`unread` は開発用プレビューが渡す仮の件数。 */
-function renderShell(options: { canAccessAdmin: boolean; pathname?: string; unread?: number; viewerUnread?: number }) {
+function renderShell(options: {
+  canAccessAdmin: boolean; pathname?: string; unread?: number; viewerUnread?: number; hero?: boolean;
+}) {
   navigation.pathname = options.pathname ?? "/";
   const props: Omit<AppShellProps, "children"> = {
     viewer: {
       displayName: "架空 太郎", canAccessAdmin: options.canAccessAdmin, unreadNotificationCount: options.viewerUnread,
     },
     unreadNotificationCount: options.unread,
+    hero: options.hero,
   };
   return renderToStaticMarkup(
     createElement(AppShell, props as AppShellProps, createElement("h1", null, "仮ページ")),
@@ -176,6 +179,18 @@ describe("AppShell（全画面を実装済みとした場合）", () => {
     }
     expect(html).toContain('href="/notifications"');
     expect(html).toContain("架空 太郎");
+  });
+
+  it("全面のヒーローがある画面（ホーム）でも、同じヘッダー・本文への移動リンク・本文を1つずつ表示する", () => {
+    const html = renderShell({ canAccessAdmin: true, hero: true });
+    const plain = renderShell({ canAccessAdmin: true });
+    const headerOf = (markup: string) => /<header[^>]*>([\s\S]*?)<\/header>/.exec(markup)?.[1];
+    expect(headerOf(html)).toBeDefined();
+    expect(headerOf(html)).toBe(headerOf(plain));
+    expect(html.match(/<header/g)).toHaveLength(1);
+    expect(html.match(/<main id="main-content"/g)).toHaveLength(1);
+    expect(html).toContain("href=\"#main-content\"");
+    expect(html).toContain("<h1>仮ページ</h1>");
   });
 
   it("管理権限がない場合は管理エリアへの導線を出力しない", () => {

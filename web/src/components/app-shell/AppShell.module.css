@@ -44,6 +44,50 @@
   color: var(--header-fg);
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
+  transition:
+    background-color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease,
+    color var(--duration-fast) ease;
+}
+
+/* 全面のヒーローがある画面（ホーム）。ヘッダーを画面の上に固定し、ヒーローに重ねる（§7.1・§9.2）。 */
+.headerFloating {
+  position: fixed;
+  inset: 0 0 auto;
+  /*
+   * 背景・文字・アイコンの色を同時に、時間をかけずに切り替える。中の文字・アイコンの色は時間をかけずに変わるため、
+   * 背景だけを時間をかけて変えると、ヒーローへ戻る途中で白地に白いアイコンになる。透明から紺へ変えるときも、
+   * 先頭から途中へ一度に移る（Space キーなど）と、紺になるまでの間に写真の明るい部分が背面に来る（§3.4）。
+   */
+  transition: none;
+}
+
+/*
+ * ヒーローの上にある間は背景を透明にし、白い文字にする。文字・アイコン・フォーカスの枠の背面は、
+ * ヒーローの上からのスクリムで暗くする（§3.4 の写真の上の表・§4.3）。
+ */
+.headerOnHero {
+  --color-focus: var(--color-on-hero); /* 写真＋スクリムの上でフォーカスの枠を 3:1 以上にする（§3.4） */
+  --header-fg: var(--color-on-hero);
+  --header-hover-bg: rgb(255 255 255 / 14%); /* ホバー中だけの薄い白（コントラストの対象外。付録A） */
+  --header-marker: var(--color-on-hero);
+  background: transparent;
+  border-bottom-color: rgb(255 255 255 / 28%); /* 写真の上の区切り線（装飾） */
+}
+
+/*
+ * スクロールしてヒーローの途中にある間。ヒーローの上端のスクリムが上へ動き、ヘッダーの背面に外壁や見出しの白が来るため、
+ * 背景を半透明の紺にする。背面が真っ白でも白い文字と 6.4:1 以上になる濃さ（§3.4）。ぼかしは見た目のためで、比はぼかしに頼らない。
+ */
+.headerOnHeroScrolled {
+  background: rgb(20 31 64 / 72%);
+  backdrop-filter: blur(12px);
+  border-bottom-color: rgb(255 255 255 / 16%); /* 装飾 */
+}
+/* マイメニューと狭い画面のメニューは白い面のため、ヒーローの上のヘッダーの白い枠を引き継がず、通常の枠の色に戻す。 */
+.headerOnHero .popover,
+.headerOnHero .mobilePanel {
+  --color-focus: var(--color-link);
 }
 
 .headerInner {
@@ -489,7 +533,14 @@
   padding: var(--space-6) var(--space-4) var(--space-12);
 }
 
-.main:focus {
+/* 全面のヒーローがある画面（ホーム）。ヒーローと各領域の帯を画面の端まで広げるため、余白と最大幅を外す。 */
+.mainBleed {
+  flex: 1;
+  width: 100%;
+}
+
+.main:focus,
+.mainBleed:focus {
   outline: none;
 }
 

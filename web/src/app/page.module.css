@@ -1,107 +1,460 @@
-/* ホーム（GE-01）。docs/DESIGN.md §7・§8 に従う。 */
+/* ホーム（GE-01）の本文。docs/DESIGN.md §7・§8.3・§9.2。ヒーローは home-hero.module.css。 */
 
-.page {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-}
-
-.header {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.title {
-  margin: 0;
-  font-size: clamp(1.5rem, 4vw, 2rem);
-  line-height: 1.3;
-  overflow-wrap: anywhere;
-}
-
-.lead {
-  margin: 0;
-  color: var(--color-text-muted);
-}
-
-.sections {
-  display: grid;
-  gap: var(--space-6);
-  align-items: start;
-}
-
-@media (min-width: 1024px) {
-  .sections {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
+/* ---------- 領域 ---------- */
 
 .section {
+  padding: var(--space-16) var(--space-6);
+  background: var(--color-surface);
+}
+
+.sectionBand {
+  background: var(--color-surface-subtle);
+}
+
+.sectionInner {
+  display: grid;
+  gap: var(--space-8);
+  max-width: var(--layout-content-width);
+  margin-inline: auto;
+}
+
+.sectionHead {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  min-width: 0;
+  align-items: flex-start;
+}
+
+/* 英字の見出し（装飾）。下の線は英字と同じ幅にする（.sectionHead が左寄せのため、幅は文字の長さになる）。 */
+.display {
+  margin: 0 0 var(--space-3);
+  color: var(--color-heading);
+  font-family: var(--font-display);
+  font-size: clamp(40px, 9vw, 52px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.display::after {
+  content: "";
+  display: block;
+  height: 3px;
+  margin-top: var(--space-4);
+  border-radius: 2px;
+  background: var(--brand-blue);
 }
 
 .sectionTitle {
   margin: 0;
   color: var(--color-heading);
-  font-size: 20px;
-  line-height: 1.4;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+/* 「コミュニティを見る」・通知を開けなかったときにフォーカスを移す先。押せる要素ではないため枠を出さない。 */
+.sectionTitle:focus {
+  outline: none;
 }
 
 .summary {
-  margin: 0;
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  font-size: 14px;
 }
 
+.summary strong {
+  color: var(--color-heading);
+  font-family: var(--font-display);
+  font-size: 18px;
+}
+
+.more {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-min-size);
+  margin-top: var(--space-2);
+  color: var(--color-heading);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.more svg {
+  color: var(--color-link);
+  transition: transform var(--duration-fast) ease;
+}
+
+.more:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.more:hover svg {
+  transform: translateX(3px);
+}
+
+.sectionBody {
+  min-width: 0;
+}
+
+@media (min-width: 960px) {
+  .section {
+    padding: var(--space-24) var(--space-8);
+  }
+
+  .sectionInner {
+    grid-template-columns: 240px minmax(0, 1fr);
+    gap: var(--space-12);
+    align-items: start;
+  }
+
+  .sectionHead {
+    position: sticky;
+    top: calc(var(--header-height) + var(--space-8));
+  }
+}
+
+/* ---------- 行の一覧（Q&A・お知らせ・通知。§8.3） ---------- */
+
 .list {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--color-border);
+  list-style: none;
+}
+
+.row {
+  position: relative;
   display: grid;
-  gap: var(--space-3);
+  grid-template-columns: minmax(0, 1fr) 24px;
+  grid-template-areas:
+    "meta chevron"
+    "main chevron";
+  column-gap: var(--space-4);
+  row-gap: var(--space-1);
+  align-items: center;
+  padding: var(--space-4) var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  transition: background-color var(--duration-fast) ease;
+}
+
+/* ホバー中だけの薄い背景（補助背景・白の70%。コントラストの対象外。付録A）。 */
+.row:hover {
+  background: rgb(238 245 250 / 70%);
+}
+
+.sectionBand .row:hover {
+  background: rgb(255 255 255 / 70%);
+}
+
+/* 行全体を押せるため、フォーカスの枠は行の内側に出す。 */
+.row:has(.rowLink:focus-visible) {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -3px;
+}
+
+.rowMeta {
+  grid-area: meta;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.rowDate {
+  font-family: var(--font-display);
+  letter-spacing: 0.02em;
+}
+
+.rowMain {
+  grid-area: main;
+  min-width: 0;
+}
+
+.rowTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+.rowTitle:focus {
+  outline: none;
+}
+
+.rowLink {
+  color: var(--color-heading);
+  text-decoration: none;
+}
+
+.rowLink:focus-visible {
+  outline: none;
+}
+
+/* タイトルのリンクで行全体を押せるようにする（行の操作は1つだけ。§8.3）。 */
+.rowLink::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+/* 通知の行のリンク（押したときに遷移先を確かめるボタン）。見た目はほかの行のリンクと同じにする。 */
+.rowButton {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rowButton[aria-disabled="true"] {
+  cursor: progress;
+}
+
+.row:hover .rowLink {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.rowSub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.rowChevron {
+  grid-area: chevron;
+  color: var(--color-link);
+  transition: transform var(--duration-fast) ease;
+}
+
+.row:hover .rowChevron {
+  transform: translateX(3px);
+}
+
+@media (min-width: 640px) {
+  .row {
+    grid-template-columns: 148px minmax(0, 1fr) 24px;
+    grid-template-areas: "meta main chevron";
+    column-gap: var(--space-6);
+    padding: var(--space-6) var(--space-4);
+  }
+}
+
+/* ---------- イベント（カード。§8.3） ---------- */
+
+.eventGrid {
+  display: grid;
+  gap: var(--space-4);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.item {
+.eventCard {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-4);
+  height: 100%;
+  padding: var(--space-6);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
   background: var(--color-surface);
+  transition:
+    border-color var(--duration-fast) ease,
+    box-shadow var(--duration-fast) ease;
 }
 
-.itemTitle {
+.eventCard:hover {
+  border-color: var(--brand-light-blue);
+  box-shadow: 0 6px 18px rgb(28 42 84 / 8%);
+}
+
+.eventCard:has(.rowLink:focus-visible) {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.eventStamp {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
   margin: 0;
-  overflow-wrap: anywhere;
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 1.5;
+  color: var(--color-heading);
+  font-family: var(--font-display);
+  font-weight: 700;
+  line-height: 1;
 }
 
-.itemTitle a,
-.more a {
-  display: inline-block;
-  min-height: var(--control-min-size);
-  padding: var(--space-2) 0;
+.eventDate {
+  font-size: 28px;
+  letter-spacing: -0.01em;
 }
 
-.meta {
-  margin: 0;
-  color: var(--color-text-muted);
+.eventWeekday {
   font-size: 14px;
-  overflow-wrap: anywhere;
+  letter-spacing: 0.08em;
 }
 
-.more {
-  margin: 0;
-  font-weight: 600;
+.eventTitle {
+  margin: var(--space-4) 0 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+.eventCard:hover .rowLink {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.eventWhen {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
 }
 
 .badges {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+  margin: auto 0 0;
+  padding-top: var(--space-4);
+}
+
+@media (min-width: 640px) {
+  .eventGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ---------- 通知（行の一覧。§9.2） ---------- */
+
+.notificationMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+}
+
+/* 未読は点と「未読」の文字で示す（色だけに頼らない）。 */
+.unreadMark {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-link);
+  font-weight: 700;
+}
+
+.unreadMark::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.notificationTitle {
+  font-size: 15px;
+}
+
+/* 対象を開けない通知は押せないため、ホバーで背景を変えない。 */
+.rowStatic:hover,
+.sectionBand .rowStatic:hover {
+  background: transparent;
+}
+
+.notificationRead .notificationTitle,
+.notificationRead .notificationTitle .rowLink {
+  color: var(--color-text-muted);
+  font-weight: 400;
+}
+
+.notificationDetail {
+  overflow: hidden;
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1.6;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notificationNote {
+  margin: var(--space-1) 0 0;
+  color: var(--color-neutral);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.rowStatus {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.rowStatus:empty {
   margin: 0;
+}
+
+/* 押した後に対象を開けなかったときの案内（§9.10 と同じくエラーの色）。 */
+.rowError {
+  margin: var(--space-1) 0 0;
+  color: var(--color-danger);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+@media (min-width: 640px) {
+  .notificationMeta {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* ---------- 管理 ---------- */
+
+.admin {
+  padding: var(--space-8) var(--space-6);
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.adminInner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  max-width: var(--layout-content-width);
+  margin-inline: auto;
+}
+
+.adminTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.adminText {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+
+@media (min-width: 960px) {
+  .admin {
+    padding: var(--space-8);
+  }
 }
