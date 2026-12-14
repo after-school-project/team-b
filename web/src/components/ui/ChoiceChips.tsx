@@ -20,6 +20,10 @@ export type ChoiceChipsProps = {
   disabled?: boolean;
   /** 見出しを小さくする（FieldLegend の compact）。 */
   compactLegend?: boolean;
+  /** 見出しの末尾に「必須」の札を出す（FieldLegend の required）。入力フォームで選ぶ項目に使う。 */
+  required?: boolean;
+  /** 見出しのあとに続ける要素（誤りの案内など）を読み上げで関連づける ID。 */
+  "aria-describedby"?: string;
   className?: string;
 };
 
@@ -29,11 +33,12 @@ export type ChoiceChipsProps = {
  * 選択中はネイビーの面に白文字とチェックの印で示し、色だけに頼らない。
  */
 export function ChoiceChips({
-  name, legend, options, defaultValue, value, onChange, disabled, compactLegend = false, className,
+  name, legend, options, defaultValue, value, onChange, disabled, compactLegend = false, required, className,
+  "aria-describedby": describedBy,
 }: ChoiceChipsProps) {
   return (
-    <fieldset className={cx(styles.chips, className)} disabled={disabled}>
-      <FieldLegend compact={compactLegend} className={styles.legend}>{legend}</FieldLegend>
+    <fieldset className={cx(styles.chips, className)} disabled={disabled} aria-describedby={describedBy}>
+      <FieldLegend compact={compactLegend} required={required} className={styles.legend}>{legend}</FieldLegend>
       <div className={styles.chipList}>
         {options.map((option) => (
           <label key={option.value} className={styles.chip}>

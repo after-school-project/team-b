@@ -8,14 +8,14 @@ import type { ScreenSearchParams } from "@/auth/screen";
 import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAppScreen } from "@/components/app-shell/screen";
 import { readForScreen } from "@/db/screen-read";
-import { buttonClassName } from "@/components/ui";
+import { ArrowLeftIcon } from "@/components/icons/Icons";
+import { PageHeader } from "@/components/ui";
 import { loadEditableEvent } from "@/events/event-edit";
 import { loadMyEvent, loadMyEventRequest, type EventReviewRequest, type ManagedEvent } from "@/events/my-events";
 import { withdrawRequestsOfEndedEvents } from "@/events/request-expiry";
 import { EventForm } from "@/app/events/event-form";
 import { myEventHref, myEventListPosition } from "@/app/events/my-event-links";
-import formStyles from "@/app/events/event-form.module.css";
-import styles from "@/app/events/page.module.css";
+import formStyles from "@/app/questions/question-form.module.css";
 
 export const metadata: Metadata = { title: "イベントを編集" };
 
@@ -28,8 +28,6 @@ function blockedReason(event: Awaited<ReturnType<typeof loadEditableEvent>>, pro
 }
 
 const jstDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit" });
-const requestKinds = { new: "新規申請", edit: "編集申請" } as const;
-
 function requestBlockedReason(request: EventReviewRequest, event: ManagedEvent, profilePublic: boolean) {
   if (request.status === "withdrawn") return "取り下げた申請は閲覧のみできます。再開やコピーはできません。";
   if (request.status === "approved") return "承認済みの申請は修正できません。";
@@ -64,34 +62,32 @@ async function RequestEditor({ viewer, eventId, requestId, position }: {
   const { event, request } = loaded;
   if (request.resourceId !== event.id) notFound();
 
-  const detailHref = myEventHref({ eventId: event.id }, position);
   const requestHref = myEventHref({ eventId: event.id, requestId: request.id }, position);
   // 却下済みは再申請、それ以外（審査中・取り下げ済み・承認済み）は修正として扱い、修正できない状態は案内だけを出す。
   const mode = request.status === "rejected" ? "resubmit" : "modify";
   const allowed = mode === "modify" ? request.capabilities.canEdit : request.capabilities.canResubmit;
+  const title = mode === "modify"
+    ? (allowed ? "申請内容を修正" : "申請を修正できません")
+    : (allowed ? "修正して再申請" : "再申請できません");
   return (
-    <div className={formStyles.formPage}>
-      <nav aria-label="パンくず" className={styles.breadcrumbs}>
-        <ol>
-          <li><Link href={myEventHref({}, position)}>自分のイベント</Link></li>
-          <li><Link href={detailHref}>{event.publicContent?.title ?? "イベント"}</Link></li>
-          <li><Link href={requestHref}>{requestKinds[request.kind]}</Link></li>
-          <li><span aria-current="page">{mode === "modify" ? "修正" : "再申請"}</span></li>
-        </ol>
-      </nav>
-      {allowed ? (
-        <EventForm key={`${request.id}:${request.version}`} mode={mode} submission="review" eventId={event.id}
-          requestId={request.id} expectedVersion={request.version} initialContent={request.content}
-          hidden={event.publicationState === "hidden"} cancelHref={requestHref} listPosition={position.toString()}
-          minStartsAt={request.kind === "new" ? `${jstDate.format(referenceTime)}T00:00` : undefined} />
-      ) : (
-        <>
-          <h1 className={formStyles.title}>{mode === "modify" ? "申請を修正できません" : "再申請できません"}</h1>
-          <p className={formStyles.lead}>{requestBlockedReason(request, event, viewer.profileState === "public")}</p>
-          <Link className={buttonClassName({ variant: "secondary", className: formStyles.fitContent })} href={requestHref}>申請詳細へ戻る</Link>
-        </>
-      )}
-    </div>
+    <>
+      <PageHeader compact label={mode === "modify" ? "MODIFY" : "RESUBMIT"} title={title}
+        back={<Link className={formStyles.back} href={requestHref}><ArrowLeftIcon size={18} />申請詳細へ</Link>} />
+      <div className={formStyles.page}>
+        {allowed ? (
+          <EventForm key={`${request.id}:${request.version}`} mode={mode} submission="review" eventId={event.id}
+            requestId={request.id} expectedVersion={request.version} initialContent={request.content}
+            requestKind={request.kind} needsDateCorrection={mode === "modify" && request.needsDateCorrection}
+            hidden={event.publicationState === "hidden"} cancelHref={requestHref} listPosition={position.toString()}
+            minStartsAt={request.kind === "new" ? `${jstDate.format(referenceTime)}T00:00` : undefined} />
+        ) : (
+          <div className={formStyles.restricted}>
+            <p>{requestBlockedReason(request, event, viewer.profileState === "public")}</p>
+            <Link href={requestHref}>申請詳細へ戻る</Link>
+          </div>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -117,7 +113,7 @@ export default async function EditEventPage({ params, searchParams }: {
     const requestId = uuid.safeParse(query.request);
     if (!requestId.success) notFound();
     return (
-      <AppShell viewer={shell}>
+      <AppShell viewer={shell} bleed>
         <RequestEditor viewer={viewer} eventId={id.data} requestId={requestId.data} position={position} />
       </AppShell>
     );
@@ -138,25 +134,19 @@ export default async function EditEventPage({ params, searchParams }: {
     ? event.publicationState === "hidden" ? "hidden" : "publish"
     : "review";
   return (
-    <AppShell viewer={shell}>
-      <div className={formStyles.formPage}>
-        <nav aria-label="パンくず" className={styles.breadcrumbs}>
-          <ol>
-            <li><Link href={myEventHref({}, position)}>自分のイベント</Link></li>
-            <li><Link href={cancelHref}>{event.content.title}</Link></li>
-            <li><span aria-current="page">編集</span></li>
-          </ol>
-        </nav>
+    <AppShell viewer={shell} bleed>
+      <PageHeader compact label="EDIT" title={event.canEdit ? "イベントを編集" : "イベントを編集できません"}
+        back={<Link className={formStyles.back} href={cancelHref}><ArrowLeftIcon size={18} />イベントの詳細へ</Link>} />
+      <div className={formStyles.page}>
         {event.canEdit ? (
           <EventForm key={`${event.id}:${event.version}`} mode="edit" submission={submission} eventId={event.id}
             expectedVersion={event.version} initialContent={event.content} hidden={event.publicationState === "hidden"}
             cancelHref={cancelHref} listPosition={position.toString()} />
         ) : (
-          <>
-            <h1 className={formStyles.title}>編集できません</h1>
-            <p className={formStyles.lead}>{blockedReason(event, viewer.profileState === "public")}</p>
-            <Link className={buttonClassName({ variant: "secondary", className: formStyles.fitContent })} href={cancelHref}>戻る</Link>
-          </>
+          <div className={formStyles.restricted}>
+            <p>{blockedReason(event, viewer.profileState === "public")}</p>
+            <Link href={cancelHref}>戻る</Link>
+          </div>
         )}
       </div>
     </AppShell>

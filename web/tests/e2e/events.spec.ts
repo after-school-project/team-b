@@ -17,23 +17,31 @@ test("イベント一覧をモバイル幅でキーボード操作できる", as
   await nav.press("Enter");
   await expect(page).toHaveURL("/events");
 
-  const search = page.getByRole("textbox", { name: "キーワード" });
+  // 開催状態・並び順は「絞り込み」の折りたたみの中の選択肢（docs/DESIGN.md §8.2）。条件を指定していないときは閉じている。
+  const search = page.getByRole("searchbox", { name: "キーワード" });
   await search.fill("交流会");
   await search.press("Tab");
-  await expect(page.getByRole("combobox", { name: "開催状態" })).toBeFocused();
+  const filters = page.locator("summary", { hasText: "絞り込み" });
+  await expect(filters).toBeFocused();
+  await filters.press("Enter");
   await page.keyboard.press("Tab");
-  const sort = page.getByRole("combobox", { name: "並び順" });
-  await expect(sort).toBeFocused();
-  await sort.selectOption("starts_asc");
+  await expect(page.getByRole("group", { name: "開催状態" }).getByRole("radio", { name: "すべて" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  const sort = page.getByRole("group", { name: "並び順" });
+  await expect(sort.getByRole("radio", { name: "登録日時が新しい順" })).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(sort.getByRole("radio", { name: "開催日時が近い順" })).toBeChecked();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: "検索する" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/sort=starts_asc/);
+  await expect(page.getByRole("heading", { level: 2, name: /^検索結果 \d+件$/ })).toBeFocused();
   await expect(page.getByRole("heading", { name: "学校と卒業生の交流会" })).toBeVisible();
   await expect(page.getByText("在校生の制作もくもく会")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
-  await page.getByRole("combobox", { name: "開催状態" }).selectOption("cancelled");
+  // 条件を指定しているので、折りたたみは開いている。
+  await page.getByRole("group", { name: "開催状態" }).getByRole("radio", { name: "開催中止" }).check();
   await page.getByRole("button", { name: "検索する" }).press("Enter");
   await expect(page.getByText("条件に合うイベントはありません。")).toBeVisible();
 });
@@ -47,33 +55,38 @@ test("共通ナビからイベント一覧を開き直すと未送信の入力�
   await signIn(page, baseURL!, "poc_s002");
   // 並列実行中に他のテストが作る中止イベントに影響されないよう、シードのイベントに絞る。
   await page.goto("/events?q=" + encodeURIComponent("交流会") + "&state=cancelled");
-  const keyword = page.getByRole("textbox", { name: "キーワード" });
-  const state = page.getByRole("combobox", { name: "開催状態" });
+  const keyword = page.getByRole("searchbox", { name: "キーワード" });
+  const state = page.getByRole("group", { name: "開催状態" });
   await expect(keyword).toHaveValue("交流会");
-  await expect(state).toHaveValue("cancelled");
+  await expect(state.getByRole("radio", { name: "開催中止" })).toBeChecked();
   await expect(page.getByText("条件に合うイベントはありません。")).toBeVisible();
   await keyword.fill("未送信");
+  await state.getByRole("radio", { name: "開催終了" }).check();
   await page.getByRole("navigation", { name: "主要メニュー" }).getByRole("link", { name: "イベント", exact: true }).click();
   await expect(page).toHaveURL("/events");
   await expect(page.getByRole("heading", { name: "学校と卒業生の交流会" })).toBeVisible();
   await expect(keyword).toHaveValue("");
-  await expect(state).toHaveValue("all");
+  // 条件を指定していないので折りたたみは閉じ、開くと既定の「すべて」が選ばれている。
+  const filters = page.locator("details", { hasText: "絞り込み" });
+  await expect(filters).not.toHaveAttribute("open", "");
+  await filters.locator("summary").click();
+  await expect(state.getByRole("radio", { name: "すべて" })).toBeChecked();
 });
 
 test("キーワードの文字数超過だけを入力欄に案内する", async ({ page, baseURL }) => {
   await signIn(page, baseURL!, "poc_s002");
-  const keyword = page.getByRole("textbox", { name: "キーワード" });
+  const keyword = page.getByRole("searchbox", { name: "キーワード" });
   const lengthError = page.getByText("キーワードは100文字以内で入力してください。", { exact: true });
   for (const query of ["limit=0", "state=invalid", "q=" + "a".repeat(100) + "&limit=0"]) {
     await page.goto("/events?" + query);
-    await expect(page.getByRole("main").getByRole("alert")).toHaveText("検索条件を確認してください。");
+    await expect(page.getByRole("main").getByRole("alert")).toContainText("検索条件を確認してください。");
     await expect(lengthError).toHaveCount(0);
   }
   const query = new URLSearchParams({ q: "あ".repeat(101) });
   await page.goto("/events?" + query);
   await expect(lengthError).toBeVisible();
   await expect(keyword).toHaveAttribute("aria-invalid", "true");
-  await expect(keyword).toHaveAccessibleDescription("キーワードは100文字以内で入力してください。");
+  await expect(keyword).toHaveAccessibleDescription(/キーワードは100文字以内で入力してください。/);
 });
 
 test("一覧から詳細を開き、キーボードで一覧の条件へ戻れる", async ({ page, baseURL }) => {
@@ -87,9 +100,67 @@ test("一覧から詳細を開き、キーボードで一覧の条件へ戻れ�
   await expect(page.getByText("実習室A（架空）")).toBeVisible();
   await expect(page.getByText("在校生と卒業生で最近の制作について話します。")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await page.getByRole("navigation", { name: "パンくず" }).getByRole("link", { name: "イベント" }).press("Enter");
+  await page.getByRole("link", { name: "イベント一覧へ" }).press("Enter");
   await expect(page).toHaveURL((url) => url.pathname === "/events"
     && url.searchParams.get("q") === "交流会" && url.searchParams.get("sort") === "starts_asc");
+});
+
+test("AC-07 キーワードで検索して結果の見出しへフォーカスを移し、条件を保ったままページを送る", async ({ page, baseURL }) => {
+  const marker = `e2e-event-pages-${Date.now()}`;
+  await createEvents(marker, Array.from({ length: 21 }, (_, index) => ({ title: `ページ送り ${String(index).padStart(2, "0")}` })));
+  try {
+    await signIn(page, baseURL!, "poc_s002");
+    await page.goto("/events");
+    const results = page.getByRole("heading", { level: 2, name: /^(イベント|検索結果) \d+件$/ });
+    const keyword = page.getByRole("searchbox", { name: "キーワード" });
+    // 送信する値は JavaScript がないときの GET 送信と同じ（絞り込みの選択肢を含む）。
+    const firstPage = `/events?q=${marker}&state=all&sort=created_desc`;
+    await keyword.fill(marker);
+    await keyword.press("Enter");
+    await expect(page).toHaveURL(firstPage);
+    await expect(results).toHaveText("検索結果 21件");
+    await expect(results).toBeFocused();
+
+    const pager = page.getByRole("navigation", { name: "イベント一覧のページ" });
+    const rows = page.getByRole("main").getByRole("heading", { level: 3 });
+    await expect(rows).toHaveCount(20);
+    await expect(pager).toContainText("全21件中 1〜20件目");
+    await pager.getByRole("link", { name: /^次へ/ }).press("Enter");
+    await expect(page).toHaveURL(new RegExp(`/events\\?q=${marker}&state=all&sort=created_desc&cursor=[^&]+&page=2$`));
+    await expect(rows).toHaveCount(1);
+    await expect(results).toBeFocused();
+    await expect(pager).toContainText("全21件中 21〜21件目");
+
+    // ページ送りを入れる前の URL（cursor だけ）は、何ページ目か分からない位置として、取得した続きを表示する。
+    const cursor = new URL(page.url()).searchParams.get("cursor")!;
+    await page.goto(`/events?${new URLSearchParams({ q: marker, state: "all", sort: "created_desc", cursor })}`);
+    await expect(rows).toHaveCount(1);
+    await expect(pager).toContainText("全21件のうち、続きの1件");
+    await expect(pager.getByRole("link", { name: "最初のページへ" })).toHaveAttribute("href", firstPage);
+    await page.goBack();
+
+    // 詳細の「イベント一覧へ」で、同じ条件・ページへ戻る。
+    const listUrl = page.url();
+    await rows.first().getByRole("link").click();
+    await expect(page.getByRole("heading", { level: 1, name: new RegExp(marker) })).toBeVisible();
+    await page.getByRole("link", { name: "イベント一覧へ" }).click();
+    await expect(page).toHaveURL(listUrl);
+    await pager.getByRole("link", { name: /^前へ/ }).click();
+    await expect(page).toHaveURL(firstPage);
+    await expect(results).toBeFocused();
+
+    // キーワードが長すぎるときは、結果を出さずにキーワードの欄へフォーカスを移す。
+    await keyword.fill("あ".repeat(101));
+    await keyword.press("Enter");
+    await expect(keyword).toBeFocused();
+    await expect(keyword).toHaveAccessibleDescription(/キーワードは100文字以内で入力してください。/);
+    await expect(results).toHaveCount(0);
+    await page.getByRole("link", { name: "条件をクリア" }).click();
+    await expect(page).toHaveURL("/events");
+    await expect(results).toBeFocused();
+  } finally {
+    await removeEvents(marker);
+  }
 });
 
 test("AC-01 終了・中止イベントの詳細に状態と外部リンクの注意を表示し、存在しない詳細は404にする", async ({ page, baseURL }) => {
@@ -144,7 +215,7 @@ test("未ログインで詳細を開くと戻り先付きでログインへ移�
   await page.getByRole("button", { name: "ログイン" }).click();
   await expect(page).toHaveURL(path);
   await expect(page.getByRole("heading", { level: 1, name: "学校と卒業生の交流会" })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "パンくず" }).getByRole("link", { name: "イベント" }))
+  await expect(page.getByRole("link", { name: "イベント一覧へ" }))
     .toHaveAttribute("href", "/events?state=ended&sort=starts_asc");
 });
 
@@ -291,7 +362,7 @@ test("強制非表示中のイベントの編集を審査に提出しても、�
     await expect(page.getByText("承認されるまでは、現在の公開内容が表示されます。")).toHaveCount(0);
 
     // 本人一覧の詳細では非表示を案内し、一般の詳細（404）へのリンクを出さない。
-    await page.getByRole("link", { name: "イベントの詳細へ戻る" }).click();
+    await page.getByRole("link", { name: "イベントの詳細へ" }).click();
     await expect(page).toHaveURL(`/me/events?event=${eventId}`);
     await expect(page.getByText("管理者により非表示になっています。一般の一覧・詳細には表示されません。")).toBeVisible();
     await expect(page.getByRole("link", { name: "公開ページを見る" })).toHaveCount(0);
@@ -317,14 +388,22 @@ test("AC-03 自分のイベントをモバイル幅・キーボードで絞り�
     await page.goto("/me/events");
     await expect(page.getByRole("heading", { level: 1, name: "自分のイベント" })).toBeVisible();
 
-    const state = page.getByRole("combobox", { name: "状態" });
-    await state.focus();
-    await state.selectOption("rejected");
+    // 状態・並び順は「絞り込み」の折りたたみの中の選択肢。条件を指定していないときは閉じている。
+    const filters = page.locator("summary", { hasText: "絞り込み" });
+    await filters.focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    const state = page.getByRole("group", { name: "状態" });
+    await expect(state.getByRole("radio", { name: "すべて" })).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await expect(state.getByRole("radio", { name: "却下" })).toBeChecked();
     await page.keyboard.press("Tab");
     await page.keyboard.press("Tab");
     await expect(page.getByRole("button", { name: "表示する" })).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/me\/events\?state=rejected/);
+    await expect(page.getByRole("heading", { level: 2, name: /^イベント \d+件$/ })).toBeFocused();
     await expect(page.getByRole("link", { name: `${marker} 却下された申請` })).toBeVisible();
     await expect(page.getByRole("link", { name: `${marker} 公開済み` })).toHaveCount(0);
     await expect(page.getByRole("link", { name: `${marker} 取り下げた申請` })).toHaveCount(0);
@@ -339,8 +418,10 @@ test("AC-03 自分のイベントをモバイル幅・キーボードで絞り�
     await expect(page).toHaveURL(`/me/events?state=rejected&sort=created_desc&event=${rejected.eventId}&request=${rejected.requestId}`);
     await expect(page.getByText("開催場所を具体的に記載してください。")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-    // パンくずから一覧の条件へ戻れる。
-    await page.getByRole("navigation", { name: "パンくず" }).getByRole("link", { name: "自分のイベント" }).press("Enter");
+    // 戻るリンクでイベントの詳細、一覧の条件へ戻れる。
+    await page.getByRole("link", { name: "イベントの詳細へ" }).press("Enter");
+    await expect(page).toHaveURL(`/me/events?state=rejected&sort=created_desc&event=${rejected.eventId}`);
+    await page.getByRole("link", { name: "自分のイベントへ" }).press("Enter");
     await expect(page).toHaveURL("/me/events?state=rejected&sort=created_desc");
 
     await page.goto(`/me/events?event=${withdrawn.eventId}&request=${withdrawn.requestId}`);
@@ -354,15 +435,14 @@ test("AC-03 自分のイベントをモバイル幅・キーボードで絞り�
     await expect(page.getByRole("link", { name: "公開ページを見る" })).toHaveAttribute("href", `/events/${published}`);
     await page.getByRole("link", { name: "編集する" }).press("Enter");
     await expect(page).toHaveURL(`/me/events/${published}/edit?${position}`);
-    const crumbs = page.getByRole("navigation", { name: "パンくず" });
-    await expect(crumbs.getByRole("link", { name: "自分のイベント" })).toHaveAttribute("href", `/me/events?${position}`);
-    await expect(crumbs.getByRole("link", { name: `${marker} 公開済み` }))
-      .toHaveAttribute("href", `/me/events?${position}&event=${published}`);
+    await expect(page.getByRole("heading", { level: 1, name: "イベントを編集" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "イベントの詳細へ" })).toHaveAttribute("href", `/me/events?${position}&event=${published}`);
     await expect(page.getByRole("link", { name: "キャンセル" })).toHaveAttribute("href", `/me/events?${position}&event=${published}`);
     await page.getByRole("textbox", { name: /タイトル/ }).fill(`${marker} 公開済み（更新）`);
     await page.getByRole("button", { name: "審査に提出する" }).click();
     await expect(page).toHaveURL(new RegExp(`/me/events\\?${position}&event=${published}&request=[0-9a-f-]{36}$`));
-    await crumbs.getByRole("link", { name: "自分のイベント" }).press("Enter");
+    await page.getByRole("link", { name: "イベントの詳細へ" }).press("Enter");
+    await page.getByRole("link", { name: "自分のイベントへ" }).press("Enter");
     await expect(page).toHaveURL(`/me/events?${position}`);
   } finally {
     await removeEvents(marker);
@@ -404,7 +484,7 @@ test("AC-04 審査中の申請を修正しても受付日時は変わらず、�
     await page.getByRole("link", { name: "申請内容を修正する" }).press("Enter");
     await expect(page).toHaveURL(`/me/events/${pending.eventId}/edit?request=${pending.requestId}`);
     await expect(page.getByRole("heading", { level: 1, name: "申請内容を修正" })).toBeVisible();
-    await expect(page.getByText("最初に申請した日時のまま審査されます。")).toBeVisible();
+    await expect(page.getByText("審査中の申請を修正します。最初に申請した日時のまま審査されます。")).toBeVisible();
     await page.getByRole("textbox", { name: /タイトル/ }).fill(`${marker} 修正した申請`);
     await page.getByRole("button", { name: "修正を保存する" }).click();
     await expect(page).toHaveURL(`/me/events?event=${pending.eventId}&request=${pending.requestId}`);
@@ -419,8 +499,11 @@ test("AC-04 審査中の申請を修正しても受付日時は変わらず、�
     await expect(dialog.getByRole("button", { name: "キャンセル" })).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
+    // 閉じたときは開いたボタンへ、確定したときは審査状況の見出しへフォーカスを移す（AC-08）。
+    await expect(withdraw).toBeFocused();
     await withdraw.press("Enter");
     await dialog.getByRole("button", { name: "取り下げる" }).click();
+    await expect(page.getByRole("heading", { level: 2, name: "審査状況" })).toBeFocused();
     await expect(page.getByText("取り下げた申請は閲覧のみできます。再開やコピーはできません。")).toBeVisible();
     await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
     await expect(page.getByRole("link", { name: "申請内容を修正する" })).toHaveCount(0);
@@ -467,6 +550,7 @@ test("AC-05 主催者はモバイル幅・キーボードで最終確認して�
     await expect(dialog.getByText("審査中の編集申請は自動で取り下げられます。")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
+    await expect(cancel).toBeFocused();
     expect((await eventRequestsOf(eventId)).map(({ status }) => status)).toEqual(["pending"]);
 
     await cancel.press("Enter");
@@ -478,7 +562,8 @@ test("AC-05 主催者はモバイル幅・キーボードで最終確認して�
     await expect(dialog.getByRole("button", { name: "中止する" })).toBeFocused();
     await page.keyboard.press("Enter");
 
-    await expect(page.getByRole("heading", { name: "このイベントは開催中止になりました" })).toBeVisible();
+    // 中止の後はボタンがなくなるため、開催中止の案内の見出しへフォーカスを移す（AC-08）。
+    await expect(page.getByRole("heading", { name: "このイベントは開催中止になりました" })).toBeFocused();
     await expect(page.getByText("中止理由：雨天のため中止します。")).toBeVisible();
     await expect(page.getByRole("button", { name: "開催を中止する" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "編集する" })).toHaveCount(0);

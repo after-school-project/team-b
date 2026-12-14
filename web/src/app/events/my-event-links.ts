@@ -1,7 +1,7 @@
 import type { ScreenSearchParams } from "@/auth/screen";
 
-/** EV-04 の一覧条件。詳細・申請詳細（EV-05）・編集へ移っても引き継ぎ、一覧へ戻るときに復元する。 */
-export const myEventListKeys = ["state", "sort", "cursor"] as const;
+/** EV-04 の一覧条件とページの位置（`cursor-pages`）。詳細・申請詳細（EV-05）・編集へ移っても引き継ぎ、一覧へ戻るときに復元する。 */
+export const myEventListKeys = ["state", "sort", "cursor", "prev", "page"] as const;
 
 export function myEventListPosition(params: ScreenSearchParams): URLSearchParams {
   const position = new URLSearchParams();

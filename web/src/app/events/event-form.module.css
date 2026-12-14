@@ -1,140 +1,55 @@
-.formPage,
-.header,
-.form,
-.fieldset,
-.completed {
-  display: grid;
-  min-width: 0;
-  align-content: start;
-}
+/*
+ * EV-03 イベントの作成・編集・申請中の修正・却下後の再申請。docs/DESIGN.md §9.12 と基準のモックの EventForm.module.css に従う。
+ * 枠組み（戻るリンク・入力の面・右の流れ）は質問の作成（questions/question-form.module.css）とお知らせの作成
+ * （notices/notice-form.module.css の番号付きの流れ）を使い、ここにはイベントだけの部分を置く。
+ */
 
-.formPage {
-  max-width: 760px;
-  gap: var(--space-6);
-}
-
-.header,
-.fieldset {
-  gap: var(--space-2);
-}
-
-.formPage :is(h1, p) {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.title {
-  color: var(--color-heading);
-  font-size: clamp(1.5rem, 3.25vw, 2rem);
-  line-height: 1.4;
-}
-
+/* 送信後の扱いの説明（帯の下、フォームの上）。帯を低くそろえるため、帯の中ではなく帯の下に置く（§9.12）。 */
 .lead {
+  max-width: 40em;
+  margin: 0 0 var(--space-6);
   color: var(--color-text-muted);
+  font-size: 15px;
 }
 
-.form {
-  gap: var(--space-6);
-  padding: var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-}
-
-.dates {
+/* 開始日時と終了日時。幅640px以上では横に並べる。 */
+.dateRow {
   display: grid;
   gap: var(--space-6);
-  min-width: 0;
 }
 
-.fieldset {
+@media (min-width: 640px) {
+  .dateRow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+
+.shortTextarea {
+  min-height: 0;
+}
+
+/* 申請中の修正で、開始日が過ぎているときの案内。 */
+.dateWarning {
   margin: 0;
-  padding: 0;
-  border: 0;
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--color-danger);
+  color: var(--color-danger);
+  background: var(--color-danger-bg);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.7;
 }
 
-.required,
-.optional {
-  padding-inline: var(--space-2);
-  border-radius: var(--radius-control);
-  font-size: 0.75rem;
+/* 提出は受け付けたが、申請の詳細を開けなかったとき。成功の案内は左端の線を付けない（§8.5）。 */
+.completed {
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-success);
+  background: var(--color-success-bg);
+  font-size: 14px;
   font-weight: 600;
 }
 
-.required {
-  color: var(--color-danger);
-  background: var(--color-danger-bg);
-}
-
-.optional {
-  color: var(--color-neutral);
-  background: var(--color-neutral-bg);
-}
-
-/* 複数行入力の最小の高さ。共通の入力欄より優先させるため要素名を付ける。 */
-textarea.descriptionInput {
-  min-height: 12rem;
-}
-
-textarea.shortTextarea {
-  min-height: 4.5rem;
-}
-
-.choices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-6);
-}
-
-.choice {
-  display: inline-flex;
-  min-height: var(--control-min-size);
-  align-items: center;
-  gap: var(--space-2);
-  cursor: pointer;
-}
-
-.choice input {
-  width: 1.125rem;
-  height: 1.125rem;
+.completed p {
   margin: 0;
-}
-
-.formError {
-  padding: var(--space-3);
-  border: 1px solid var(--color-danger);
-  border-radius: var(--radius-card);
-  color: var(--color-danger);
-  background: var(--color-danger-bg);
-}
-
-.completed {
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border: 1px solid var(--color-success);
-  border-radius: var(--radius-card);
-  color: var(--color-success);
-  background: var(--color-success-bg);
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-/* 共通のボタンを縦並び（grid）の中でも内容の幅に保つ。 */
-.fitContent {
-  width: fit-content;
-}
-
-@media (min-width: 768px) {
-  .form {
-    padding: var(--space-6);
-  }
-
-  .dates {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }

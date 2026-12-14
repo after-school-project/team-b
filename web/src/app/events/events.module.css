@@ -1,0 +1,557 @@
+/*
+ * イベント（EV-01・EV-02・EV-04・EV-05）の行・開催日・開催情報・詳細の並べ方。docs/DESIGN.md §8.3・§9.12 と基準のモックの
+ * Events.module.css に従う。ページの枠・タブ・結果の見出し・空の状態はお知らせ（notices.module.css）、検索の面は
+ * Q&A一覧（questions/page.module.css）、自分のイベントの面は自分のお知らせ（my-notices.module.css）のものを使う。
+ * 案内の表し方：
+ * - 公開の詳細（EV-02）の開催中止・開催終了と外部リンクの注意は、`web/` の今の表し方（枠線）のまま。左端の線を外すかは
+ *   §14「フェーズ2で確認すること」で未決のため、モックの左端の線は入れない。
+ * - 自分のイベント・申請詳細（EV-04・EV-05）の案内は、左端の線を付けず背景色だけで示す（§14 の決定。§8.5）。
+ */
+
+/* ---------- 一覧の行（EV-01・EV-04） ---------- */
+
+/* EV-01 は行をカードにして間を空ける。EV-04 は自分のお知らせと同じ区切り線の行（notices.module.css の .list）。 */
+.cards {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* お知らせ・Q&Aの行（§8.3）の左に開催日の列を足す。行全体を押せるのは同じ（タイトルのリンクを広げる）。 */
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 60px minmax(0, 1fr) 24px;
+  grid-template-areas:
+    "stamp badges chevron"
+    "stamp title chevron"
+    "stamp meta chevron";
+  column-gap: var(--space-4);
+  row-gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-6) var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  transition: background-color var(--duration-fast) ease;
+}
+
+.row:hover {
+  background: rgb(238 245 250 / 70%);
+}
+
+.card {
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+.row:has(.rowLink:focus-visible) {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -3px;
+}
+
+.rowBadges {
+  grid-area: badges;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.rowTitle {
+  grid-area: title;
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+.rowLink {
+  color: var(--color-heading);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.rowLink:focus-visible {
+  outline: none;
+}
+
+.rowLink::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.row:hover .rowLink {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.rowMeta {
+  grid-area: meta;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.metaItem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.metaItem svg {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.rowChevron {
+  grid-area: chevron;
+  color: var(--color-link);
+  transition: transform var(--duration-fast) ease;
+}
+
+.row:hover .rowChevron {
+  transform: translateX(3px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row:hover .rowChevron {
+    transform: none;
+  }
+}
+
+/* ---------- 開催日（装飾。読み上げない） ---------- */
+
+/* ホームのイベントカードの日付（12.18 FRI）を縦に積み、年を添える。 */
+.stamp {
+  grid-area: stamp;
+  align-self: start;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  margin: 0;
+  padding: var(--space-2) 0;
+  border: 1px solid var(--color-border);
+  border-top: 3px solid var(--brand-blue);
+  border-radius: var(--radius-card);
+  color: var(--color-heading);
+  background: var(--color-surface);
+  font-family: var(--font-display);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.stampYear {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.stampDate {
+  font-size: 18px;
+  letter-spacing: -0.01em;
+}
+
+.stampWeekday {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+/* 終了・中止は色を落とす（状態は隣のラベルの文字で伝える）。 */
+.stampPast {
+  border-top-color: var(--color-border);
+  color: var(--color-text-muted);
+  background: var(--color-neutral-bg);
+}
+
+@media (min-width: 640px) {
+  .row {
+    grid-template-columns: 72px minmax(0, 1fr) 24px;
+    column-gap: var(--space-6);
+  }
+
+  .stampDate {
+    font-size: 22px;
+  }
+}
+
+@media (min-width: 960px) {
+  .card {
+    padding: var(--space-6);
+  }
+}
+
+/* ---------- 詳細（EV-02） ---------- */
+
+/* 白い面を画面の幅いっぱいに敷き、中身の端はページの見出しの帯とそろえる（Q&A詳細と同じ）。 */
+.detailPage {
+  min-height: 100%;
+  padding: var(--space-2) var(--space-6) var(--space-16);
+  background: var(--color-surface);
+}
+
+.detailInner {
+  max-width: var(--layout-content-width);
+  margin-inline: auto;
+}
+
+.topBar {
+  margin: 0;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-min-size);
+  color: var(--color-heading);
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.back:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.detailHeader {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+  padding: var(--space-6) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+/* 見出しの横の開催日は、一覧の行より大きくする。 */
+.detailHeader .stamp {
+  grid-area: auto;
+  width: 68px;
+  padding-block: var(--space-3);
+}
+
+.detailHeader .stampDate {
+  font-size: 22px;
+}
+
+.detailHeading {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.detailTitle {
+  margin: 0;
+  font-size: clamp(22px, 3.6vw, 30px);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.byline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.bylineText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.bylineName {
+  color: var(--color-text);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.authorLink {
+  align-self: flex-start;
+  color: var(--color-heading);
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.authorLink:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.bylineSub {
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+/* 中止・終了の案内。見出しの下、開催情報より先に置く。表し方は `web/` の今のまま（このファイルの先頭の注記）。 */
+.cancelled,
+.ended {
+  margin: var(--space-6) 0 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-card);
+}
+
+.cancelled {
+  border: 1px solid var(--color-warning);
+  color: var(--color-warning);
+  background: var(--color-warning-bg);
+}
+
+.cancelled h2 {
+  margin: 0;
+  color: inherit;
+  font-size: 1.125rem;
+  line-height: 1.45;
+}
+
+.cancelled p {
+  margin: var(--space-2) 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ended {
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-subtle);
+}
+
+/* 狭い画面は開催情報を先に、広い画面は内容の右（340px）に置く。 */
+.detailGrid {
+  display: grid;
+  grid-template-areas:
+    "facts"
+    "body";
+  gap: var(--space-8);
+  padding-top: var(--space-6);
+}
+
+.factsCard {
+  grid-area: facts;
+  align-self: start;
+  min-width: 0;
+  padding: var(--space-6);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-subtle);
+}
+
+.sectionTitle {
+  margin: 0 0 var(--space-4);
+  color: var(--color-heading);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.description {
+  grid-area: body;
+  min-width: 0;
+}
+
+/* 内容はプレーンテキスト。改行をそのまま表示し、長い URL などは折り返す。 */
+.descriptionBody {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.9;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 960px) {
+  .detailPage {
+    padding: var(--space-4) var(--space-8) var(--space-24);
+  }
+
+  .detailHeader {
+    gap: var(--space-6);
+  }
+
+  .detailHeader .stamp {
+    width: 84px;
+  }
+
+  .detailHeader .stampDate {
+    font-size: 28px;
+  }
+
+  .detailGrid {
+    grid-template-columns: minmax(0, 1fr) 340px;
+    grid-template-areas: "body facts";
+    gap: var(--space-12);
+    padding-top: var(--space-8);
+  }
+
+  .factsCard {
+    position: sticky;
+    top: calc(var(--header-height) + var(--space-6));
+  }
+}
+
+/* ---------- 開催情報（EV-02・EV-04・EV-05） ---------- */
+
+.facts {
+  display: grid;
+  margin: 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.fact {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.factLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.factLabel svg {
+  color: var(--color-link);
+}
+
+.factValue {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  margin: 0;
+  color: var(--color-text);
+  font-size: 15px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.factStrong {
+  color: var(--color-heading);
+  font-weight: 700;
+}
+
+.factSub {
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.preWrap {
+  white-space: pre-wrap;
+}
+
+.externalLink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--control-min-size);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.externalLink svg {
+  flex: none;
+}
+
+/* 終了・中止のイベントの外部リンクの注意。表し方は `web/` の今のまま（§14 で未決。このファイルの先頭の注記）。 */
+.externalWarning {
+  margin-bottom: var(--space-1);
+  padding: var(--space-3);
+  border: 1px solid var(--color-warning);
+  border-radius: var(--radius-card);
+  color: var(--color-warning);
+  background: var(--color-warning-bg);
+  font-size: 14px;
+}
+
+/* ---------- 自分のイベント（EV-04・EV-05） ---------- */
+
+/* 内容の面（my-notices.module.css の .panel）の中の、開催情報と「内容」の見出し。 */
+.panelFacts {
+  padding-top: var(--space-4);
+}
+
+.panelFacts .facts {
+  border-top: 0;
+}
+
+.panelSubheading {
+  margin: var(--space-6) 0 0;
+  color: var(--color-heading);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.originNote {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* 開催中止の案内（本人向け）。左端の線を付けず、背景色だけで示す（§8.5）。 */
+.cancelledPanel {
+  padding: var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--color-danger-bg);
+}
+
+.cancelledPanel h2 {
+  margin: 0;
+  color: var(--color-danger);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.cancelledPanel p {
+  margin: var(--space-2) 0 0;
+  color: var(--color-heading);
+  font-size: 14px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* 開催終了・取り下げ済みの案内（操作できないことを伝える）。 */
+.endedPanel {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-heading);
+  background: var(--color-neutral-bg);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.7;
+}
+
+/* 開始日の修正が必要な申請の案内。 */
+.dangerNote {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-danger);
+  background: var(--color-danger-bg);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.7;
+}
+
+/* 中止理由の入力欄（確認のダイアログの中）。 */
+.reasonInput {
+  min-height: 96px;
+}
