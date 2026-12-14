@@ -69,8 +69,9 @@ export function QuestionSearchForm({ categories, values, keywordError }: Questio
     // 通常の GET 送信と同じ形（空欄も含めて欄の順）で URL を作る。
     const query = new URLSearchParams();
     for (const [name, value] of new FormData(event.currentTarget)) query.append(name, String(value));
-    requestResultsFocus();
-    router.push(query.size ? `/questions?${query}` : "/questions");
+    const href = query.size ? `/questions?${query}` : "/questions";
+    requestResultsFocus(href);
+    router.push(href);
   }
 
   return (
@@ -115,7 +116,7 @@ export function QuestionSearchForm({ categories, values, keywordError }: Questio
         event.preventDefault();
         // 条件のない一覧を表示中（同じURL）でも、未送信の入力を消す。条件があるときは URL が変わり、フォームが作り直される。
         searchForm.current?.reset();
-        requestResultsFocus();
+        requestResultsFocus("/questions");
         router.push("/questions");
       }} />
     </>

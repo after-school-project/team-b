@@ -80,8 +80,9 @@ export function AlumniSearchForm({ values, errors }: { values: AlumniFilterValue
     // 通常の GET 送信と同じ形（空欄も含めて欄の順）で URL を作る。
     const query = new URLSearchParams();
     for (const [name, value] of new FormData(event.currentTarget)) query.append(name, String(value));
-    requestResultsFocus();
-    router.push(query.size ? `/alumni?${query}` : "/alumni");
+    const href = query.size ? `/alumni?${query}` : "/alumni";
+    requestResultsFocus(href);
+    router.push(href);
   }
 
   return (
@@ -126,7 +127,7 @@ export function AlumniSearchForm({ values, errors }: { values: AlumniFilterValue
         event.preventDefault();
         // 条件のない一覧を表示中（同じURL）でも、未送信の入力を消す。条件があるときは URL が変わり、フォームが作り直される。
         searchForm.current?.reset();
-        requestResultsFocus();
+        requestResultsFocus("/alumni");
         router.push("/alumni");
       }} />
     </>

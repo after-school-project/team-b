@@ -169,6 +169,30 @@ test("不正な年度を入力して絞り込みを閉じても、検索する�
   }
 });
 
+test("検索の応答を待つ間にほかの一覧へ移ると、移った先ではフォーカスを動かさない", async ({ page, baseURL }) => {
+  await signIn(page, baseURL!, "poc_s001");
+  await page.goto("/alumni");
+  // 検索の応答を、ほかの画面へ移るまで返さない。
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(/\/alumni\?q=/, async (route) => {
+    await released;
+    await route.continue().catch(() => {}); // 画面内の遷移で取り消された要求は続けない
+  });
+  await page.getByRole("textbox", { name: "キーワード" }).fill("あおい");
+  await page.getByRole("button", { name: "検索する" }).click();
+
+  await page.getByRole("navigation", { name: "主要メニュー" }).getByRole("link", { name: "Q&A", exact: true }).click();
+  await expect(page).toHaveURL("/questions");
+  const heading = page.locator("#question-results");
+  await expect(heading).toBeVisible();
+  release();
+  // 移った先の一覧を作り直した後も、結果の見出しへフォーカスを移さない。
+  await page.waitForTimeout(500);
+  await expect(heading).not.toBeFocused();
+  await expect(page).toHaveURL("/questions");
+});
+
 test("キーワードと学科はコードポイントで100文字まで送信でき、超えた場合は入力を保って案内する", async ({ page, baseURL }) => {
   await signIn(page, baseURL!, "poc_s001");
   for (const [label, name] of [["キーワード", "q"], ["学科", "department"]] as const) {
