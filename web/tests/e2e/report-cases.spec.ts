@@ -160,6 +160,8 @@ test("Issue #15 モバイル幅で通報の最終確認から案件対応・証�
     await expect(closeCase).toBeEnabled();
     await closeCase.press("Enter");
     await expect(operation.getByRole("button", { name: "キャンセル" })).toBeFocused();
+    const closeDialogBox = (await operation.boundingBox())!;
+    expect(closeDialogBox.y + closeDialogBox.height / 2).toBeCloseTo(admin.viewportSize()!.height / 2, 0);
     await admin.keyboard.press("Escape");
     await expect(closeCase).toBeFocused();
     await admin.keyboard.press("Enter");

@@ -138,15 +138,15 @@ export function CaseOperations({ reportCase, candidates, children }: {
           <div className={reportStyles.opGroup}>
             <Button type="button" variant="secondary" className={styles.fullButton} aria-haspopup="dialog" disabled={busy}
               onClick={() => setConfirmClose(true)}>対応済みにする</Button>
+            <ConfirmDialog open={confirmClose} title="案件を対応済みにする" confirmLabel="対応済みにする" tone="primary"
+              onClose={() => setConfirmClose(false)} onConfirm={() => {
+                setConfirmClose(false);
+                void apply(patch, { status: "closed" }, "案件を対応済みにしました。");
+              }}>
+              <p>完了後は閲覧専用になります。</p>
+              {reportCase.handoffPending ? <p>あなたをこの案件の担当者として設定します。</p> : null}
+            </ConfirmDialog>
           </div>
-          <ConfirmDialog open={confirmClose} title="案件を対応済みにする" confirmLabel="対応済みにする" tone="primary"
-            onClose={() => setConfirmClose(false)} onConfirm={() => {
-              setConfirmClose(false);
-              void apply(patch, { status: "closed" }, "案件を対応済みにしました。");
-            }}>
-            <p>完了後は閲覧専用になります。</p>
-            {reportCase.handoffPending ? <p>あなたをこの案件の担当者として設定します。</p> : null}
-          </ConfirmDialog>
         </>
       )}
     </>
