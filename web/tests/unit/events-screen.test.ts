@@ -117,12 +117,20 @@ describe("イベントの画面（EV-01〜05）", () => {
     const newResubmit = renderToStaticMarkup(createElement(EventForm, { ...request, mode: "resubmit", requestKind: "new", hidden: false }));
     expect(newResubmit).toContain("承認されると公開されます。");
 
-    // 開始日が過ぎた新規申請の修正は、開始日の欄に誤りを示す。
+    // 開始日が過ぎた新規申請の修正は、開始日の欄に誤りを示す（開始日 12/18 より後の 12/19 が今日）。
     const late = renderToStaticMarkup(createElement(EventForm, {
-      ...request, mode: "modify", requestKind: "new", hidden: false, minStartsAt: "2026-12-15T00:00", needsDateCorrection: true,
+      ...request, mode: "modify", requestKind: "new", hidden: false, minStartsAt: "2026-12-19T00:00", needsDateCorrection: true,
     }));
     expect(late).toContain("開始日が過ぎています。開始日を今日以降に修正するまで、この申請は審査されません。");
     expect(late).toContain("開始日は今日以降の日付にしてください。");
     expect(late).toMatch(/id="event-starts-at"[^>]*aria-invalid="true"/);
+
+    // 欄の値が今日以降なら、画面上部の案内は残し、欄の誤りは示さない。
+    const corrected = renderToStaticMarkup(createElement(EventForm, {
+      ...request, mode: "modify", requestKind: "new", hidden: false, minStartsAt: "2026-12-15T00:00", needsDateCorrection: true,
+    }));
+    expect(corrected).toContain("開始日が過ぎています。開始日を今日以降に修正するまで、この申請は審査されません。");
+    expect(corrected).not.toContain("開始日は今日以降の日付にしてください。");
+    expect(corrected).not.toMatch(/id="event-starts-at"[^>]*aria-invalid="true"/);
   });
 });

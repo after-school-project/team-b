@@ -208,6 +208,8 @@ export function EventForm(props: FormProps) {
   /** 新規作成と新規申請の修正・再申請は、開始日が今日以降（API設計書 §9）。 */
   const minStartsAt = mode === "edit" ? undefined : props.minStartsAt;
   const needsDateCorrection = mode === "modify" && Boolean(props.needsDateCorrection);
+  /** 開始日の欄の誤り。画面上部の案内は保存するまで残し、欄の誤りは入力中の値が今日以降になったら外す。 */
+  const startDateOverdue = needsDateCorrection && (!minStartsAt || !startsAt || startsAt < minStartsAt);
   const kind = mode === "create" ? "new" : mode === "edit" ? "edit" : props.requestKind;
   const myEventsHref = myEventHref({}, new URLSearchParams(listPosition));
 
@@ -328,21 +330,21 @@ export function EventForm(props: FormProps) {
               <FieldLabel htmlFor="event-starts-at" required>開始日時</FieldLabel>
               <TextInput id="event-starts-at" name="startsAt" type="datetime-local" value={startsAt} required readOnly={locked}
                 min={minStartsAt}
-                aria-invalid={fieldErrors.startsAt || needsDateCorrection ? true : undefined}
+                aria-invalid={fieldErrors.startsAt || startDateOverdue ? true : undefined}
                 aria-describedby={describedBy("startsAt", "event-starts-at-help",
-                  needsDateCorrection && !fieldErrors.startsAt ? "event-starts-at-correction" : undefined)}
+                  startDateOverdue && !fieldErrors.startsAt ? "event-starts-at-correction" : undefined)}
                 onChange={(event) => setStartsAt(event.target.value)} />
               <FieldHint id="event-starts-at-help">
                 日本時間{minStartsAt ? "。開始日は今日以降（今日の開始時刻を過ぎていても登録できます）" : ""}
               </FieldHint>
-              {fieldErrors.startsAt ? errorFor("startsAt") : needsDateCorrection ? (
+              {fieldErrors.startsAt ? errorFor("startsAt") : startDateOverdue ? (
                 <FieldError id="event-starts-at-correction">開始日は今日以降の日付にしてください。</FieldError>
               ) : null}
             </Field>
             <Field>
               <FieldLabel htmlFor="event-ends-at" optional>終了日時</FieldLabel>
+              {/* min は付けない。ブラウザーの検査で送信が止まると、開始との前後関係の誤りを欄の下に示せない（§9.12）。 */}
               <TextInput id="event-ends-at" name="endsAt" type="datetime-local" value={endsAt} readOnly={locked}
-                min={startsAt || undefined}
                 aria-invalid={fieldErrors.endsAt ? true : undefined} aria-describedby={describedBy("endsAt", "event-ends-at-help")}
                 onChange={(event) => setEndsAt(event.target.value)} />
               <FieldHint id="event-ends-at-help">日本時間。開始日時より後。未入力の場合は開始日の翌日0時に終了します</FieldHint>

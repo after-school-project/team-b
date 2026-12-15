@@ -285,6 +285,26 @@ test("学校職員（学校管理者を兼任）はモバイル幅・キーボ�
   }
 });
 
+test("条件なしの一覧の2ページ目で「条件をクリア」を押すと、未送信のキーワードも消す", async ({ page, baseURL }) => {
+  const marker = `e2e-event-clear-${Date.now()}`;
+  await createEvents(marker, Array.from({ length: 21 }, (_, index) => ({ title: `クリア ${String(index).padStart(2, "0")}` })));
+  try {
+    await signIn(page, baseURL!, "poc_s002");
+    await page.goto("/events");
+    const pager = page.getByRole("navigation", { name: "イベント一覧のページ" });
+    await pager.getByRole("link", { name: /^次へ/ }).click();
+    await expect(page).toHaveURL(/\/events\?cursor=[^&]+&page=2$/);
+    const keyword = page.getByRole("searchbox", { name: "キーワード" });
+    await keyword.fill("送信していないキーワード");
+    await page.getByRole("link", { name: "条件をクリア" }).click();
+    await expect(page).toHaveURL("/events");
+    await expect(page.getByRole("heading", { level: 2, name: /^イベント \d+件$/ })).toBeFocused();
+    await expect(keyword).toHaveValue("");
+  } finally {
+    await removeEvents(marker);
+  }
+});
+
 test("在校生のイベント作成は審査に提出され、一覧に公開されない。入力エラーは項目に案内する", async ({ page, baseURL }) => {
   const marker = `e2e-event-review-${Date.now()}`;
   try {
@@ -298,12 +318,18 @@ test("在校生のイベント作成は審査に提出され、一覧に公開�
     await page.getByRole("textbox", { name: /参加方法/ }).fill("配信URLは当日に案内します。");
     const url = page.getByRole("textbox", { name: /外部URL/ });
     await url.fill("ftp://example.com/apply");
+    // 開始より前の終了日時は、ブラウザーの検査で止めずに欄の下に示す。
+    const endsAt = page.getByLabel(/終了日時/);
+    await endsAt.fill(jstInput(3, "17:00"));
     await page.getByRole("button", { name: "審査に提出する" }).click();
 
     await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
+    await expect(endsAt).toHaveAttribute("aria-invalid", "true");
+    await expect(endsAt).toHaveAccessibleDescription(/終了日時は開始日時より後にしてください。/);
     await expect(url).toHaveAttribute("aria-invalid", "true");
     await expect(url).toHaveAccessibleDescription(/http:\/\/またはhttps:\/\/で始まる/);
 
+    await endsAt.fill("");
     await url.fill("");
     await page.getByRole("button", { name: "審査に提出する" }).click();
 
@@ -704,6 +730,12 @@ test("AC-08 開始日が過ぎた審査中の新規申請は、開催日の修�
     const startsAt = page.getByLabel(/開始日時/);
     await expect(startsAt).toHaveAttribute("aria-invalid", "true");
     await expect(startsAt).toHaveAccessibleDescription(/開始日は今日以降の日付にしてください。/);
+
+    // 今日以降の日付を入力すると欄の誤りは外れ、保存するまで画面上部の案内は残す。
+    await startsAt.fill(jstInput(3, "18:00"));
+    await expect(startsAt).not.toHaveAttribute("aria-invalid", "true");
+    await expect(startsAt).not.toHaveAccessibleDescription(/開始日は今日以降の日付にしてください。/);
+    await expect(page.getByRole("alert").filter({ hasText: notice })).toBeVisible();
   } finally {
     await removeEvents(marker);
   }

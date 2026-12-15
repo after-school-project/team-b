@@ -61,7 +61,10 @@ export function EventSearchForm({ q, state, sort, keywordError, showClear }: {
   }
 
   function clear(event: MouseEvent<HTMLAnchorElement>) {
-    if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) requestResultsFocus("/events");
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    // 条件なしの2ページ目などからのクリアでは入力欄が作り直されないため、未送信の入力をここで初期値（条件なし）へ戻す。
+    event.currentTarget.closest("form")?.reset();
+    requestResultsFocus("/events");
   }
 
   return (
