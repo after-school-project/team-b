@@ -1,8 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useRef, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { ReasonField, reasonError } from "@/app/admin/reason-field";
+import adminStyles from "@/app/admin/review.module.css";
 import {
   closeDialog, DialogActions, DialogError, DialogForm, DialogText, DialogTitle, ModalDialog,
 } from "@/components/dialog/ModalDialog";
@@ -50,7 +51,7 @@ export function VisibilityDialog({
   const reasonId = useId();
   const [reason, setReason] = useState("");
   const [inputError, setInputError] = useState<string | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{ message: string; reload?: boolean } | null>(null);
   const [sending, setSending] = useState(false);
   const [committedVersion, setCommittedVersion] = useState(0);
   const [refreshing, refresh] = useTransition();
@@ -73,7 +74,7 @@ export function VisibilityDialog({
 
     inFlight.current = true;
     setSending(true);
-    setError("");
+    setError(null);
     const body = JSON.stringify({ expectedVersion: version, visibility, reason: reason.trim(), sourceCaseId });
     const key = pending.current?.body === body ? pending.current.key : crypto.randomUUID();
     pending.current = { body, key };
@@ -107,14 +108,16 @@ export function VisibilityDialog({
       if (result.error.fields?.some(({ path }) => path === "reason")) {
         setInputError(`${reasonLabel}を確認してください。`);
       } else if (["VERSION_CONFLICT", "STATE_CONFLICT", "CASE_CLOSED"].includes(result.error.code)) {
-        setError("投稿が更新されています。画面を再読込して、最新の状態を確認してください。");
+        setError(sourceCaseId
+          ? { message: "内容が更新されています。最新の内容を確認してください。", reload: true }
+          : { message: "投稿が更新されています。画面を再読込して、最新の状態を確認してください。" });
       } else if ([401, 403, 404].includes(response.status)) {
-        setError("現在この投稿の公開状態を変更できません。");
+        setError({ message: "現在この投稿の公開状態を変更できません。" });
       } else {
-        setError("公開状態を変更できませんでした。時間をおいてもう一度お試しください。");
+        setError({ message: "公開状態を変更できませんでした。時間をおいてもう一度お試しください。" });
       }
     } catch {
-      setError("変更の結果を確認できませんでした。もう一度実行すると、同じ操作として確認できます。");
+      setError({ message: "変更の結果を確認できませんでした。もう一度実行すると、同じ操作として確認できます。" });
     } finally {
       setSending(false);
       inFlight.current = false;
@@ -127,7 +130,7 @@ export function VisibilityDialog({
         // 結果を確認できなかったとき（再送のキーが残っているとき）は、送り直せるよう入力した理由を残す。
         if (!pending.current) setReason("");
         setInputError(null);
-        setError("");
+        setError(null);
         onClose();
       }}>
       <DialogForm method="dialog" onSubmit={submit} noValidate aria-busy={sending}>
@@ -141,8 +144,9 @@ export function VisibilityDialog({
             setReason(value);
             setInputError(null);
           }} />
-        {error ? <DialogError>{error}</DialogError> : null}
+        {error ? <DialogError>{error.message}</DialogError> : null}
         <DialogActions>
+          {error?.reload ? <Button type="button" variant="secondary" onClick={() => window.location.reload()}>最新の内容を読み込む</Button> : null}
           <Button type="button" variant="secondary" pending={sending}
             onClick={(event) => closeDialog(event.currentTarget)}>キャンセル</Button>
           <Button type="submit" variant={hiding ? "danger" : "secondary"} pending={sending || awaitingVersion}>
@@ -168,7 +172,11 @@ export function VisibilityAction({ target, id, kind, version, visibility, source
 }) {
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState("");
+  const statusRef = useRef<HTMLParagraphElement>(null);
   const hiding = visibility === "hidden";
+  useEffect(() => {
+    if (status && !open) statusRef.current?.focus();
+  }, [open, status]);
   return (
     <>
       <Button type="button" variant={hiding ? "dangerQuiet" : "secondary"} aria-haspopup="dialog"
@@ -178,7 +186,7 @@ export function VisibilityAction({ target, id, kind, version, visibility, source
         }}>{kind}を{hiding ? "非表示にする" : "復元する"}</Button>
       <VisibilityDialog open={open} onClose={() => setOpen(false)} target={target} id={id} kind={kind} version={version}
         visibility={visibility} sourceCaseId={sourceCaseId} onChanged={onChanged} onStatus={setStatus} />
-      <span role="status">{status}</span>
+      {status ? <p ref={statusRef} className={adminStyles.success} role="status" tabIndex={-1}>{status}</p> : null}
     </>
   );
 }

@@ -256,8 +256,8 @@ export async function removeTemporaryUser(userId: string) {
   });
 }
 
-/** 非表示操作を確認するために独立したプロフィールと通報案件を作る。 */
-export async function createProfileReportCase(userId: string) {
+/** 独立したプロフィールと、そのプロフィールへの通報案件を作る。 */
+export async function createProfileReportCase(userId: string, { handoffPending = false } = {}) {
   return withDatabase(async (client) => {
     await client.query("BEGIN");
     await client.query('INSERT INTO "user" (id, name, email) VALUES ($1, $2, $3)',
@@ -270,11 +270,12 @@ export async function createProfileReportCase(userId: string) {
     const { rows: [report] } = await client.query<{ case_id: string }>(`WITH target AS (
       INSERT INTO report_targets (kind, subject_user_id) VALUES ('profile', $1) RETURNING id
     ), created AS (
-      INSERT INTO report_cases (target_id, assignee_id)
-      SELECT target.id, "user".id FROM target CROSS JOIN "user" WHERE username = 'poc_school' RETURNING id
+      INSERT INTO report_cases (target_id, assignee_id, handoff_pending)
+      SELECT target.id, CASE WHEN $2 THEN NULL ELSE "user".id END, $2
+      FROM target CROSS JOIN "user" WHERE username = 'poc_school' RETURNING id
     ) INSERT INTO reports (case_id, reporter_id, reason_code)
       SELECT created.id, "user".id, 'personal_information' FROM created CROSS JOIN "user"
-      WHERE username = 'poc_s002' RETURNING case_id`, [userId]);
+      WHERE username = 'poc_s002' RETURNING case_id`, [userId, handoffPending]);
     await client.query("COMMIT");
     return report.case_id;
   });
