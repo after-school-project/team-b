@@ -17,7 +17,8 @@ export function reasonError(reason: string, label: string): string | null {
 export function ReasonField({ id, label, required, help, value, error, disabled, onChange }: {
   id: string;
   label: string;
-  required: string;
+  /** 必須のときの札の文言（「必須」「却下時は必須」）。省くと「任意」の札にする。 */
+  required?: string;
   help: string;
   value: string;
   error: string | null;
@@ -26,7 +27,7 @@ export function ReasonField({ id, label, required, help, value, error, disabled,
 }) {
   return (
     <Field relaxed>
-      <FieldLabel htmlFor={id} required={required}>{label}</FieldLabel>
+      <FieldLabel htmlFor={id} required={required} optional={!required}>{label}</FieldLabel>
       {/* maxLength はUTF-16単位で切り詰めるため付けない。文字数はサーバーと同じコードポイントで確認する。 */}
       <TextArea
         id={id}

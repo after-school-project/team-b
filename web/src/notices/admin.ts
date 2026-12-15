@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq, isNotNull, isNull, ne, or, sql } from "drizz
 import { z } from "zod";
 import { createCursorCodec, cursorTimestamp, parseListQuery, queryListPage } from "@/api/pagination";
 import { uuid } from "@/api/request";
-import { ApiError } from "@/api/response";
+import { ApiError, type PageInfo } from "@/api/response";
 import type { AccessReader, Viewer } from "@/auth/access";
 import { hasAdminScope, requireAdmin, type AdminScope } from "@/auth/admin";
 import { noCapabilities } from "@/auth/capabilities";
@@ -11,7 +11,7 @@ import { noticeRequests, noticeRevisions, notices } from "@/db/content-schema";
 import { communityUsers, profileRevisions, profiles } from "@/db/schema";
 import {
   authorView, noticeContentView, requestsForNotices, requestSummary, retentionExpiresAt,
-  type ManagedContent, type ManagedNoticeListItem, type ReviewRequest,
+  type ManagedContent, type ManagedNoticeListItem, type PublicAuthor, type RequestSummary, type ReviewRequest,
 } from "./notices";
 
 export function parseAdminNoticeRequestQuery(url: URL) {
@@ -54,11 +54,21 @@ export async function countPendingNoticeReviews(reader: AccessReader, viewer: Vi
   return row.total;
 }
 
+/** 審査一覧の1行。API は `request` だけを返し、題名・申請者・操作可否は画面の表示に使う。 */
+export type AdminNoticeRequestRow = {
+  request: RequestSummary & { canReview: boolean };
+  title: string;
+  applicant: PublicAuthor;
+};
+
+/** 公開管理一覧の1行。API は `notice` だけを返し、投稿者は画面の表示に使う。 */
+export type AdminNoticeRow = { notice: ManagedNoticeListItem; author: PublicAuthor };
+
 export async function listAdminNoticeRequests(
   reader: AccessReader,
   viewer: Viewer,
   { status, kind, cursor, limit }: ReturnType<typeof parseAdminNoticeRequestQuery>,
-) {
+): Promise<{ data: { items: AdminNoticeRequestRow[] }; page: PageInfo }> {
   requireAdmin(viewer, "any");
   const pending = status === "pending";
   const codec = createCursorCodec({
@@ -76,9 +86,13 @@ export async function listAdminNoticeRequests(
     rows: (where, take) => reader.select({
       request: noticeRequests, authorId: notices.authorId, deletedAt: notices.deletedAt,
       title: noticeRevisions.title, cursorAt: cursorTimestamp(noticeRequests.submittedAt),
+      authorName: profileRevisions.displayName, authorProfileState: communityUsers.profileState,
     }).from(noticeRequests)
       .innerJoin(notices, eq(notices.id, noticeRequests.noticeId))
       .innerJoin(noticeRevisions, eq(noticeRevisions.id, noticeRequests.revisionId))
+      .innerJoin(communityUsers, eq(communityUsers.userId, notices.authorId))
+      .innerJoin(profiles, eq(profiles.userId, notices.authorId))
+      .innerJoin(profileRevisions, eq(profileRevisions.id, profiles.currentRevisionId))
       .where(where).orderBy(order(noticeRequests.submittedAt), order(noticeRequests.id)).limit(take),
     count: async (where) => {
       const [row] = await reader.select({ total: count() }).from(noticeRequests)
@@ -86,7 +100,11 @@ export async function listAdminNoticeRequests(
       return row.total;
     },
     cursorFor: (row) => codec.encode([row.cursorAt, row.request.id]),
-    toItem: (row) => ({ request: { ...requestSummary(row.request), canReview: canReview(viewer, row) }, title: row.title }),
+    toItem: (row) => ({
+      request: { ...requestSummary(row.request), canReview: canReview(viewer, row) },
+      title: row.title,
+      applicant: authorView(row.authorId, row.authorName, row.authorProfileState),
+    }),
   });
 }
 
@@ -149,7 +167,7 @@ export async function listAdminNotices(
   reader: AccessReader,
   viewer: Viewer,
   { state, cursor, limit }: ReturnType<typeof parseAdminNoticeQuery>,
-) {
+): Promise<{ data: { items: AdminNoticeRow[] }; page: PageInfo }> {
   requireAdmin(viewer, state === "deleted" ? "school" : "any");
   const filters = {
     all: undefined, public: publishedNotice(),
@@ -168,7 +186,11 @@ export async function listAdminNotices(
     rows: (where, take) => reader.select({
       notice: notices, title: noticeRevisions.title, categoryCode: noticeRevisions.categoryCode,
       cursorAt: cursorTimestamp(notices.updatedAt),
+      authorName: profileRevisions.displayName, authorProfileState: communityUsers.profileState,
     }).from(notices).innerJoin(noticeRevisions, eq(noticeRevisions.id, notices.publicRevisionId))
+      .innerJoin(communityUsers, eq(communityUsers.userId, notices.authorId))
+      .innerJoin(profiles, eq(profiles.userId, notices.authorId))
+      .innerJoin(profileRevisions, eq(profileRevisions.id, profiles.currentRevisionId))
       .where(where).orderBy(desc(notices.updatedAt), desc(notices.id)).limit(take),
     count: async (where) => {
       const [row] = await reader.select({ total: count() }).from(notices).where(where);
@@ -180,21 +202,32 @@ export async function listAdminNotices(
   const requests = await requestsForNotices(reader, data.items.filter(({ notice }) => !notice.deletedAt)
     .map(({ notice }) => notice.id), false);
   return {
-    data: { items: data.items.map(({ notice, title, categoryCode }): ManagedNoticeListItem => {
+    data: { items: data.items.map(({ notice, title, categoryCode, authorName, authorProfileState }) => {
       const requestSet = requests.get(notice.id);
       return {
-        id: notice.id, version: notice.version, title, categoryCode, originKind: notice.originKind,
-        ...noticeState(notice, viewer),
-        pendingRequest: requestSet?.pending ? requestSummary(requestSet.pending) : null,
-        latestRequestStatus: requestSet?.latest?.status ?? null,
-        createdAt: notice.createdAt.toISOString(), updatedAt: notice.updatedAt.toISOString(),
+        notice: {
+          id: notice.id, version: notice.version, title, categoryCode, originKind: notice.originKind,
+          ...noticeState(notice, viewer),
+          pendingRequest: requestSet?.pending ? requestSummary(requestSet.pending) : null,
+          latestRequestStatus: requestSet?.latest?.status ?? null,
+          createdAt: notice.createdAt.toISOString(), updatedAt: notice.updatedAt.toISOString(),
+        },
+        author: authorView(notice.authorId, authorName, authorProfileState),
       };
     }) },
     page,
   };
 }
 
+/** API-AN-05。公開管理の詳細。 */
 export async function loadAdminNotice(reader: AccessReader, viewer: Viewer, noticeId: string): Promise<ManagedContent> {
+  return (await loadAdminNoticeScreen(reader, viewer, noticeId)).notice;
+}
+
+/** 公開管理の画面（AD-05）の値。API の `notice` に、画面だけで示す初回公開日時を添える。 */
+export async function loadAdminNoticeScreen(
+  reader: AccessReader, viewer: Viewer, noticeId: string,
+): Promise<{ notice: ManagedContent; firstPublishedAt: string | null }> {
   requireAdmin(viewer, "any");
   const [row] = await reader.select({
     notice: notices, title: noticeRevisions.title, body: noticeRevisions.body, categoryCode: noticeRevisions.categoryCode,
@@ -210,12 +243,15 @@ export async function loadAdminNotice(reader: AccessReader, viewer: Viewer, noti
   const content = noticeContentView(row);
   const pending = notice.deletedAt ? null : (await requestsForNotices(reader, [noticeId], false)).get(noticeId)?.pending;
   return {
-    id: notice.id, version: notice.version, originKind: notice.originKind,
-    author: authorView(notice.authorId, row.authorName, row.authorProfileState),
-    ...noticeState(notice, viewer),
-    publicContent: notice.deletedAt ? null : content,
-    deletedContent: notice.deletedAt ? content : null,
-    pendingRequest: pending ? requestSummary(pending) : null,
-    holdingState: null,
+    notice: {
+      id: notice.id, version: notice.version, originKind: notice.originKind,
+      author: authorView(notice.authorId, row.authorName, row.authorProfileState),
+      ...noticeState(notice, viewer),
+      publicContent: notice.deletedAt ? null : content,
+      deletedContent: notice.deletedAt ? content : null,
+      pendingRequest: pending ? requestSummary(pending) : null,
+      holdingState: null,
+    },
+    firstPublishedAt: notice.firstPublishedAt?.toISOString() ?? null,
   };
 }

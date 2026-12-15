@@ -75,7 +75,7 @@ function actorName(log: AuditLog) {
 export default async function AuditLogsPage({ searchParams }: { searchParams: Promise<ScreenSearchParams> }) {
   const params = await searchParams;
   const { viewer, shell, access } = await requireAdminScreen("school", path, params);
-  const denied = <AppShell viewer={shell}><AdminAccessDenied /></AppShell>;
+  const denied = <AppShell viewer={shell} bleed><AdminAccessDenied /></AppShell>;
   if (access === "denied") return denied;
 
   const filters = new URLSearchParams();

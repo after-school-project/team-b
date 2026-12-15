@@ -22,7 +22,7 @@ export default async function ReportCasesPage({ searchParams }: { searchParams: 
   const handoffs = params.tab === "handoff";
   const scope = handoffs ? "school" : "any";
   const { viewer, shell, access } = await requireAdminScreen(scope, path, params);
-  if (access === "denied") return <AppShell viewer={shell}><AdminAccessDenied /></AppShell>;
+  if (access === "denied") return <AppShell viewer={shell} bleed><AdminAccessDenied /></AppShell>;
 
   const filters = new URLSearchParams();
   let result;
@@ -37,7 +37,7 @@ export default async function ReportCasesPage({ searchParams }: { searchParams: 
       (reader, current) => listCases(reader, current, query, handoffs), scope));
   } catch (error) {
     if (!(error instanceof ApiError)) throw error;
-    if (error.code === "FORBIDDEN") return <AppShell viewer={shell}><AdminAccessDenied /></AppShell>;
+    if (error.code === "FORBIDDEN") return <AppShell viewer={shell} bleed><AdminAccessDenied /></AppShell>;
   }
 
   const tabPath = handoffs ? `${path}?tab=handoff` : path;

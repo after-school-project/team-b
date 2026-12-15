@@ -1,102 +1,67 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import type { ReactNode } from "react";
-import { ApiError, type PageInfo } from "@/api/response";
+import { ApiError } from "@/api/response";
+import { formatEventDay, formatEventEnd, HoldingBadge } from "@/app/events/event-parts";
+import { formatTime } from "@/app/home-format";
+import { htmlDateTime } from "@/app/html-date-time";
+import { NoticeDate } from "@/app/notices/components";
+import listStyles from "@/app/notices/notices.module.css";
 import { readAdmin } from "@/auth/admin";
 import type { Viewer } from "@/auth/access";
 import type { ScreenSearchParams } from "@/auth/screen";
 import { AdminAccessDenied } from "@/components/app-shell/AdminAccessDenied";
 import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAdminScreen } from "@/components/app-shell/screen";
+import { StatusBadge } from "@/components/ui";
 import { readForScreen } from "@/db/screen-read";
 import {
   listAdminEventRequests, listAdminEvents, parseAdminEventQuery, parseAdminEventRequestQuery, syncEndedEventRequests,
+  type AdminEventRequestRow,
 } from "@/events/admin";
-import { statusBadgeClassName } from "@/components/ui";
-import styles from "../admin.module.css";
-import { formatDateTime } from "../labels";
-import {
-  holdingBadge, holdingLabels, originLabels, publicationBadge, publicationLabels, requestKindLabels, reviewBadge,
-  reviewLabels,
-} from "./labels";
-import { htmlDateTime } from "@/app/html-date-time";
+import { AdminFilter } from "../admin-filter";
+import { readAdminListUrl, selectedOption } from "../admin-list";
+import { AdminHeader, AdminListError, AdminResults, AdminRow, AdminTabs } from "../admin-parts";
+import { originLabels, publicationBadges, requestKindLabels, reviewBadges } from "./labels";
 
 export const metadata: Metadata = { title: "イベントの審査・公開管理" };
 
 const listPath = "/admin/events";
-type View = "review" | "publication";
+const publicationPath = `${listPath}?view=publication`;
 
-function listHref(filters: Record<string, string>) {
-  const query = new URLSearchParams(filters);
-  return query.size ? `${listPath}?${query}` : listPath;
-}
+const statusOptions = [
+  ...(["pending", "approved", "rejected"] as const).map((value) => ({ value, label: reviewBadges[value].text })),
+  { value: "all", label: "すべて（取り下げ済みを含む）" },
+];
+const kindOptions = [
+  { value: "all", label: "すべて" },
+  { value: "new", label: requestKindLabels.new },
+  { value: "edit", label: requestKindLabels.edit },
+];
+const stateOptions = [
+  { value: "all", label: "すべて" },
+  ...(["public", "hidden"] as const).map((value) => ({ value, label: publicationBadges[value].text })),
+];
 
-function Filters<Value extends string>({ label, values, current, labels, href }: {
-  label: string;
-  values: readonly Value[];
-  current: Value;
-  labels: Record<Value, string>;
-  href: (value: Value) => string;
-}) {
-  return (
-    <nav aria-label={label}>
-      <ul className={styles.filters}>
-        {values.map((value) => (
-          <li key={value}><Link className={styles.filter} href={href(value)}
-            aria-current={current === value ? "page" : undefined}>{labels[value]}</Link></li>
-        ))}
-      </ul>
-    </nav>
-  );
-}
-
-function List({ title, page, cursor, href, children }: {
-  title: string;
-  page: PageInfo;
-  cursor: string | undefined;
-  href: (cursor?: string) => string;
-  children: ReactNode[];
-}) {
-  return (
-    <>
-      <h2 className={styles.sectionTitle}>{title}<span className={styles.count}>{page.totalCount}件</span></h2>
-      {children.length ? <ul className={styles.list}>{children}</ul>
-        : <p className={styles.text}>このページに表示できる項目はありません。</p>}
-      {cursor || page.nextCursor ? (
-        <nav className={styles.links} aria-label="ページ送り">
-          {cursor ? <Link href={href()}>最初のページ</Link> : null}
-          {page.nextCursor ? <Link href={href(page.nextCursor)}>次のページ</Link> : null}
-        </nav>
-      ) : null}
-    </>
-  );
-}
-
-async function loadList(params: ScreenSearchParams, view: View, viewer: Viewer) {
+async function loadList(params: ScreenSearchParams, publication: boolean, viewer: Viewer) {
   try {
     if (params.view !== undefined && params.view !== "publication") throw new ApiError("BAD_REQUEST");
-    const query = new URLSearchParams();
-    for (const [name, value] of Object.entries(params)) {
-      if (Array.isArray(value)) throw new ApiError("BAD_REQUEST");
-      if (name !== "view" && value !== undefined) query.set(name, value);
-    }
-    const url = new URL(`http://app${listPath}?${query}`);
-    if (view === "publication") {
-      const input = parseAdminEventQuery(url);
+    const url = readAdminListUrl(listPath, params);
+    if (publication) {
+      const input = parseAdminEventQuery(url.apiUrl);
       const { data, page } = await readForScreen(async (db) => {
         await syncEndedEventRequests(db);
         const referenceTime = new Date();
         return readAdmin(db, viewer.userId, (tx, current) => listAdminEvents(tx, current, input, referenceTime));
       });
-      return { kind: "publication", input, items: data.items, page } as const;
+      return { kind: "publication", url, items: data.items, page } as const;
     }
-    const input = parseAdminEventRequestQuery(url);
+    const input = parseAdminEventRequestQuery(url.apiUrl);
     const { data, page } = await readForScreen(async (db) => {
       await syncEndedEventRequests(db);
       const referenceTime = new Date();
       return readAdmin(db, viewer.userId, (tx, current) => listAdminEventRequests(tx, current, input, referenceTime));
     });
-    return { kind: "review", input, items: data.items, page } as const;
+    return { kind: "review", url, status: input.status, items: data.items, page } as const;
   } catch (error) {
     if (!(error instanceof ApiError)) throw error;
     return { kind: "invalid", message: error.code === "INVALID_CURSOR" ? "一覧の続きを表示できませんでした。"
@@ -104,78 +69,104 @@ async function loadList(params: ScreenSearchParams, view: View, viewer: Viewer) 
   }
 }
 
+/** 開催日時。管理者だけが見る一覧のため、カレンダーの形の日付を使わず文字で示す（§9.14）。 */
+function EventDate({ startsAt, endsAt }: { startsAt: string; endsAt: string | null }) {
+  return (
+    <span>
+      開催 <time dateTime={htmlDateTime(startsAt)}>{formatEventDay(startsAt)} {formatTime(startsAt)}</time>〜
+      {endsAt ? <time dateTime={htmlDateTime(endsAt)}>{formatEventEnd({ startsAt, endsAt })}</time> : null}
+    </span>
+  );
+}
+
+/**
+ * 審査できない承認待ちのラベル。開催日の修正待ちは「要開催日修正」で分かるため、ほかの理由（自分の申請、公開本体の終了・中止）の
+ * ときだけ付ける。
+ */
+function BlockedBadge({ row, viewerId }: { row: AdminEventRequestRow; viewerId: string }) {
+  if (row.request.status !== "pending" || row.canReview) return null;
+  if (row.applicant.userId === viewerId) return <StatusBadge tone="neutral">自分の申請・審査不可</StatusBadge>;
+  return row.request.needsDateCorrection ? null : <StatusBadge tone="neutral">審査不可</StatusBadge>;
+}
+
+/** AD-06 イベントの審査・公開管理の一覧（docs/DESIGN.md §9.14）。形はお知らせの審査（AD-04）と同じ。 */
 export default async function AdminEventsPage({ searchParams }: { searchParams: Promise<ScreenSearchParams> }) {
   const params = await searchParams;
   const { viewer, shell, access } = await requireAdminScreen("any", listPath, params);
-  if (access === "denied") return <AppShell viewer={shell}><AdminAccessDenied /></AppShell>;
+  if (access === "denied") return <AppShell viewer={shell} bleed><AdminAccessDenied /></AppShell>;
 
-  const view = params.view === "publication" ? "publication" : "review";
-  const result = await loadList(params, view, viewer);
-  let content: ReactNode;
-  if (result.kind === "publication") {
-    const { input, page, items } = result;
-    content = (
-      <>
-        <Filters label="公開状態" values={["all", "public", "hidden"] as const} current={input.publicationState}
-          labels={{ all: "すべて", public: publicationLabels.public, hidden: publicationLabels.hidden }}
-          href={(publicationState) => listHref({ view, publicationState })} />
-        <List title="公開管理一覧" page={page} cursor={input.cursor}
-          href={(cursor) => listHref({ view, publicationState: input.publicationState, ...(cursor ? { cursor } : {}) })}>
-          {items.map((event) => (
-            <li className={styles.listItem} key={event.id}>
-              <span className={publicationBadge[event.publicationState]}>{publicationLabels[event.publicationState]}</span>
-              {event.holdingState ? (
-                <span className={holdingBadge[event.holdingState]}>{holdingLabels[event.holdingState]}</span>
-              ) : null}
-              <Link className={styles.itemLink} href={`${listPath}/${event.id}`}>{event.title}</Link>
-              <span className={styles.meta}>{originLabels[event.originKind]} · 開始 <time dateTime={htmlDateTime(event.startsAt)}>{formatDateTime(event.startsAt)}</time>
-                {event.pendingRequest ? " · 編集申請あり" : ""}</span>
-            </li>
-          ))}
-        </List>
-      </>
-    );
-  } else if (result.kind === "review") {
-    const { input, page, items } = result;
-    content = (
-      <>
-        <Filters label="審査状況" values={["pending", "approved", "rejected", "all"] as const}
-          current={input.status} labels={{ pending: reviewLabels.pending, approved: reviewLabels.approved,
-            rejected: reviewLabels.rejected, all: "すべて（取り下げ済みを含む）" }}
-          href={(status) => listHref({ status, kind: input.kind })} />
-        <Filters label="申請種別" values={["all", "new", "edit"] as const} current={input.kind}
-          labels={{ all: "すべて", ...requestKindLabels }} href={(kind) => listHref({ status: input.status, kind })} />
-        <List title="審査一覧" page={page} cursor={input.cursor}
-          href={(cursor) => listHref({ status: input.status, kind: input.kind, ...(cursor ? { cursor } : {}) })}>
-          {items.map(({ request, title, canReview }) => (
-            <li className={styles.listItem} key={request.id}>
-              <span className={reviewBadge[request.status]}>{reviewLabels[request.status]}</span>
-              {request.needsDateCorrection ? <span className={statusBadgeClassName("danger")}>要開催日修正</span> : null}
-              <Link className={styles.itemLink} href={`${listPath}/${request.resourceId}?request=${request.id}`}>{title}</Link>
-              <span className={styles.meta}>{requestKindLabels[request.kind]} · <time dateTime={htmlDateTime(request.submittedAt)}>{formatDateTime(request.submittedAt)}</time>
-                {request.status === "pending" && !canReview ? " · 審査不可" : ""}</span>
-            </li>
-          ))}
-        </List>
-      </>
+  const publication = params.view === "publication";
+  const result = await loadList(params, publication, viewer);
+
+  let filter: ReactNode;
+  if (publication) {
+    const state = selectedOption(params, "publicationState", stateOptions, "all");
+    filter = (
+      <AdminFilter key={`publication-${state}`} path={listPath} label="公開管理の絞り込み" hidden={{ view: "publication" }}
+        summary={state === "all" ? "すべての公開状態" : stateOptions.find(({ value }) => value === state)!.label}
+        applied={state !== "all"}
+        fields={[{ name: "publicationState", legend: "公開状態", value: state, options: stateOptions }]} />
     );
   } else {
-    content = (
-      <div className={styles.formError} role="alert">
-        <p>{result.message}</p>
-        <Link href={view === "publication" ? listHref({ view }) : listPath}>最初のページを表示する</Link>
-      </div>
+    const status = selectedOption(params, "status", statusOptions, "pending");
+    const kind = selectedOption(params, "kind", kindOptions, "all");
+    filter = (
+      <AdminFilter key={`review-${status}-${kind}`} path={listPath} label="申請の絞り込み"
+        summary={`${status === "all" ? "すべての審査状況" : statusOptions.find(({ value }) => value === status)!.label}・${
+          kind === "all" ? "すべての申請種別" : kindOptions.find(({ value }) => value === kind)!.label}`}
+        applied={status !== "pending" || kind !== "all"}
+        fields={[
+          { name: "status", legend: "審査状況", value: status, options: statusOptions },
+          { name: "kind", legend: "申請種別", value: kind, options: kindOptions },
+        ]} />
     );
   }
 
   return (
-    <AppShell viewer={shell}>
-      <div className={styles.page}>
-        <h1 className={styles.title}>イベントの審査・公開管理</h1>
-        <Filters label="管理メニュー" values={["review", "publication"] as const} current={view}
-          labels={{ review: "申請審査", publication: "公開管理" }}
-          href={(value) => value === "review" ? listPath : listHref({ view: value })} />
-        <section className={styles.card} aria-label={view === "publication" ? "公開管理" : "申請審査"}>{content}</section>
+    <AppShell viewer={shell} bleed>
+      <AdminHeader label="REVIEW" title="イベントの審査・公開管理" backHref="/admin" backLabel="管理エリアへ" />
+      <div className={listStyles.page}>
+        <AdminTabs label="イベントの管理メニュー" tabs={[
+          { href: listPath, label: "申請審査", current: !publication },
+          { href: publicationPath, label: "公開管理", current: publication },
+        ]} />
+        {filter}
+        {result.kind === "invalid" ? (
+          <AdminListError message={result.message} firstHref={publication ? publicationPath : listPath} />
+        ) : result.kind === "publication" ? (
+          <AdminResults heading="イベント" emptyTitle="条件に合うイベントはありません。" pagerLabel="公開管理の一覧のページ"
+            url={result.url} page={result.page}>
+            {result.items.map(({ event, author, endsAt }) => (
+              <AdminRow key={event.id} href={`${listPath}/${event.id}`} title={event.title} badges={<>
+                <StatusBadge tone={publicationBadges[event.publicationState].tone}>{publicationBadges[event.publicationState].text}</StatusBadge>
+                {event.holdingState ? <HoldingBadge state={event.holdingState} /> : null}
+                {event.pendingRequest ? <StatusBadge tone="info">編集申請あり</StatusBadge> : null}
+              </>}>
+                <span className={listStyles.author}>{author.displayName}（{originLabels[event.originKind]}）</span>
+                <EventDate startsAt={event.startsAt} endsAt={endsAt} />
+              </AdminRow>
+            ))}
+          </AdminResults>
+        ) : (
+          <AdminResults heading={result.status === "all" ? "すべての申請" : `${reviewBadges[result.status].text}の申請`}
+            note={result.status === "pending" ? "受付の古い順に表示しています。" : undefined}
+            emptyTitle={result.status === "pending" && params.kind !== "new" && params.kind !== "edit"
+              ? "承認待ちの申請はありません。" : "条件に合う申請はありません。"}
+            pagerLabel="申請の一覧のページ" url={result.url} page={result.page}>
+            {result.items.map((row) => (
+              <AdminRow key={row.request.id} href={`${listPath}/${row.request.resourceId}?request=${row.request.id}`} title={row.title} badges={<>
+                <StatusBadge tone={reviewBadges[row.request.status].tone}>{reviewBadges[row.request.status].text}</StatusBadge>
+                <StatusBadge tone="info">{requestKindLabels[row.request.kind]}</StatusBadge>
+                {row.request.needsDateCorrection ? <StatusBadge tone="danger">要開催日修正</StatusBadge> : null}
+                <BlockedBadge row={row} viewerId={viewer.userId} />
+              </>}>
+                <span className={listStyles.author}>{row.applicant.displayName}（{originLabels[row.originKind]}）</span>
+                <EventDate startsAt={row.startsAt} endsAt={row.endsAt} />
+                <span>受付 <NoticeDate value={row.request.submittedAt} detailed /></span>
+              </AdminRow>
+            ))}
+          </AdminResults>
+        )}
       </div>
     </AppShell>
   );

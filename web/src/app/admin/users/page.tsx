@@ -25,7 +25,7 @@ const userFilters = [
 export default async function AdminUsersPage({ searchParams }: { searchParams: Promise<ScreenSearchParams> }) {
   const params = await searchParams;
   const { viewer, shell, access } = await requireAdminScreen("any", path, params);
-  const denied = <AppShell viewer={shell}><AdminAccessDenied /></AppShell>;
+  const denied = <AppShell viewer={shell} bleed><AdminAccessDenied /></AppShell>;
   if (access === "denied") return denied;
 
   const filters = new URLSearchParams();

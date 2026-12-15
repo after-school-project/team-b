@@ -1,0 +1,122 @@
+/*
+ * 管理エリアの一覧と詳細に共通の部分（docs/DESIGN.md §9.13・§9.14、基準のモックの AdminNotices.module.css）。
+ * 一覧の行・タブ・空の状態は notices/notices.module.css、詳細の左右の面は me/notices/my-notices.module.css を使い、
+ * ここには管理エリアだけのもの（帯の上の戻るリンク、一覧の注記、右の面の操作と案内）を置く。
+ */
+
+/* ネイビーの帯の上に置く戻るリンク。文字と矢印は帯の文字色（白）にする。 */
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-min-size);
+  color: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.back:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.listNote {
+  margin: calc(var(--space-2) * -1) 0 var(--space-4);
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+/* 右の面が長くても、左の案内と内容の面を縦に引き伸ばさない。 */
+.main {
+  align-content: start;
+}
+
+/* ---------- 右の面（審査・公開管理） ---------- */
+
+.side {
+  display: grid;
+  gap: var(--space-4);
+}
+
+/* my-notices.module.css の .summaryList の余白より優先させるため、要素名を付ける（読み込み順に頼らない）。 */
+section.side > * {
+  margin-block: 0;
+}
+
+/* 成功の案内。左端の線は付けない（§8.5）。 */
+.success {
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-success);
+  background: var(--color-success-bg);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* 競合・失敗の案内。左端の線を付ける（§8.5）。 */
+.alert {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--color-danger);
+  color: var(--color-danger);
+  background: var(--color-danger-bg);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.alert p {
+  margin: 0;
+}
+
+.success:focus,
+.alert:focus {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* 審査・変更できない理由。 */
+.blocked {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+  color: var(--color-heading);
+  background: var(--color-surface);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.7;
+}
+
+.actionForm {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.formLead {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+/* 却下は、主な操作（承認）から線と余白で離す（§10）。 */
+.rejection {
+  display: grid;
+  gap: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.fullButton {
+  width: 100%;
+}
+
+.sideLink {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.sideLink a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-min-size);
+}

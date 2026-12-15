@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { createEventRequests, createEvents, eventRequestsOf, eventRevisionsOf, removeEvents } from "./database";
 import { canonicalOrigin, routeFormSignIn, signIn } from "./session";
@@ -642,7 +643,10 @@ test("管理者はモバイル幅・キーボードでイベント申請を審�
 
     await page.goto("/admin");
     await page.getByRole("link", { name: /イベントの審査/ }).press("Enter");
-    await page.getByRole("link", { name: "新規申請", exact: true }).press("Enter");
+    await page.locator("summary", { hasText: "絞り込み" }).press("Enter");
+    await page.getByRole("radio", { name: "新規申請" }).check();
+    await page.getByRole("button", { name: "適用" }).press("Enter");
+    await expect(page.getByRole("heading", { level: 2, name: /^承認待ちの申請 \d+件$/ })).toBeFocused();
     await page.getByRole("link", { name: `${marker} 承認する説明会` }).press("Enter");
     await expect(page).toHaveURL(new RegExp(`/admin/events/${approve.eventId}\\?request=${approve.requestId}$`));
     await expect(page.getByRole("heading", { name: `${marker} 承認する説明会` })).toBeVisible();
@@ -659,8 +663,61 @@ test("管理者はモバイル幅・キーボードでイベント申請を審�
     await page.getByRole("button", { name: "公開状態に戻す" }).press("Enter");
     await expect(page.getByText("イベントを公開状態に戻しました。")).toBeFocused();
     await page.getByRole("link", { name: "公開管理一覧へ" }).press("Enter");
-    await expect(page.getByRole("heading", { name: /公開管理一覧/ })).toBeVisible();
+    await expect(page).toHaveURL("/admin/events?view=publication");
+    await expect(page.getByRole("heading", { level: 2, name: /^イベント \d+件$/ })).toBeVisible();
     await expect(page.getByRole("link", { name: `${marker} 承認する説明会` })).toBeVisible();
+  } finally {
+    await removeEvents(marker);
+  }
+});
+
+test("Issue #141 ほかの管理者が先に審査した申請は、競合を案内して最新の内容を読み込める", async ({ page, baseURL }) => {
+  const marker = `e2e-event-conflict-${Date.now()}`;
+  const origin = canonicalOrigin ?? new URL(baseURL!).origin;
+  try {
+    const [{ eventId, requestId }] = await createEventRequests(marker, [{ title: "競合する説明会", status: "pending" }]);
+    await signIn(page, baseURL!, "poc_school");
+    await page.route("**/api/v1/admin/**", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      await route.fulfill({ response: await route.fetch({ headers: { ...await route.request().allHeaders(), origin } }) });
+    });
+    await page.goto(`/admin/events/${eventId}?request=${requestId}`);
+    const approve = page.getByRole("button", { name: "承認する" });
+    await expect(approve).toBeVisible();
+    const response = await page.request.post(`/api/v1/admin/event-requests/${requestId}/decision`, {
+      headers: { Origin: origin, "Idempotency-Key": randomUUID() },
+      data: { expectedVersion: 1, decision: "reject", reason: "先に審査しました。" },
+    });
+    expect(response.status()).toBe(200);
+
+    await approve.click();
+    await expect(page.getByRole("alert").filter({ hasText: "内容が更新されています。最新の内容を確認してください。" })).toBeFocused();
+    await page.getByRole("button", { name: "最新の内容を読み込む" }).press("Enter");
+    await expect(page.getByText("却下済み", { exact: true })).toBeVisible();
+    await expect(page.getByText("先に審査しました。")).toBeVisible();
+    await expect(approve).toHaveCount(0);
+  } finally {
+    await removeEvents(marker);
+  }
+});
+
+test("Issue #141 管理者の審査一覧をページ送りし、前のページへ戻れる", async ({ page, baseURL }) => {
+  const marker = `e2e-admin-event-pages-${Date.now()}`;
+  try {
+    await createEventRequests(marker, Array.from({ length: 21 }, (_, index) =>
+      ({ title: `ページ送り ${String(index).padStart(2, "0")}`, status: "pending" as const })));
+    await signIn(page, baseURL!, "poc_s_mgr");
+    await page.goto("/admin/events");
+    const results = page.getByRole("heading", { level: 2, name: /^承認待ちの申請 \d+件$/ });
+    const pager = page.getByRole("navigation", { name: "申請の一覧のページ" });
+    await expect(pager).toContainText(/全\d+件中 1〜20件目/);
+    await pager.getByRole("link", { name: /^次へ/ }).press("Enter");
+    await expect(page).toHaveURL(/\/admin\/events\?cursor=[^&]+&page=2$/);
+    await expect(results).toBeFocused();
+    await expect(pager).toContainText(/全\d+件中 21〜/);
+    await pager.getByRole("link", { name: /^前へ/ }).press("Enter");
+    await expect(page).toHaveURL("/admin/events");
+    await expect(results).toBeFocused();
   } finally {
     await removeEvents(marker);
   }

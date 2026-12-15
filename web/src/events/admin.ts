@@ -10,7 +10,7 @@ import { noCapabilities } from "@/auth/capabilities";
 import type { db } from "@/db/client";
 import { eventRequests, eventRevisions, events } from "@/db/content-schema";
 import { communityUsers, profileRevisions, profiles } from "@/db/schema";
-import { authorView, type RequestSummary } from "@/notices/notices";
+import { authorView, type PublicAuthor, type RequestSummary } from "@/notices/notices";
 import { eventContentView } from "./event-detail";
 import {
   eventEffectiveEndSql, eventExactEndsAt, eventHoldingStateSql, resolveEventHoldingState, type HoldingState,
@@ -118,8 +118,19 @@ const listSyncBudgetMs = 2_000;
 /** これより短いロック待ちでは同期を試みず、見送る。 */
 const minLockTimeoutMs = 20;
 
-/** 審査一覧の1行。API は `request` だけを返し、題名と操作可否は画面の表示に使う。 */
-export type AdminEventRequestRow = { request: RequestSummary; title: string; canReview: boolean };
+/** 審査一覧の1行。API は `request` だけを返し、題名・申請者・開催日時と操作可否は画面の表示に使う。 */
+export type AdminEventRequestRow = {
+  request: RequestSummary;
+  title: string;
+  applicant: PublicAuthor;
+  originKind: EventRow["originKind"];
+  startsAt: string;
+  endsAt: string | null;
+  canReview: boolean;
+};
+
+/** 公開管理一覧の1行。API は `event` だけを返し、主催者と指定された終了日時は画面の表示に使う。 */
+export type AdminEventRow = { event: ManagedEventListItem; author: PublicAuthor; endsAt: string | null };
 
 /**
  * API-AE-01。有効な両管理者が申請を探す。承認待ちは元の受付日時の古い順、それ以外は新しい順（API設計書 §3）。
@@ -152,15 +163,22 @@ export async function listAdminEventRequests(
     rows: (where, take) => reader.select({
       request: eventRequests,
       authorId: events.authorId,
+      authorName: profileRevisions.displayName,
+      authorProfileState: communityUsers.profileState,
+      originKind: events.originKind,
       publicRevisionId: events.publicRevisionId,
       title: eventRevisions.title,
       startsAt: eventRevisions.startsAt,
+      endsAt: eventRevisions.endsAt,
       holdingState: reviewHoldingState(referenceTime),
       cursorAt: cursorTimestamp(eventRequests.submittedAt),
     }).from(eventRequests)
       .innerJoin(events, eq(events.id, eventRequests.eventId))
       .innerJoin(eventRevisions, eq(eventRevisions.id, eventRequests.revisionId))
       .leftJoin(publicRevision, eq(publicRevision.id, events.publicRevisionId))
+      .innerJoin(communityUsers, eq(communityUsers.userId, events.authorId))
+      .innerJoin(profiles, eq(profiles.userId, events.authorId))
+      .innerJoin(profileRevisions, eq(profileRevisions.id, profiles.currentRevisionId))
       .where(where).orderBy(order(eventRequests.submittedAt), order(eventRequests.id)).limit(take),
     count: async (where) => {
       const [row] = await reader.select({ total: count() }).from(eventRequests)
@@ -171,6 +189,10 @@ export async function listAdminEventRequests(
     toItem: (row) => ({
       request: eventRequestSummary(row, referenceTime),
       title: row.title,
+      applicant: authorView(row.authorId, row.authorName, row.authorProfileState),
+      originKind: row.originKind,
+      startsAt: row.startsAt.toISOString(),
+      endsAt: row.endsAt?.toISOString() ?? null,
       canReview: canReview(viewer, row, referenceTime),
     }),
   });
@@ -184,9 +206,18 @@ export async function listAdminEventRequests(
 export async function loadAdminEventRequest(
   reader: AccessReader, viewer: Viewer, requestId: string, referenceTime: Date, eventId?: string,
 ): Promise<EventReviewRequest> {
+  return (await loadAdminEventRequestScreen(reader, viewer, requestId, referenceTime, eventId)).request;
+}
+
+/** 申請詳細の画面（AD-07）の値。API の `request` に、画面だけで示す主催区分と今の強制非表示の有無を添える。 */
+export async function loadAdminEventRequestScreen(
+  reader: AccessReader, viewer: Viewer, requestId: string, referenceTime: Date, eventId?: string,
+): Promise<{ request: EventReviewRequest; originKind: EventRow["originKind"]; hidden: boolean }> {
   requireAdmin(viewer, "any");
   const [row] = await reader.select({
     request: eventRequests,
+    originKind: events.originKind,
+    forcedHiddenAt: events.forcedHiddenAt,
     revision: eventRevisions,
     exactEndsAt: eventExactEndsAt,
     authorId: events.authorId,
@@ -206,12 +237,16 @@ export async function loadAdminEventRequest(
   if (!row) throw new ApiError("NOT_FOUND");
   const startsAt = row.revision.startsAt;
   return {
-    ...eventRequestSummary({ request: row.request, startsAt }, referenceTime),
-    content: eventContentView(row.revision, row.exactEndsAt),
-    applicant: authorView(row.authorId, row.authorName, row.authorProfileState),
-    decisionReason: row.request.decisionReason,
-    withdrawalReason: row.request.withdrawalReason,
-    capabilities: { ...noCapabilities, canReview: canReview(viewer, { ...row, startsAt }, referenceTime) },
+    request: {
+      ...eventRequestSummary({ request: row.request, startsAt }, referenceTime),
+      content: eventContentView(row.revision, row.exactEndsAt),
+      applicant: authorView(row.authorId, row.authorName, row.authorProfileState),
+      decisionReason: row.request.decisionReason,
+      withdrawalReason: row.request.withdrawalReason,
+      capabilities: { ...noCapabilities, canReview: canReview(viewer, { ...row, startsAt }, referenceTime) },
+    },
+    originKind: row.originKind,
+    hidden: row.forcedHiddenAt !== null,
   };
 }
 
@@ -242,7 +277,7 @@ export async function listAdminEvents(
   viewer: Viewer,
   { publicationState: state, cursor, limit }: ReturnType<typeof parseAdminEventQuery>,
   referenceTime: Date,
-): Promise<{ data: { items: ManagedEventListItem[] }; page: PageInfo }> {
+): Promise<{ data: { items: AdminEventRow[] }; page: PageInfo }> {
   requireAdmin(viewer, "any");
   const filters = { all: undefined, public: isNull(events.forcedHiddenAt), hidden: isNotNull(events.forcedHiddenAt) };
   const codec = createCursorCodec({
@@ -260,8 +295,13 @@ export async function listAdminEvents(
       startsAt: eventRevisions.startsAt,
       endsAt: eventRevisions.endsAt,
       exactEndsAt: eventExactEndsAt,
+      authorName: profileRevisions.displayName,
+      authorProfileState: communityUsers.profileState,
       cursorAt: cursorTimestamp(events.createdAt),
     }).from(events).innerJoin(eventRevisions, eq(eventRevisions.id, events.publicRevisionId))
+      .innerJoin(communityUsers, eq(communityUsers.userId, events.authorId))
+      .innerJoin(profiles, eq(profiles.userId, events.authorId))
+      .innerJoin(profileRevisions, eq(profileRevisions.id, profiles.currentRevisionId))
       .where(where).orderBy(desc(events.createdAt), desc(events.id)).limit(take),
     count: async (where) => {
       const [row] = await reader.select({ total: count() }).from(events).where(where);
@@ -271,25 +311,29 @@ export async function listAdminEvents(
     toItem: (row) => row,
   });
   const requests = await requestsForEvents(reader, rows.map(({ event }) => event.id));
-  const items = rows.map(({ event, ...revision }): ManagedEventListItem => {
+  const items = rows.map(({ event, authorName, authorProfileState, ...revision }): AdminEventRow => {
     const { latest, pending } = requests.get(event.id) ?? emptyRequestSet();
     const resolved = resolveEventHoldingState(
       { ...revision, endsAtHasSubmillisecond: revision.exactEndsAt !== null }, event.cancelledAt, referenceTime,
     );
     return {
-      id: event.id,
-      version: event.version,
-      title: revision.title,
-      startsAt: revision.startsAt.toISOString(),
-      effectiveEndsAt: revision.exactEndsAt ?? resolved.effectiveEndsAt.toISOString(),
-      originKind: event.originKind,
-      publicationState: publicationState(event),
-      holdingState: resolved.holdingState,
-      pendingRequest: pending ? eventRequestSummary(pending, referenceTime) : null,
-      latestRequestStatus: latest?.request.status ?? null,
-      createdAt: event.createdAt.toISOString(),
-      updatedAt: event.updatedAt.toISOString(),
-      capabilities: visibilityCapabilities(viewer, event),
+      event: {
+        id: event.id,
+        version: event.version,
+        title: revision.title,
+        startsAt: revision.startsAt.toISOString(),
+        effectiveEndsAt: revision.exactEndsAt ?? resolved.effectiveEndsAt.toISOString(),
+        originKind: event.originKind,
+        publicationState: publicationState(event),
+        holdingState: resolved.holdingState,
+        pendingRequest: pending ? eventRequestSummary(pending, referenceTime) : null,
+        latestRequestStatus: latest?.request.status ?? null,
+        createdAt: event.createdAt.toISOString(),
+        updatedAt: event.updatedAt.toISOString(),
+        capabilities: visibilityCapabilities(viewer, event),
+      },
+      author: authorView(event.authorId, authorName, authorProfileState),
+      endsAt: revision.endsAt?.toISOString() ?? null,
     };
   });
   return { data: { items }, page };

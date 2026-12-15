@@ -788,3 +788,35 @@ it("SEC-01 未認証・停止中の利用者にカテゴリーと一覧の内容
     expect(response.text).not.toContain("access secret");
   }
 });
+
+it("Issue #141 画面の一覧・詳細には申請者・投稿者・初回公開日時を添え、API の応答には含めない", async () => {
+  const { id: noticeId, requestId } = await addNotice({ pendingStatus: "pending" });
+  const { rows: [profile] } = await target.client.query<{ name: string }>(
+    `SELECT r.display_name AS name FROM profiles p JOIN profile_revisions r ON r.id = p.current_revision_id WHERE p.user_id = $1`,
+    [id("poc_a001")]);
+  const author = expect.objectContaining({ userId: id("poc_a001"), displayName: profile.name });
+  const { readAdmin } = await import("../../src/auth/admin");
+  const {
+    listAdminNoticeRequests, listAdminNotices, loadAdminNoticeScreen, parseAdminNoticeQuery, parseAdminNoticeRequestQuery,
+  } = await import("../../src/notices/admin");
+  const { db } = await import("../../src/db/client");
+  const url = new URL("http://app/admin/notices?limit=50");
+  const [requests, notices, screen] = await readAdmin(db, id("poc_school"), async (tx, viewer) => [
+    await listAdminNoticeRequests(tx, viewer, parseAdminNoticeRequestQuery(url)),
+    await listAdminNotices(tx, viewer, parseAdminNoticeQuery(url)),
+    await loadAdminNoticeScreen(tx, viewer, noticeId),
+  ] as const);
+  expect(requests.data.items.find((row) => row.request.id === requestId)).toMatchObject({ applicant: author });
+  expect(notices.data.items.find((row) => row.notice.id === noticeId)).toMatchObject({ author });
+  expect(screen.firstPublishedAt).toEqual(expect.any(String));
+
+  const requestItems = (await get(adminRequestsRoute, adminRequestsPath + "?limit=50", "poc_school", {})).body.data?.items;
+  const noticeItems = (await get(managedNoticesRoute, managedNoticesPath + "?limit=50", "poc_school", {})).body.data?.items;
+  const requestItem = requestItems?.find((item) => item.id === requestId);
+  const noticeItem = noticeItems?.find((item) => item.id === noticeId);
+  const detail = (await get(managedNoticeRoute, `${managedNoticesPath}/${noticeId}`, "poc_school", noticeContext(noticeId))).body.data;
+  expect([requestItem, noticeItem, detail]).not.toContain(undefined);
+  expect(requestItem).not.toHaveProperty("applicant");
+  expect(noticeItem).not.toHaveProperty("author");
+  for (const item of [noticeItem, detail]) expect(item).not.toHaveProperty("firstPublishedAt");
+});

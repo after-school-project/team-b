@@ -92,7 +92,7 @@ export default async function ReportCasePage({ params, searchParams }: {
   const id = uuid.safeParse(rawId);
   const path = `/admin/reports/${encodeURIComponent(rawId)}`;
   const { viewer, shell, access } = await requireAdminScreen("any", path, query);
-  if (access === "denied") return <AppShell viewer={shell}><AdminAccessDenied /></AppShell>;
+  if (access === "denied") return <AppShell viewer={shell} bleed><AdminAccessDenied /></AppShell>;
   if (!id.success) notFound();
   const caseId = id.data;
 
@@ -128,7 +128,7 @@ export default async function ReportCasePage({ params, searchParams }: {
   } catch (error) {
     if (!(error instanceof ApiError)) throw error;
     if (error.code === "NOT_FOUND") notFound();
-    if (error.code === "FORBIDDEN") return <AppShell viewer={shell}><AdminAccessDenied /></AppShell>;
+    if (error.code === "FORBIDDEN") return <AppShell viewer={shell} bleed><AdminAccessDenied /></AppShell>;
     if (error.code !== "INVALID_CURSOR") throw error;
     return <AppShell viewer={shell}><div className={styles.formError} role="alert">
       <p>一覧の続きを表示できませんでした。</p><Link href={path}>案件の詳細に戻る</Link>

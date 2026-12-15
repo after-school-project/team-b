@@ -3,20 +3,24 @@ import Link from "next/link";
 import { loadAdminDashboard } from "@/admin/dashboard";
 import { ApiError } from "@/api/response";
 import { readAdmin } from "@/auth/admin";
-import { matchesScreenRoute } from "@/auth/return-to";
 import { AdminAccessDenied } from "@/components/app-shell/AdminAccessDenied";
 import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAdminScreen } from "@/components/app-shell/screen";
+import { ArrowRightIcon, ChevronRightIcon } from "@/components/icons/Icons";
+import { PageHeader } from "@/components/ui";
+import { cx } from "@/components/ui/cx";
 import { readForScreen } from "@/db/screen-read";
-import { statusBadgeClassName } from "@/components/ui";
-import styles from "./admin.module.css";
-import dashboardStyles from "./user-administration.module.css";
+import styles from "./dashboard.module.css";
 
 export const metadata: Metadata = { title: "管理エリア" };
 
+/**
+ * AD-01 管理ホーム（docs/DESIGN.md §9.6）。対応待ちの件数のカードと管理メニュー。
+ * 項目は、サーバーで確認した権限（`navigation`）で絞り込む。
+ */
 export default async function AdminDashboardPage() {
   const { viewer, shell, access } = await requireAdminScreen("any", "/admin");
-  const denied = <AppShell viewer={shell}><AdminAccessDenied /></AppShell>;
+  const denied = <AppShell viewer={shell} bleed><AdminAccessDenied /></AppShell>;
   if (access === "denied") return denied;
 
   let dashboard;
@@ -40,26 +44,28 @@ export default async function AdminDashboardPage() {
     { enabled: navigation.canViewAuditLogs, href: "/admin/audit-logs", label: "監査ログ" },
   ];
   return (
-    <AppShell viewer={shell}>
+    <AppShell viewer={shell} bleed>
+      <PageHeader label="ADMIN" title="管理エリア" tone="admin" description="申請の審査・公開管理・利用者の管理を行えます。" />
       <div className={styles.page}>
-        <h1 className={styles.title}>管理エリア</h1>
         <section aria-labelledby="pending-work">
           <h2 className={styles.sectionTitle} id="pending-work">対応待ち</h2>
-          <ul className={dashboardStyles.cards}>
+          <ul className={styles.cards}>
             {cards.filter(({ enabled }) => enabled).map(({ href, label, count }) => (
-              <li key={href} className={styles.card}>
-                {matchesScreenRoute(href) ? <Link className={styles.itemLink} href={href}>{label}</Link>
-                  : <p className={styles.text}>{label}<span className={statusBadgeClassName("info")}>準備中</span></p>}
-                <p className={dashboardStyles.total}>{count}件</p>
+              <li key={href} className={cx(styles.card, count === 0 && styles.cardClear)}>
+                <Link className={styles.cardLink} href={href}>{label}</Link>
+                <p className={styles.cardCount}><span className={styles.number}>{count}</span>件</p>
+                <ArrowRightIcon className={styles.cardArrow} size={20} />
               </li>
             ))}
           </ul>
         </section>
-        <nav className={styles.card} aria-labelledby="admin-menu">
+        <nav aria-labelledby="admin-menu">
           <h2 className={styles.sectionTitle} id="admin-menu">管理メニュー</h2>
-          <ul className={dashboardStyles.menu}>
+          <ul className={styles.menuList}>
             {menu.filter(({ enabled }) => enabled).map(({ href, label }) => (
-              <li key={href}><Link className={styles.itemLink} href={href}>{label}</Link></li>
+              <li key={href}>
+                <Link className={styles.menuLink} href={href}>{label}<ChevronRightIcon size={20} /></Link>
+              </li>
             ))}
           </ul>
         </nav>

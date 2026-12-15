@@ -130,17 +130,26 @@ test("管理者がモバイル幅で申請詳細を開き、キーボードで�
     if (route.request().method() !== "POST") return route.continue();
     await route.fulfill({ response: await route.fetch({ headers: { ...await route.request().allHeaders(), origin } }) });
   });
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 320, height: 844 });
   await page.goto("/notices");
   await page.getByRole("link", { name: "お知らせの審査・公開管理" }).press("Enter");
-  await page.getByRole("link", { name: "新規申請", exact: true }).press("Enter");
+  // 絞り込みは既定の条件（承認待ち・すべて）では閉じている。適用すると結果の見出しへ移る。
+  const filters = page.locator("summary", { hasText: "絞り込み" });
+  await expect(filters).toContainText("承認待ち・すべての申請種別");
+  await filters.press("Enter");
+  await page.getByRole("radio", { name: "新規申請" }).check();
+  await page.getByRole("button", { name: "適用" }).press("Enter");
+  await expect(page).toHaveURL(/\/admin\/notices\?(?=.*kind=new)/);
+  await expect(page.getByRole("heading", { level: 2, name: /^承認待ちの申請 \d+件$/ })).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await page.getByRole("link", { name: title }).press("Enter");
+  await expect(page.getByRole("heading", { level: 1, name: "新規申請" })).toBeVisible();
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
   await expect(page.getByText("公開前のお知らせ本文。")).toBeVisible();
   const rejectionReason = page.getByRole("textbox", { name: /却下の理由/ });
   await expect(rejectionReason).toHaveValue("");
   await expect(rejectionReason).toHaveAccessibleDescription(/却下した場合に限り、入力した理由を本人に通知します。/);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 
   await page.getByRole("button", { name: "承認する" }).press("Enter");
   await expect(page.getByText("お知らせの申請を承認しました。")).toBeFocused();
@@ -153,7 +162,8 @@ test("管理者がモバイル幅で申請詳細を開き、キーボードで�
   await expect(page.getByText("お知らせを公開状態に戻しました。")).toBeFocused();
   await expect(page.getByText("公開中", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "公開管理一覧へ" }).press("Enter");
-  await expect(page.getByRole("heading", { name: /公開管理一覧/ })).toBeVisible();
+  await expect(page).toHaveURL("/admin/notices?view=publication");
+  await expect(page.getByRole("heading", { level: 2, name: /^お知らせ \d+件$/ })).toBeVisible();
   await expect(page.getByRole("link", { name: title })).toBeVisible();
 });
 
