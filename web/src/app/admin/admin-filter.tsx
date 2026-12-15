@@ -26,7 +26,7 @@ export function AdminFilter({ path, label, hidden = {}, summary, applied, fields
   label: string;
   /** 一緒に送る固定の値（表示中のタブなど）。 */
   hidden?: Record<string, string>;
-  summary: string;
+  summary: ReactNode;
   applied: boolean;
   fields: readonly AdminFilterField[];
   children?: ReactNode;

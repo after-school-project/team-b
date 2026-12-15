@@ -193,6 +193,9 @@ test("Issue #141 学校管理者のみ引継ぎ待ちを開け、先に再割当
     await page.setViewportSize({ width: 320, height: 812 });
     await signIn(page, baseURL!, "poc_school");
     await useCanonicalOrigin(page, baseURL!, "**/api/v1/admin/report-cases/**");
+    await page.goto(`/admin/reports?assigneeId=${"W".repeat(32)}`);
+    await expect(page.getByText("条件に一致する案件はありません。")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
     await page.goto("/admin/reports");
     await page.getByRole("link", { name: "引継ぎ待ち", exact: true }).press("Enter");
     await expect(page.getByText("受付の古い順に表示しています。")).toBeVisible();

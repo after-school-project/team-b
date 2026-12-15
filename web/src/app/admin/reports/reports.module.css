@@ -2,6 +2,10 @@
   max-width: 20rem;
 }
 
+.filterSummary {
+  overflow-wrap: anywhere;
+}
+
 .facts {
   display: grid;
   gap: var(--space-3);

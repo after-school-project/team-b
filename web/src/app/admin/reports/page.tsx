@@ -94,7 +94,7 @@ export default async function ReportCasesPage({ searchParams }: { searchParams: 
           ]} />
         ) : null}
         <AdminFilter key={`${tabPath}:${status}:${priority}:${targetType}:${assigneeId}`} path={path} label="通報案件の絞り込み"
-          hidden={handoffs ? { tab: "handoff" } : undefined} summary={summary}
+          hidden={handoffs ? { tab: "handoff" } : undefined} summary={<span className={reportStyles.filterSummary}>{summary}</span>}
           applied={status !== defaultStatus || Boolean(priority || targetType || assigneeId)} fields={[
             { name: "status", legend: "対応状態", value: status, options: statusOptions },
             { name: "priority", legend: "優先度", value: priority, options: priorityOptions },
