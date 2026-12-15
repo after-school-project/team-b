@@ -425,7 +425,7 @@ export async function removeEvents(marker: string) {
   });
 }
 
-type NewNotification ={ message: string; read?: boolean; minutesAgo?: number };
+type NewNotification = { message: string; read?: boolean; minutesAgo?: number };
 
 /**
  * 利用者宛ての通知を、event_key に目印を付けて作る。対象は受信者本人のプロフィール（profile_hidden）にして、
@@ -441,6 +441,18 @@ export async function createNotifications(username: string, marker: string, noti
         notification.minutesAgo ?? index]);
     }
   });
+}
+
+/** 回答を対象とする通知（qa_answer_created）を1件作る。`removeNotifications` か、質問と一緒に `removeQuestions` で消える。 */
+export async function createAnswerNotification(username: string, marker: string, responseId: string, message: string) {
+  const recipientId = await userIdOf(username);
+  await withDatabase((client) => client.query(`INSERT INTO notifications (recipient_id, kind, qa_response_id, event_key, public_message)
+    VALUES ($1, 'qa_answer_created', $2, $3, $4)`, [recipientId, responseId, `e2e-notification:${marker}:answer`, message]));
+}
+
+/** 回答等を管理者による非表示の状態にする。 */
+export async function hideResponse(responseId: string) {
+  await withDatabase((client) => client.query("UPDATE qa_responses SET forced_hidden_at = now() WHERE id = $1", [responseId]));
 }
 
 export async function removeNotifications(marker: string) {

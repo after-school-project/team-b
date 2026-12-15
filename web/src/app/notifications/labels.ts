@@ -18,7 +18,7 @@ export const kindLabels: Record<NotificationKind, string> = {
 
 /**
  * 遷移できない通知の対象の状態案内（画面遷移設計書 §4）。対象の題名・本文は表示しない。
- * 「対象を表示する」を押したときに状態が変わっていた場合の案内にも使う。
+ * 通知の行を押したときに状態が変わっていた場合の案内にも使う。
  */
 export const targetStateNotes: Record<Exclude<TargetState, "available">, string> = {
   withdrawn: "この通知の申請は取り下げられたため、内容を表示できません。",
@@ -38,7 +38,7 @@ const stateOnlyStates: ReadonlySet<TargetState> = new Set(["not_available", "wit
 export const pendingScreenNote = "この通知の遷移先の画面は準備中です。";
 
 /**
- * 一覧の通知に「対象を表示する」を出すか。対象へ遷移でき、遷移先の画面が実装済みのものだけ。
+ * 通知の行を押して対象を開けるか。対象へ遷移でき、遷移先の画面が実装済みのものだけ。
  * 画面がない遷移先はサーバーが not_available にするが、画面でも同じ一覧（`implementedScreenRoutes`）で確かめる。
  */
 export function canOpenTarget(kind: NotificationKind, state: TargetState): boolean {

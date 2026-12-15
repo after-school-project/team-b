@@ -1,5 +1,6 @@
 /*
- * GE-05 自分のQ&A。docs/DESIGN.md §8.3・§9.9 と、基準のモックの MyQuestions.module.css に従う。
+ * GE-05 自分のQ&A。通知一覧（GE-06）も、ページの枠・タブ・件数・空状態・エラーの案内に使う。
+ * docs/DESIGN.md §8.3・§9.9 と、基準のモックの MyQuestions.module.css に従う。
  * 一覧の行は Q&A一覧（QA-01）と同じ形で、題名の下に本文の冒頭を足す。種類の絞り込みは下線のタブ。
  */
 
@@ -49,6 +50,11 @@
 
 .kinds a:hover {
   color: var(--color-heading);
+}
+
+/* 横にスクロールする枠はフォーカスの枠の外側を切ってしまうため、内側に出す。 */
+.kinds a:focus-visible {
+  outline-offset: -3px;
 }
 
 /* 表示中の種類は、色だけでなく下の線と太さでも示す。 */

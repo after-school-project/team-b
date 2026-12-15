@@ -1,0 +1,236 @@
+/*
+ * 通知の行（docs/DESIGN.md §8.3・§9.2・§9.10）。ホームの「最新の通知」（GE-01）と通知一覧（GE-06）で共有する。
+ * 通知一覧だけの違い（.full）は、理由の全文・開けなかったときの案内の面・見出しのフォーカスの枠。
+ */
+
+.list {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--color-border);
+  list-style: none;
+}
+
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px;
+  grid-template-areas:
+    "meta chevron"
+    "main chevron"
+    "action action";
+  column-gap: var(--space-4);
+  row-gap: var(--space-1);
+  align-items: center;
+  padding: var(--space-4) var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  transition: background-color var(--duration-fast) ease;
+}
+
+/* ホバー中だけの薄い背景（補助背景の70%。コントラストの対象外。付録A）。補助背景の上では、置く側が白を指定する。 */
+.row:hover {
+  background: var(--notification-row-hover, rgb(238 245 250 / 70%));
+}
+
+/* 対象を開けない通知は押せないため、ホバーで背景を変えない。 */
+.static:hover {
+  background: transparent;
+}
+
+/* 行全体を押せるため、フォーカスの枠は行の内側に出す。 */
+.row:has(.link:focus-visible) {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -3px;
+}
+
+.meta {
+  grid-area: meta;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.date {
+  font-family: var(--font-display);
+  letter-spacing: 0.02em;
+}
+
+/* 未読は点と「未読」の文字で示す（色だけに頼らない）。 */
+.unreadMark {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-link);
+  font-weight: 700;
+}
+
+.unreadMark::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.main {
+  grid-area: main;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-heading);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+/* 既読の行は文字を控えめにする。 */
+.read .title {
+  color: var(--color-text-muted);
+  font-weight: 400;
+}
+
+.title:focus {
+  outline: none;
+}
+
+.full .title:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* 行のリンク（押したときに遷移先を確かめるボタン）。見た目はほかの一覧の行のリンクと同じにする。 */
+.link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.link[aria-disabled="true"] {
+  cursor: progress;
+}
+
+.link:focus-visible {
+  outline: none;
+}
+
+/* 行のどこを押しても開けるようにする。 */
+.link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.row:hover .link {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* 本人向けの理由。ホームでは1行に省略し、通知一覧では管理者が入力した改行を保って全文を表示する。 */
+.detail {
+  overflow: hidden;
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1.6;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.full .detail {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+
+.note {
+  margin: var(--space-1) 0 0;
+  color: var(--color-neutral);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.status {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.status:empty {
+  margin: 0;
+}
+
+/* 押した後に対象を開けなかったときの案内。通知一覧ではエラーの面にする（左端の線は付けない）。 */
+.error {
+  margin: var(--space-1) 0 0;
+  color: var(--color-danger);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.full .error {
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-card);
+  background: var(--color-danger-bg);
+  font-size: 14px;
+}
+
+/* 行全体のリンクより手前に置き、中の操作を押せるようにする。 */
+.message,
+.action {
+  position: relative;
+  z-index: 1;
+}
+
+.message {
+  margin-top: var(--space-2);
+}
+
+.action {
+  grid-area: action;
+  justify-self: start;
+}
+
+.chevron {
+  grid-area: chevron;
+  color: var(--color-link);
+  transition: transform var(--duration-fast) ease;
+}
+
+.row:hover .chevron {
+  transform: translateX(3px);
+}
+
+@media (min-width: 640px) {
+  .row {
+    grid-template-columns: 148px minmax(0, 1fr) 24px;
+    grid-template-areas: "meta main chevron";
+    column-gap: var(--space-6);
+    padding: var(--space-6) var(--space-4);
+  }
+
+  .full {
+    grid-template-columns: 148px minmax(0, 1fr) auto 24px;
+    grid-template-areas: "meta main action chevron";
+  }
+
+  .meta {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
