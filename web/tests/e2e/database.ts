@@ -194,13 +194,14 @@ async function removeReports(client: Client, column: "question_id" | "response_i
   await client.query(`DELETE FROM report_targets WHERE ${column} = $1`, [id]);
 }
 
-/** 質問を対象とする最新の通報案件のIDを返す。 */
-export async function reportCaseIdOf(questionId: string): Promise<string> {
+/** 質問または回答等を対象とする最新の通報案件のIDを返す。 */
+export async function reportCaseIdOf(targetId: string, targetType: "question" | "response" = "question"): Promise<string> {
+  const column = targetType === "question" ? "question_id" : "response_id";
   return withDatabase(async (client) => {
     const { rows: [row] } = await client.query<{ id: string }>(`SELECT report_cases.id FROM report_cases
       JOIN report_targets ON report_targets.id = report_cases.target_id
-      WHERE report_targets.question_id = $1 ORDER BY report_cases.created_at DESC LIMIT 1`, [questionId]);
-    if (!row) throw new Error("質問の通報案件が見つかりません。");
+      WHERE report_targets.${column} = $1 ORDER BY report_cases.created_at DESC LIMIT 1`, [targetId]);
+    if (!row) throw new Error("投稿の通報案件が見つかりません。");
     return row.id;
   });
 }
