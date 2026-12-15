@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { ReasonField, reasonError } from "@/app/admin/reason-field";
 import adminStyles from "@/app/admin/review.module.css";
 import {
@@ -161,7 +161,7 @@ export function VisibilityDialog({
 /**
  * 非表示・復元のボタンとダイアログ。通報案件の詳細（AD-09）で使う。Q&A詳細は「その他の操作」（…）から `VisibilityDialog` を開く。
  */
-export function VisibilityAction({ target, id, kind, version, visibility, sourceCaseId, onChanged }: {
+export function VisibilityAction({ target, id, kind, version, visibility, sourceCaseId, onChanged, children }: {
   target: "question" | "response";
   id: string;
   kind: string;
@@ -169,6 +169,8 @@ export function VisibilityAction({ target, id, kind, version, visibility, source
   visibility: Visibility;
   sourceCaseId?: string;
   onChanged?: () => Promise<boolean>;
+  /** 成功案内の直後に並べる、案件概要の操作リンク。 */
+  children?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState("");
@@ -179,6 +181,8 @@ export function VisibilityAction({ target, id, kind, version, visibility, source
   }, [open, status]);
   return (
     <>
+      {status ? <p ref={statusRef} className={adminStyles.success} role="status" tabIndex={-1}>{status}</p> : null}
+      {children}
       <Button type="button" variant={hiding ? "dangerQuiet" : "secondary"} aria-haspopup="dialog"
         onClick={() => {
           setStatus("");
@@ -186,7 +190,6 @@ export function VisibilityAction({ target, id, kind, version, visibility, source
         }}>{kind}を{hiding ? "非表示にする" : "復元する"}</Button>
       <VisibilityDialog open={open} onClose={() => setOpen(false)} target={target} id={id} kind={kind} version={version}
         visibility={visibility} sourceCaseId={sourceCaseId} onChanged={onChanged} onStatus={setStatus} />
-      {status ? <p ref={statusRef} className={adminStyles.success} role="status" tabIndex={-1}>{status}</p> : null}
     </>
   );
 }

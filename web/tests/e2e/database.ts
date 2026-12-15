@@ -183,7 +183,7 @@ export async function removeQuestions(marker: string, username?: string) {
 }
 
 /** テスト対象に紐づく案件と証拠を、呼び出し元のトランザクションで片付ける。 */
-async function removeReports(client: Client, column: "question_id" | "subject_user_id", id: string) {
+async function removeReports(client: Client, column: "question_id" | "response_id" | "subject_user_id", id: string) {
   const targets = `SELECT id FROM report_targets WHERE ${column} = $1`;
   const cases = `SELECT id FROM report_cases WHERE target_id IN (${targets})`;
   for (const table of ["report_case_evidence", "report_actions", "reports"]) {
@@ -205,11 +205,13 @@ export async function reportCaseIdOf(questionId: string): Promise<string> {
   });
 }
 
-/** テストで作った質問への通報と証拠を片付ける。監査ログはアプリ用ロールでは消去できない。 */
+/** テストで作った質問とその回答等への通報・証拠を片付ける。監査ログはアプリ用ロールでは消去できない。 */
 export async function removeQuestionReports(questionId: string) {
   await withDatabase(async (client) => {
     await client.query("BEGIN");
     await removeReports(client, "question_id", questionId);
+    const { rows } = await client.query<{ id: string }>("SELECT id FROM qa_responses WHERE question_id = $1", [questionId]);
+    for (const { id } of rows) await removeReports(client, "response_id", id);
     await client.query("COMMIT");
   });
 }

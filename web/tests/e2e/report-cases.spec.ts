@@ -153,6 +153,14 @@ test("Issue #15 モバイル幅で通報の最終確認から案件対応・証�
     await confirmHide.press("Enter");
     await expect(admin.getByText("投稿を非表示", { exact: true })).toBeVisible();
 
+    await expect(overview.getByRole("status").filter({ hasText: "非表示にしました。" })).toBeFocused();
+    await admin.keyboard.press("Tab");
+    await expect(overview.getByRole("link", { name: "対象を開く", exact: true })).toBeFocused();
+    await admin.keyboard.press("Tab");
+    await expect(overview.getByRole("link", { name: "対象者の管理を開く", exact: true })).toBeFocused();
+    await admin.keyboard.press("Tab");
+    await expect(overview.getByRole("button", { name: "質問を復元する", exact: true })).toBeFocused();
+
     await admin.getByRole("textbox", { name: "対応メモ" }).fill("案件対応の確認用メモ");
     await admin.getByRole("button", { name: "対応メモを追加" }).click();
     await expect(admin.getByText("案件対応の確認用メモ", { exact: true })).toBeVisible();
@@ -300,17 +308,25 @@ test("Issue #15 削除済み対象の証拠パネル（AD-17）から対象者�
   const identityPath = `/api/v1/admin/users/${encodeURIComponent(authorId)}/identity`;
   try {
     // 通報の受付（証拠の保全）と、投稿者本人による削除を実 API で行い、削除済み対象の案件を用意する。
+    const answerId = await createAnswer(questionId, "poc_s001", "削除済みリンク名の検証用回答");
     const steps = [
-      { username: "poc_s002", path: "/api/v1/reports",
-        data: { target: { type: "question", id: questionId }, reason: "spam", detail: "削除済み証拠の確認用です。", confirmed: true } },
-      { username: "poc_s001", path: `/api/v1/questions/${questionId}/deletion`, data: { expectedVersion: 1, confirmed: true } },
+      { username: "poc_s002", actions: [
+        { path: "/api/v1/reports", data: { target: { type: "question", id: questionId }, reason: "spam", detail: "削除済み証拠の確認用です。", confirmed: true } },
+        { path: "/api/v1/reports", data: { target: { type: "response", id: answerId }, reason: "spam", confirmed: true } },
+      ] },
+      { username: "poc_s001", actions: [
+        { path: `/api/v1/responses/${answerId}/deletion`, data: { expectedVersion: 1, confirmed: true } },
+        { path: `/api/v1/questions/${questionId}/deletion`, data: { expectedVersion: 1, confirmed: true } },
+      ] },
     ];
-    for (const { username, path, data } of steps) {
+    for (const { username, actions } of steps) {
       const context = await browser.newContext({ baseURL });
       try {
         await signIn(await context.newPage(), baseURL!, username);
-        const response = await context.request.post(path, { headers: { Origin: origin, "Idempotency-Key": randomUUID() }, data });
-        expect(response.ok()).toBe(true);
+        for (const { path, data } of actions) {
+          const response = await context.request.post(path, { headers: { Origin: origin, "Idempotency-Key": randomUUID() }, data });
+          expect(response.ok()).toBe(true);
+        }
       } finally {
         await context.close();
       }
@@ -330,7 +346,13 @@ test("Issue #15 削除済み対象の証拠パネル（AD-17）から対象者�
 
     await page.setViewportSize({ width: 375, height: 812 });
     await signIn(page, baseURL!, "poc_school");
-    await page.goto(`/admin/reports/${caseId}`);
+    await page.goto("/admin/reports");
+    const questionCase = page.getByRole("link", { name: "削除済みの質問", exact: true });
+    const answerCase = page.getByRole("link", { name: "削除済みの回答・コメント・返信", exact: true });
+    await expect(questionCase).toHaveText("削除済み");
+    await expect(answerCase).toHaveText("削除済み");
+    await expect(questionCase).toHaveAttribute("href", `/admin/reports/${caseId}`);
+    await questionCase.press("Enter");
     const overview = page.getByRole("region", { name: "案件概要" });
     await expect(overview.getByText("削除済み", { exact: true })).toBeVisible();
     await expect(overview.getByRole("link", { name: "対象を開く" })).toHaveCount(0);

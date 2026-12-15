@@ -120,11 +120,14 @@ export default async function ReportCasesPage({ searchParams }: { searchParams: 
                 <ul className={listStyles.list}>
                   {result.data.items.map((item) => {
                     const date = handoffs ? item.createdAt : item.updatedAt;
-                    const title = item.target.label ?? (item.target.sourceState === "deleted" ? "削除済み" : item.target.subjectUserId);
+                    const targetTypeLabel = reportTargetLabels[item.target.type];
+                    const deleted = item.target.sourceState === "deleted";
+                    const title = item.target.label ?? (deleted ? "削除済み" : item.target.subjectUserId);
                     return (
-                      <AdminRow key={item.id} href={`${path}/${item.id}${handoffs ? "?tab=handoff" : ""}`} title={title} badges={<>
+                      <AdminRow key={item.id} href={`${path}/${item.id}${handoffs ? "?tab=handoff" : ""}`} title={title}
+                        linkLabel={deleted ? `${title}の${targetTypeLabel}` : undefined} badges={<>
                         <CaseBadges status={item.status} priority={item.priority} handoffPending={item.handoffPending} schoolOnly={item.schoolOnly} />
-                        <StatusBadge tone="neutral">{reportTargetLabels[item.target.type]}</StatusBadge>
+                        <StatusBadge tone="neutral">{targetTypeLabel}</StatusBadge>
                       </>}>
                         <span>通報 {item.reportCount}件</span>
                         {item.priority !== "high" ? <span>優先度 {casePriorityLabels[item.priority]}</span> : null}

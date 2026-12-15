@@ -46,7 +46,6 @@
 
 .targetActions > [role="status"] {
   flex-basis: 100%;
-  order: -1;
   margin: 0;
 }
 

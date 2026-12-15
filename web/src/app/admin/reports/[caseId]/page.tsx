@@ -164,6 +164,16 @@ export default async function ReportCasePage({ params, searchParams }: {
   const canUseMeasure = reportCase.capabilities.canUpdate && post && post.version !== null
     && (target.type === "question" || target.type === "response") && (post.capabilities.canHide || post.capabilities.canRestore);
   const listPath = view.get("tab") === "handoff" && viewer.roles.schoolManager ? "/admin/reports?tab=handoff" : "/admin/reports";
+  const targetLinks = (
+    <>
+      {targetPath && target.sourceState !== "deleted" ? <Link className={styles.itemLink} href={targetPath}>対象を開く</Link> : null}
+      {reportCase.capabilities.canUpdate ? (
+        <Link className={styles.itemLink} href={`/admin/users/${encodeURIComponent(target.subjectUserId)}?sourceCaseId=${caseId}`}>
+          対象者の管理を開く
+        </Link>
+      ) : null}
+    </>
+  );
 
   return (
     <AppShell viewer={shell} bleed>
@@ -187,16 +197,12 @@ export default async function ReportCasePage({ params, searchParams }: {
             {reportCase.closedAt ? <div><dt>終了日時</dt><dd><time dateTime={htmlDateTime(reportCase.closedAt)}>{formatDateTime(reportCase.closedAt)}</time></dd></div> : null}
           </dl>
           <div className={reportStyles.targetActions}>
-            {targetPath && target.sourceState !== "deleted" ? <Link className={styles.itemLink} href={targetPath}>対象を開く</Link> : null}
-            {reportCase.capabilities.canUpdate ? (
-              <Link className={styles.itemLink} href={`/admin/users/${encodeURIComponent(target.subjectUserId)}?sourceCaseId=${caseId}`}>
-                対象者の管理を開く
-              </Link>
-            ) : null}
             {canUseMeasure && post.version !== null && (target.type === "question" || target.type === "response") ? (
               <VisibilityAction target={target.type} id={target.id} kind={target.type === "question" ? "質問" : "投稿"}
-                version={post.version} visibility={post.capabilities.canHide ? "hidden" : "public"} sourceCaseId={caseId} />
-            ) : null}
+                version={post.version} visibility={post.capabilities.canHide ? "hidden" : "public"} sourceCaseId={caseId}>
+                {targetLinks}
+              </VisibilityAction>
+            ) : targetLinks}
           </div>
         </section>
         <section className={detailStyles.panel} aria-labelledby="reports">

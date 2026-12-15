@@ -50,9 +50,11 @@ const resultsId = "admin-results";
 const resultsErrorId = "admin-results-error";
 
 /** 一覧の行。リンクは題名に付け、行全体を押せるように広げる（§8.3）。 */
-export function AdminRow({ href, title, badges, children }: {
+export function AdminRow({ href, title, linkLabel, badges, children }: {
   href: string;
   title: string;
+  /** 表示上の題名だけではリンク先を区別できない場合の名前。 */
+  linkLabel?: string;
   badges: ReactNode;
   /** 申請者・日時などの補足。 */
   children: ReactNode;
@@ -60,7 +62,7 @@ export function AdminRow({ href, title, badges, children }: {
   return (
     <li className={listStyles.row}>
       <p className={listStyles.rowBadges}>{badges}</p>
-      <h3 className={listStyles.rowTitle}><Link className={listStyles.rowLink} href={href}>{title}</Link></h3>
+      <h3 className={listStyles.rowTitle}><Link className={listStyles.rowLink} href={href} aria-label={linkLabel}>{title}</Link></h3>
       <p className={listStyles.rowMeta}>{children}</p>
       <ChevronRightIcon className={listStyles.rowChevron} size={20} />
     </li>
