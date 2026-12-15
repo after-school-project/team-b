@@ -11,6 +11,8 @@ export const { GET, HEAD, OPTIONS, POST, PUT, DELETE, PATCH } = defineAdminApiRo
     const { db } = await import("@/db/client");
     await syncEndedEventRequests(db);
     const referenceTime = new Date();
-    return readAdmin(db, viewer.userId, (tx, current) => listAdminEvents(tx, current, query, referenceTime));
+    const { data, page } = await readAdmin(db, viewer.userId,
+      (tx, current) => listAdminEvents(tx, current, query, referenceTime));
+    return { data: { items: data.items.map(({ event }) => event) }, page };
   },
 });

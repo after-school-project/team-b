@@ -788,3 +788,68 @@ it("SEC-01 未認証・停止中の利用者にカテゴリーと一覧の内容
     expect(response.text).not.toContain("access secret");
   }
 });
+
+it("Issue #141 画面の一覧・詳細には申請者・投稿者・初回公開日時を添え、API の応答には含めない", async () => {
+  const { id: noticeId, requestId } = await addNotice({ pendingStatus: "pending" });
+  const { rows: [profile] } = await target.client.query<{ name: string }>(
+    `SELECT r.display_name AS name FROM profiles p JOIN profile_revisions r ON r.id = p.current_revision_id WHERE p.user_id = $1`,
+    [id("poc_a001")]);
+  const author = expect.objectContaining({ userId: id("poc_a001"), displayName: profile.name });
+  const { readAdmin } = await import("../../src/auth/admin");
+  const {
+    listAdminNoticeRequests, listAdminNotices, loadAdminNoticeScreen, parseAdminNoticeQuery, parseAdminNoticeRequestQuery,
+  } = await import("../../src/notices/admin");
+  const { db } = await import("../../src/db/client");
+  const url = new URL("http://app/admin/notices?limit=50");
+  const [requests, notices, screen] = await readAdmin(db, id("poc_school"), async (tx, viewer) => [
+    await listAdminNoticeRequests(tx, viewer, parseAdminNoticeRequestQuery(url)),
+    await listAdminNotices(tx, viewer, parseAdminNoticeQuery(url)),
+    await loadAdminNoticeScreen(tx, viewer, noticeId),
+  ] as const);
+  expect(requests.data.items.find((row) => row.request.id === requestId)).toMatchObject({ applicant: author });
+  expect(notices.data.items.find((row) => row.notice.id === noticeId)).toMatchObject({ author });
+  expect(screen.firstPublishedAt).toEqual(expect.any(String));
+
+  const requestItems = (await get(adminRequestsRoute, adminRequestsPath + "?limit=50", "poc_school", {})).body.data?.items;
+  const noticeItems = (await get(managedNoticesRoute, managedNoticesPath + "?limit=50", "poc_school", {})).body.data?.items;
+  const requestItem = requestItems?.find((item) => item.id === requestId);
+  const noticeItem = noticeItems?.find((item) => item.id === noticeId);
+  const detail = (await get(managedNoticeRoute, `${managedNoticesPath}/${noticeId}`, "poc_school", noticeContext(noticeId))).body.data;
+  expect([requestItem, noticeItem, detail]).not.toContain(undefined);
+  expect(requestItem).not.toHaveProperty("applicant");
+  expect(noticeItem).not.toHaveProperty("author");
+  for (const item of [noticeItem, detail]) expect(item).not.toHaveProperty("firstPublishedAt");
+});
+
+it("PR #150 プロフィールのない投稿者の申請・お知らせも、審査一覧と公開管理一覧に残り、件数と行がそろう", async () => {
+  const userId = `no-profile-${randomUUID()}`;
+  await target.client.query('INSERT INTO "user" (id, name, email) VALUES ($1, $1, $2)', [userId, `${userId}@example.invalid`]);
+  await target.client.query("INSERT INTO community_users (user_id, base_role) VALUES ($1, 'alumni')", [userId]);
+  ids.set(userId, userId);
+  const lists = [
+    () => get(adminRequestsRoute, adminRequestsPath + "?limit=50", "poc_school", {}),
+    () => get(managedNoticesRoute, managedNoticesPath + "?limit=50", "poc_school", {}),
+  ];
+  const { id: noticeId, requestId } = await addNotice({ author: userId, pendingStatus: "pending" });
+  for (const [index, expected] of [requestId, noticeId].entries()) {
+    const { body } = await lists[index]();
+    expect(body.data?.items?.map((item) => item.id)).toContain(expected);
+    expect(body.data?.items).toHaveLength(body.meta.page!.totalCount);
+  }
+});
+
+it("PR #150 申請詳細の画面には、申請の版が変わらない公開状態の変更も反映する", async () => {
+  const { id: noticeId, requestId } = await addNotice({ pendingStatus: "pending" });
+  const { readAdmin } = await import("../../src/auth/admin");
+  const { loadAdminNoticeRequestScreen } = await import("../../src/notices/admin");
+  const { db } = await import("../../src/db/client");
+  const load = () => readAdmin(db, id("poc_school"), (tx, viewer) => loadAdminNoticeRequestScreen(tx, viewer, requestId!, noticeId));
+  expect((await load()).publicationState).toBe("public");
+  expect((await post(visibilityRoute, `${managedNoticesPath}/${noticeId}/visibility`, "poc_s_mgr",
+    { visibility: "hidden", expectedVersion: 1 }, noticeContext(noticeId))).status).toBe(200);
+  expect((await post(decisionRoute, `${adminRequestsPath}/${requestId}/decision`, "poc_school",
+    { expectedVersion: 1, decision: "approve" }, requestContext(requestId!))).status).toBe(200);
+  expect(await load()).toMatchObject({ publicationState: "hidden", request: { status: "approved" } });
+  expect((await get(adminRequestRoute, `${adminRequestsPath}/${requestId}`, "poc_school", requestContext(requestId!))).body.data)
+    .not.toHaveProperty("publicationState");
+});

@@ -8,6 +8,7 @@ export const { GET, HEAD, OPTIONS, POST, PUT, DELETE, PATCH } = defineAdminApiRo
   async GET(request, _context, viewer) {
     const query = parseAdminNoticeQuery(new URL(request.url));
     const { db } = await import("@/db/client");
-    return listAdminNotices(db, viewer, query);
+    const { data, page } = await listAdminNotices(db, viewer, query);
+    return { data: { items: data.items.map(({ notice }) => notice) }, page };
   },
 });

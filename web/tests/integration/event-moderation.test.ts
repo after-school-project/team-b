@@ -573,4 +573,72 @@ describe("強制非表示・復元（API-AE-04〜06）", () => {
     expectRejected(await eventList("poc_a_mgr", "?state=hidden"), 400, "BAD_REQUEST");
     expectRejected(await eventList("poc_s001"), 403, "FORBIDDEN");
   });
+
+  it("Issue #141 画面の一覧には主催者・主催区分・開催日時を添え、API の応答には含めない", async () => {
+    const { eventId, requestIds: [requestId] } = await addEvent({
+      author: "poc_a001", originKind: "alumni", publishedStartsAt: jstDayStart(3), requests: [{ status: "pending" }], hidden: true,
+    });
+    const { rows: [profile] } = await target.client.query<{ name: string }>(
+      `SELECT r.display_name AS name FROM profiles p JOIN profile_revisions r ON r.id = p.current_revision_id WHERE p.user_id = $1`,
+      [id("poc_a001")]);
+    const author = { userId: id("poc_a001"), displayName: profile.name };
+    const { readAdmin } = await import("../../src/auth/admin");
+    const {
+      listAdminEventRequests, listAdminEvents, loadAdminEventRequestScreen, parseAdminEventQuery, parseAdminEventRequestQuery,
+    } = await import("../../src/events/admin");
+    const { db: database } = await import("../../src/db/client");
+    const now = new Date();
+    const read = <T>(load: Parameters<typeof readAdmin<T>>[2]) => readAdmin(database, id("poc_school"), load);
+
+    const requests = await read((tx, viewer) =>
+      listAdminEventRequests(tx, viewer, parseAdminEventRequestQuery(new URL("http://app/admin/events")), now));
+    expect(requests.page.totalCount).toBe(1);
+    expect(requests.data.items).toEqual([expect.objectContaining({
+      applicant: expect.objectContaining(author), originKind: "alumni", startsAt: jstDayStart(5), endsAt: null, canReview: true,
+    })]);
+    const events = await read((tx, viewer) =>
+      listAdminEvents(tx, viewer, parseAdminEventQuery(new URL("http://app/admin/events")), now));
+    expect(events.data.items).toEqual([expect.objectContaining({ author: expect.objectContaining(author), endsAt: null })]);
+    expect(await read((tx, viewer) => loadAdminEventRequestScreen(tx, viewer, requestId, now, eventId)))
+      .toMatchObject({ originKind: "alumni", publicationState: "hidden", request: { id: requestId } });
+
+    const api = [await requestList("poc_school"), await eventList("poc_school"), await requestDetail("poc_school", requestId)];
+    for (const { body: { data } } of api.slice(0, 2)) {
+      expect(data?.items).toHaveLength(1);
+      for (const name of ["applicant", "author", "endsAt"]) expect(data?.items?.[0]).not.toHaveProperty(name);
+    }
+    for (const name of ["originKind", "publicationState", "request"]) expect(api[2].body.data).not.toHaveProperty(name);
+
+    // 非表示のプロフィールの氏名は、画面の一覧にも出さない。
+    await target.client.query("UPDATE community_users SET profile_state = 'hidden' WHERE user_id = $1", [id("poc_a001")]);
+    try {
+      const hidden = await read((tx, viewer) =>
+        listAdminEvents(tx, viewer, parseAdminEventQuery(new URL("http://app/admin/events")), now));
+      expect(hidden.page.totalCount).toBe(1);
+      expect(hidden.data.items[0].author.displayName).not.toBe(profile.name);
+    } finally {
+      await target.client.query("UPDATE community_users SET profile_state = 'public' WHERE user_id = $1", [id("poc_a001")]);
+    }
+  });
+
+  it("PR #150 プロフィールのない主催者の申請・イベントも、審査一覧と公開管理一覧に残り、件数と行がそろう", async () => {
+    const userId = `no-profile-${randomUUID()}`;
+    await target.client.query('INSERT INTO "user" (id, name, email) VALUES ($1, $1, $2)', [userId, `${userId}@example.invalid`]);
+    await target.client.query("INSERT INTO community_users (user_id, base_role) VALUES ($1, 'student')", [userId]);
+    ids.set(userId, userId);
+    const { eventId, requestIds: [requestId] } = await addEvent({
+      author: userId, publishedStartsAt: jstDayStart(3), requests: [{ status: "pending" }],
+    });
+    for (const [list, expected] of [[requestList, requestId], [eventList, eventId]] as const) {
+      const { body } = await list("poc_school");
+      expect(body.data?.items?.map((item) => item.id)).toEqual([expected]);
+      expect(body.meta.page?.totalCount).toBe(1);
+    }
+    const { readAdmin } = await import("../../src/auth/admin");
+    const { listAdminEvents, parseAdminEventQuery } = await import("../../src/events/admin");
+    const { db: database } = await import("../../src/db/client");
+    const { data } = await readAdmin(database, id("poc_school"), (tx, viewer) =>
+      listAdminEvents(tx, viewer, parseAdminEventQuery(new URL("http://app/admin/events")), new Date()));
+    expect(data.items[0].author).toEqual({ userId, displayName: "非公開ユーザー" });
+  });
 });

@@ -135,7 +135,7 @@ export function VisibilityDialog({
         <DialogText id={descriptionId}>{hiding
           ? "投稿の内容は本人と権限のある管理者だけに表示されます。"
           : "投稿の内容を利用者に再び公開します。"}</DialogText>
-        <ReasonField id={reasonId} label={reasonLabel} required={hiding ? "必須" : "任意"}
+        <ReasonField id={reasonId} label={reasonLabel} required={hiding ? "必須" : undefined}
           help={hiding ? "入力した理由を投稿者に通知します。" : "入力した理由は監査ログに記録します。"}
           value={reason} error={inputError} disabled={sending} onChange={(value) => {
             setReason(value);

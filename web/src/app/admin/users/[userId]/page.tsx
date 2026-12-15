@@ -34,7 +34,7 @@ export default async function AdminUserPage({ params, searchParams }: {
   const { viewer, shell, access } = await requireAdminScreen(
     "any", `/admin/users/${encodeURIComponent(userId)}`, query,
   );
-  const denied = <AppShell viewer={shell}><AdminAccessDenied /></AppShell>;
+  const denied = <AppShell viewer={shell} bleed><AdminAccessDenied /></AppShell>;
   if (access === "denied") return denied;
   if (!userIdSchema.safeParse(userId).success) notFound();
 

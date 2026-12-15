@@ -1,89 +1,53 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import type { ReactNode } from "react";
-import { ApiError, type PageInfo } from "@/api/response";
+import { ApiError } from "@/api/response";
+import listStyles from "@/app/notices/notices.module.css";
+import { NoticeDate } from "@/app/notices/components";
 import type { Viewer } from "@/auth/access";
 import type { ScreenSearchParams } from "@/auth/screen";
 import { AdminAccessDenied } from "@/components/app-shell/AdminAccessDenied";
 import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAdminScreen } from "@/components/app-shell/screen";
+import { StatusBadge } from "@/components/ui";
 import { readForScreen } from "@/db/screen-read";
 import {
   listAdminNoticeRequests, listAdminNotices, parseAdminNoticeQuery, parseAdminNoticeRequestQuery,
 } from "@/notices/admin";
-import styles from "../admin.module.css";
-import { formatDateTime } from "../labels";
-import { originLabels, publicationBadge, publicationLabels, requestKindLabels, reviewBadge, reviewLabels } from "./labels";
-import { htmlDateTime } from "@/app/html-date-time";
+import { AdminFilter } from "../admin-filter";
+import { readAdminListUrl, selectedOption } from "../admin-list";
+import { AdminHeader, AdminListError, AdminResults, AdminRow, AdminTabs } from "../admin-parts";
+import { originLabels, publicationBadges, requestKindLabels, reviewBadges } from "./labels";
 
 export const metadata: Metadata = { title: "お知らせの審査・公開管理" };
 
 const listPath = "/admin/notices";
-type View = "review" | "publication";
+const publicationPath = `${listPath}?view=publication`;
 
-function listHref(filters: Record<string, string>) {
-  const query = new URLSearchParams(filters);
-  return query.size ? `${listPath}?${query}` : listPath;
-}
+const statusOptions = (["pending", "approved", "rejected"] as const).map((value) => ({ value, label: reviewBadges[value].text }));
+const kindOptions = [
+  { value: "all", label: "すべて" },
+  { value: "new", label: requestKindLabels.new },
+  { value: "edit", label: requestKindLabels.edit },
+];
+/** 削除済みの本文を閲覧できるのは学校管理者だけのため、選択肢も学校管理者だけに出す。 */
+const stateOptions = (schoolManager: boolean) => [
+  { value: "all", label: "すべて" },
+  ...(["public", "hidden", "deleted"] as const).filter((value) => value !== "deleted" || schoolManager)
+    .map((value) => ({ value, label: publicationBadges[value].text })),
+];
 
-function Filters<Value extends string>({ label, values, current, labels, href }: {
-  label: string;
-  values: readonly Value[];
-  current: Value;
-  labels: Record<Value, string>;
-  href: (value: Value) => string;
-}) {
-  return (
-    <nav aria-label={label}>
-      <ul className={styles.filters}>
-        {values.map((value) => (
-          <li key={value}><Link className={styles.filter} href={href(value)}
-            aria-current={current === value ? "page" : undefined}>{labels[value]}</Link></li>
-        ))}
-      </ul>
-    </nav>
-  );
-}
-
-function List({ title, page, cursor, href, children }: {
-  title: string;
-  page: PageInfo;
-  cursor: string | undefined;
-  href: (cursor?: string) => string;
-  children: ReactNode[];
-}) {
-  return (
-    <>
-      <h2 className={styles.sectionTitle}>{title}<span className={styles.count}>{page.totalCount}件</span></h2>
-      {children.length ? <ul className={styles.list}>{children}</ul>
-        : <p className={styles.text}>このページに表示できる項目はありません。</p>}
-      {cursor || page.nextCursor ? (
-        <nav className={styles.links} aria-label="ページ送り">
-          {cursor ? <Link href={href()}>最初のページ</Link> : null}
-          {page.nextCursor ? <Link href={href(page.nextCursor)}>次のページ</Link> : null}
-        </nav>
-      ) : null}
-    </>
-  );
-}
-
-async function loadList(params: ScreenSearchParams, view: View, viewer: Viewer) {
+async function loadList(params: ScreenSearchParams, publication: boolean, viewer: Viewer) {
   try {
     if (params.view !== undefined && params.view !== "publication") throw new ApiError("BAD_REQUEST");
-    const query = new URLSearchParams();
-    for (const [name, value] of Object.entries(params)) {
-      if (Array.isArray(value)) throw new ApiError("BAD_REQUEST");
-      if (name !== "view" && value !== undefined) query.set(name, value);
-    }
-    const url = new URL(`http://app${listPath}?${query}`);
-    if (view === "publication") {
-      const input = parseAdminNoticeQuery(url);
+    const url = readAdminListUrl(listPath, params);
+    if (publication) {
+      const input = parseAdminNoticeQuery(url.apiUrl);
       const { data, page } = await readForScreen((db) => listAdminNotices(db, viewer, input));
-      return { kind: "publication", input, items: data.items, page } as const;
+      return { kind: "publication", url, items: data.items, page } as const;
     }
-    const input = parseAdminNoticeRequestQuery(url);
+    const input = parseAdminNoticeRequestQuery(url.apiUrl);
     const { data, page } = await readForScreen((db) => listAdminNoticeRequests(db, viewer, input));
-    return { kind: "review", input, items: data.items, page } as const;
+    return { kind: "review", url, status: input.status, items: data.items, page } as const;
   } catch (error) {
     if (!(error instanceof ApiError)) throw error;
     return { kind: "invalid", message: error.code === "INVALID_CURSOR" ? "一覧の続きを表示できませんでした。"
@@ -92,72 +56,83 @@ async function loadList(params: ScreenSearchParams, view: View, viewer: Viewer) 
   }
 }
 
+/** AD-04 お知らせの審査・公開管理の一覧（docs/DESIGN.md §9.13）。「申請審査」と「公開管理」をタブで切り替える。 */
 export default async function AdminNoticesPage({ searchParams }: { searchParams: Promise<ScreenSearchParams> }) {
   const params = await searchParams;
   const { viewer, shell, access } = await requireAdminScreen("any", listPath, params);
-  if (access === "denied") return <AppShell viewer={shell}><AdminAccessDenied /></AppShell>;
+  if (access === "denied") return <AppShell viewer={shell} bleed><AdminAccessDenied /></AppShell>;
 
-  const view = params.view === "publication" ? "publication" : "review";
-  const result = await loadList(params, view, viewer);
-  let content: ReactNode;
-  if (result.kind === "publication") {
-    const { input, page, items } = result;
-    const states = viewer.roles.schoolManager ? ["all", "public", "hidden", "deleted"] as const
-      : ["all", "public", "hidden"] as const;
-    content = (
-      <>
-        <Filters label="公開状態" values={states} current={input.state} labels={{ all: "すべて", ...publicationLabels }}
-          href={(state) => listHref({ view, state })} />
-        <List title="公開管理一覧" page={page} cursor={input.cursor}
-          href={(cursor) => listHref({ view, state: input.state, ...(cursor ? { cursor } : {}) })}>
-          {items.map((notice) => (
-            <li className={styles.listItem} key={notice.id}>
-              <span className={publicationBadge[notice.publicationState]}>{publicationLabels[notice.publicationState]}</span>
-              <Link className={styles.itemLink} href={`${listPath}/${notice.id}`}>{notice.title}</Link>
-              <span className={styles.meta}>{originLabels[notice.originKind]}</span>
-            </li>
-          ))}
-        </List>
-      </>
-    );
-  } else if (result.kind === "review") {
-    const { input, page, items } = result;
-    content = (
-      <>
-        <Filters label="審査状況" values={["pending", "approved", "rejected"] as const}
-          current={input.status} labels={reviewLabels} href={(status) => listHref({ status, kind: input.kind })} />
-        <Filters label="申請種別" values={["all", "new", "edit"] as const} current={input.kind}
-          labels={{ all: "すべて", ...requestKindLabels }} href={(kind) => listHref({ status: input.status, kind })} />
-        <List title="審査一覧" page={page} cursor={input.cursor}
-          href={(cursor) => listHref({ status: input.status, kind: input.kind, ...(cursor ? { cursor } : {}) })}>
-          {items.map(({ request, title }) => (
-            <li className={styles.listItem} key={request.id}>
-              <span className={reviewBadge[request.status]}>{reviewLabels[request.status]}</span>
-              <Link className={styles.itemLink} href={`${listPath}/${request.resourceId}?request=${request.id}`}>{title}</Link>
-              <span className={styles.meta}>{requestKindLabels[request.kind]} · <time dateTime={htmlDateTime(request.submittedAt)}>{formatDateTime(request.submittedAt)}</time>
-                {request.status === "pending" && !request.canReview ? " · 審査不可" : ""}</span>
-            </li>
-          ))}
-        </List>
-      </>
+  const publication = params.view === "publication";
+  const result = await loadList(params, publication, viewer);
+
+  let filter: ReactNode;
+  if (publication) {
+    const options = stateOptions(viewer.roles.schoolManager);
+    const state = selectedOption(params, "state", options, "all");
+    filter = (
+      <AdminFilter key={`publication-${state}`} path={listPath} label="公開管理の絞り込み" hidden={{ view: "publication" }}
+        summary={state === "all" ? "すべての公開状態" : options.find(({ value }) => value === state)!.label}
+        applied={state !== "all"} fields={[{ name: "state", legend: "公開状態", value: state, options }]} />
     );
   } else {
-    content = (
-      <div className={styles.formError} role="alert">
-        <p>{result.message}</p>
-        <Link href={view === "publication" ? listHref({ view }) : listPath}>最初のページを表示する</Link>
-      </div>
+    const status = selectedOption(params, "status", statusOptions, "pending");
+    const kind = selectedOption(params, "kind", kindOptions, "all");
+    filter = (
+      <AdminFilter key={`review-${status}-${kind}`} path={listPath} label="申請の絞り込み"
+        summary={`${statusOptions.find(({ value }) => value === status)!.label}・${
+          kind === "all" ? "すべての申請種別" : kindOptions.find(({ value }) => value === kind)!.label}`}
+        applied={status !== "pending" || kind !== "all"}
+        fields={[
+          { name: "status", legend: "審査状況", value: status, options: statusOptions },
+          { name: "kind", legend: "申請種別", value: kind, options: kindOptions },
+        ]} />
     );
   }
 
   return (
-    <AppShell viewer={shell}>
-      <div className={styles.page}>
-        <h1 className={styles.title}>お知らせの審査・公開管理</h1>
-        <Filters label="管理メニュー" values={["review", "publication"] as const} current={view}
-          labels={{ review: "申請審査", publication: "公開管理" }}
-          href={(value) => value === "review" ? listPath : listHref({ view: value })} />
-        <section className={styles.card} aria-label={view === "publication" ? "公開管理" : "申請審査"}>{content}</section>
+    <AppShell viewer={shell} bleed>
+      <AdminHeader label="REVIEW" title="お知らせの審査・公開管理" backHref="/admin" backLabel="管理エリアへ" />
+      <div className={listStyles.page}>
+        <AdminTabs label="お知らせの管理メニュー" tabs={[
+          { href: listPath, label: "申請審査", current: !publication },
+          { href: publicationPath, label: "公開管理", current: publication },
+        ]} />
+        {filter}
+        {result.kind === "invalid" ? (
+          <AdminListError message={result.message} firstHref={publication ? publicationPath : listPath} />
+        ) : result.kind === "publication" ? (
+          <AdminResults heading="お知らせ" emptyTitle="条件に合うお知らせはありません。" pagerLabel="公開管理の一覧のページ"
+            url={result.url} page={result.page}>
+            {result.items.map(({ notice, author }) => (
+              <AdminRow key={notice.id} href={`${listPath}/${notice.id}`} title={notice.title} badges={<>
+                <StatusBadge tone={publicationBadges[notice.publicationState].tone}>{publicationBadges[notice.publicationState].text}</StatusBadge>
+                <StatusBadge tone="info">{originLabels[notice.originKind]}</StatusBadge>
+              </>}>
+                <span className={listStyles.author}>{author.displayName}</span>
+                <span>更新 <NoticeDate value={notice.updatedAt} /></span>
+              </AdminRow>
+            ))}
+          </AdminResults>
+        ) : (
+          <AdminResults heading={`${reviewBadges[result.status].text}の申請`}
+            note={result.status === "pending" ? "受付の古い順に表示しています。" : undefined}
+            emptyTitle={result.status === "pending" && params.kind !== "new" && params.kind !== "edit"
+              ? "承認待ちの申請はありません。" : "条件に合う申請はありません。"}
+            pagerLabel="申請の一覧のページ" url={result.url} page={result.page}>
+            {result.items.map(({ request, title, applicant }) => (
+              <AdminRow key={request.id} href={`${listPath}/${request.resourceId}?request=${request.id}`} title={title} badges={<>
+                <StatusBadge tone={reviewBadges[request.status].tone}>{reviewBadges[request.status].text}</StatusBadge>
+                <StatusBadge tone="info">{requestKindLabels[request.kind]}</StatusBadge>
+                {request.status === "pending" && !request.canReview ? (
+                  <StatusBadge tone="neutral">{applicant.userId === viewer.userId ? "自分の申請・審査不可" : "審査不可"}</StatusBadge>
+                ) : null}
+              </>}>
+                <span className={listStyles.author}>{applicant.displayName}</span>
+                <span>受付 <NoticeDate value={request.submittedAt} detailed /></span>
+              </AdminRow>
+            ))}
+          </AdminResults>
+        )}
       </div>
     </AppShell>
   );

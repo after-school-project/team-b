@@ -244,7 +244,7 @@ async function HistoryView({ viewer, params }: ViewProps) {
 export default async function GraduationPage({ searchParams }: { searchParams: Promise<ScreenSearchParams> }) {
   const resolved = await searchParams;
   const { viewer, shell, access } = await requireAdminScreen("school", "/admin/graduation", resolved);
-  if (access === "denied") return <AppShell viewer={shell}><AdminAccessDenied /></AppShell>;
+  if (access === "denied") return <AppShell viewer={shell} bleed><AdminAccessDenied /></AppShell>;
 
   const params = readParams(resolved);
   const mode: GraduationMode = graduationModes.find((value) => value === params.values.mode) ?? "graduate";

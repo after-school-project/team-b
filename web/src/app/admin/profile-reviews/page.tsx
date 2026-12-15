@@ -37,7 +37,7 @@ function single(searchParams: ScreenSearchParams, name: string): { value: string
 export default async function ProfileReviewsPage({ searchParams }: { searchParams: Promise<ScreenSearchParams> }) {
   const resolved = await searchParams;
   const { viewer, shell, access } = await requireAdminScreen("any", "/admin/profile-reviews", resolved);
-  if (access === "denied") return <AppShell viewer={shell}><AdminAccessDenied /></AppShell>;
+  if (access === "denied") return <AppShell viewer={shell} bleed><AdminAccessDenied /></AppShell>;
 
   const statusParam = single(resolved, "status");
   const cursorParam = single(resolved, "cursor");
