@@ -380,7 +380,8 @@ export function EventForm(props: FormProps) {
           ) : null}
           <Field>
             <FieldLabel htmlFor="event-external-url" optional>外部URL</FieldLabel>
-            <TextInput id="event-external-url" name="externalUrl" type="url" inputMode="url" value={externalUrl} readOnly={locked}
+            {/* type="url" にしない。ブラウザーの形式の検査で送信が止まると、終了日時・外部URLの誤りを欄の下に示せない（§9.12）。形式はサーバーで検査する。 */}
+            <TextInput id="event-external-url" name="externalUrl" type="text" inputMode="url" value={externalUrl} readOnly={locked}
               aria-invalid={fieldErrors.externalUrl ? true : undefined}
               aria-describedby={describedBy("externalUrl", "event-external-url-help")}
               onChange={(event) => setExternalUrl(event.target.value)} />

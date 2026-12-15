@@ -317,8 +317,8 @@ test("在校生のイベント作成は審査に提出され、一覧に公開�
     await page.getByRole("radio", { name: "オンライン" }).check();
     await page.getByRole("textbox", { name: /参加方法/ }).fill("配信URLは当日に案内します。");
     const url = page.getByRole("textbox", { name: /外部URL/ });
-    await url.fill("ftp://example.com/apply");
-    // 開始より前の終了日時は、ブラウザーの検査で止めずに欄の下に示す。
+    // スキームのないURLと開始より前の終了日時は、ブラウザーの検査で止めずに、どちらも欄の下に示す。
+    await url.fill("example.com/apply");
     const endsAt = page.getByLabel(/終了日時/);
     await endsAt.fill(jstInput(3, "17:00"));
     await page.getByRole("button", { name: "審査に提出する" }).click();
