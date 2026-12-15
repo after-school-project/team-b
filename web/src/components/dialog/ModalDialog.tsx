@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, useEffect, useRef, type ComponentPropsWithoutRef, type ReactNode, type RefObject } from "react";
+import { forwardRef, useEffect, useLayoutEffect, useRef, type ComponentPropsWithoutRef, type ReactNode, type RefObject } from "react";
 import { cx } from "@/components/ui/cx";
 import styles from "./ModalDialog.module.css";
 
@@ -30,15 +30,28 @@ export type ModalDialogProps = {
  */
 export function ModalDialog({ open, onClose, returnFocus, labelledBy, describedBy, initialFocus, busy = false, children }: ModalDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const focusAfterCancel = useRef<(() => void) | undefined>(undefined);
 
-  useEffect(() => {
+  useEffect(() => () => {
+    // 通報の種別ごとに作り直す画面では、閉じるとダイアログごと取り除かれる。
+    const restoreFocus = focusAfterCancel.current;
+    focusAfterCancel.current = undefined;
+    restoreFocus?.();
+  }, []);
+
+  useLayoutEffect(() => {
     const element = dialog.current;
     if (!element) return;
     if (open && !element.open) {
       element.showModal();
       (initialFocus?.current ?? element.querySelector<HTMLElement>("select, textarea, input, button"))?.focus();
     }
-    if (!open && element.open) element.close();
+    if (!open && element.open) {
+      const restoreFocus = focusAfterCancel.current;
+      focusAfterCancel.current = undefined;
+      element.close();
+      restoreFocus?.();
+    }
   }, [open, initialFocus]);
 
   return (
@@ -47,9 +60,16 @@ export function ModalDialog({ open, onClose, returnFocus, labelledBy, describedB
       className={styles.dialog}
       aria-labelledby={labelledBy}
       aria-describedby={describedBy}
-      onCancel={(event) => { if (busy) event.preventDefault(); }}
-      onClose={() => {
-        if (!open) return;
+      onCancel={(event) => {
+        // Esc でフォーカスが戻る前に、React 側を閉じた状態にする。
+        event.preventDefault();
+        if (busy || !open) return;
+        focusAfterCancel.current = returnFocus;
+        onClose();
+      }}
+      onClose={(event) => {
+        // 開き直した後に遅れて届いた close は扱わない。
+        if (!open || event.currentTarget.open) return;
         onClose();
         returnFocus?.();
       }}

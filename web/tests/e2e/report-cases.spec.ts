@@ -107,7 +107,12 @@ test("Issue #15 モバイル幅で通報の最終確認から案件対応・証�
     await filter.getByRole("button", { name: "適用" }).press("Enter");
     await expect(admin).toHaveURL(/[?&]status=all(?:&|$)/);
     await expect(admin.getByRole("heading", { name: /^案件 \d+件$/ })).toBeFocused();
-    await admin.getByRole("link", { name: title, exact: true }).press("Enter");
+    // 前の試行が残した同名の案件があっても、このテストで通報した質問の案件を開く。
+    const casePath = `/admin/reports/${await reportCaseIdOf(questionId)}`;
+    const caseLink = admin.locator(`a[href="${casePath}"]`);
+    await expect(caseLink).toHaveAccessibleName(title);
+    await caseLink.press("Enter");
+    await expect(admin).toHaveURL(casePath);
     await expect(admin.getByRole("heading", { name: "質問への通報" })).toBeVisible();
     const overview = admin.getByRole("region", { name: "案件概要" });
     const evidence = admin.getByRole("region", { name: /^保全済みの証拠/ });
@@ -180,9 +185,12 @@ test("Issue #15 モバイル幅で通報の最終確認から案件対応・証�
     await expect(operations.getByRole("status")).toBeFocused();
     await expect(admin.getByRole("button", { name: "対応メモを追加" })).toHaveCount(0);
   } finally {
-    await admin.close();
-    await removeQuestionReports(questionId);
-    await removeQuestions(marker);
+    try {
+      await removeQuestionReports(questionId);
+      await removeQuestions(marker);
+    } finally {
+      await admin.close();
+    }
   }
 });
 
@@ -331,7 +339,7 @@ test("Issue #15 削除済み対象の証拠パネル（AD-17）から対象者�
         await context.close();
       }
     }
-    const caseId = await reportCaseIdOf(questionId);
+    const [caseId, answerCaseId] = await Promise.all([reportCaseIdOf(questionId), reportCaseIdOf(answerId, "response")]);
 
     const appAdmin = await browser.newPage({ baseURL });
     try {
@@ -347,11 +355,12 @@ test("Issue #15 削除済み対象の証拠パネル（AD-17）から対象者�
     await page.setViewportSize({ width: 375, height: 812 });
     await signIn(page, baseURL!, "poc_school");
     await page.goto("/admin/reports");
-    const questionCase = page.getByRole("link", { name: "削除済みの質問", exact: true });
-    const answerCase = page.getByRole("link", { name: "削除済みの回答・コメント・返信", exact: true });
+    const questionCase = page.locator(`a[href="/admin/reports/${caseId}"]`);
+    const answerCase = page.locator(`a[href="/admin/reports/${answerCaseId}"]`);
     await expect(questionCase).toHaveText("削除済み");
+    await expect(questionCase).toHaveAccessibleName("削除済みの質問");
     await expect(answerCase).toHaveText("削除済み");
-    await expect(questionCase).toHaveAttribute("href", `/admin/reports/${caseId}`);
+    await expect(answerCase).toHaveAccessibleName("削除済みの回答・コメント・返信");
     await questionCase.press("Enter");
     const overview = page.getByRole("region", { name: "案件概要" });
     await expect(overview.getByText("削除済み", { exact: true })).toBeVisible();
