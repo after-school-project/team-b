@@ -820,3 +820,36 @@ it("Issue #141 画面の一覧・詳細には申請者・投稿者・初回公�
   expect(noticeItem).not.toHaveProperty("author");
   for (const item of [noticeItem, detail]) expect(item).not.toHaveProperty("firstPublishedAt");
 });
+
+it("PR #150 プロフィールのない投稿者の申請・お知らせも、審査一覧と公開管理一覧に残り、件数と行がそろう", async () => {
+  const userId = `no-profile-${randomUUID()}`;
+  await target.client.query('INSERT INTO "user" (id, name, email) VALUES ($1, $1, $2)', [userId, `${userId}@example.invalid`]);
+  await target.client.query("INSERT INTO community_users (user_id, base_role) VALUES ($1, 'alumni')", [userId]);
+  ids.set(userId, userId);
+  const lists = [
+    () => get(adminRequestsRoute, adminRequestsPath + "?limit=50", "poc_school", {}),
+    () => get(managedNoticesRoute, managedNoticesPath + "?limit=50", "poc_school", {}),
+  ];
+  const { id: noticeId, requestId } = await addNotice({ author: userId, pendingStatus: "pending" });
+  for (const [index, expected] of [requestId, noticeId].entries()) {
+    const { body } = await lists[index]();
+    expect(body.data?.items?.map((item) => item.id)).toContain(expected);
+    expect(body.data?.items).toHaveLength(body.meta.page!.totalCount);
+  }
+});
+
+it("PR #150 申請詳細の画面には、申請の版が変わらない公開状態の変更も反映する", async () => {
+  const { id: noticeId, requestId } = await addNotice({ pendingStatus: "pending" });
+  const { readAdmin } = await import("../../src/auth/admin");
+  const { loadAdminNoticeRequestScreen } = await import("../../src/notices/admin");
+  const { db } = await import("../../src/db/client");
+  const load = () => readAdmin(db, id("poc_school"), (tx, viewer) => loadAdminNoticeRequestScreen(tx, viewer, requestId!, noticeId));
+  expect((await load()).publicationState).toBe("public");
+  expect((await post(visibilityRoute, `${managedNoticesPath}/${noticeId}/visibility`, "poc_s_mgr",
+    { visibility: "hidden", expectedVersion: 1 }, noticeContext(noticeId))).status).toBe(200);
+  expect((await post(decisionRoute, `${adminRequestsPath}/${requestId}/decision`, "poc_school",
+    { expectedVersion: 1, decision: "approve" }, requestContext(requestId!))).status).toBe(200);
+  expect(await load()).toMatchObject({ publicationState: "hidden", request: { status: "approved" } });
+  expect((await get(adminRequestRoute, `${adminRequestsPath}/${requestId}`, "poc_school", requestContext(requestId!))).body.data)
+    .not.toHaveProperty("publicationState");
+});

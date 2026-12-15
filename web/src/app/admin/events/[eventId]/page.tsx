@@ -35,10 +35,10 @@ function reviewBlockedMessage(request: EventReviewRequest, viewerId: string) {
 }
 
 /** 申請詳細（AD-07。docs/DESIGN.md §9.14）。左に申請した内容、右に審査。 */
-function Review({ request, originKind, hidden, viewerId }: {
+function Review({ request, originKind, publicationState, viewerId }: {
   request: EventReviewRequest;
   originKind: ManagedEvent["originKind"];
-  hidden: boolean;
+  publicationState: ManagedEvent["publicationState"];
   viewerId: string;
 }) {
   const blocked = reviewBlockedMessage(request, viewerId);
@@ -54,6 +54,10 @@ function Review({ request, originKind, hidden, viewerId }: {
           <div><dt>申請者</dt><dd>{request.applicant.displayName}（{originLabels[originKind]}）</dd></div>
           <div><dt>申請日時</dt><dd><NoticeDate value={request.submittedAt} detailed /></dd></div>
           {request.decidedAt ? <div><dt>審査日時</dt><dd><NoticeDate value={request.decidedAt} detailed /></dd></div> : null}
+          {/* 審査の間に変わることがあるため、承認した後は読み直した公開状態を示す。 */}
+          {request.status === "approved" ? (
+            <div><dt>今の公開状態</dt><dd>{publicationBadges[publicationState].text}</dd></div>
+          ) : null}
           {request.decisionReason ? (
             <div><dt>却下の理由</dt><dd className={myStyles.preserveLines}>{request.decisionReason}</dd></div>
           ) : null}
@@ -70,10 +74,10 @@ function Review({ request, originKind, hidden, viewerId }: {
         ) : null}
       </>}>
         {request.status === "pending" && request.kind === "edit" ? (
-          <p className={myStyles.note}>{hidden
-            // 編集を承認しても、強制非表示は解除されない。
-            ? "編集申請です。承認すると内容はこの申請に置き換わりますが、強制非表示は続き、公開状態に戻すまで公開されません。"
-            : "編集申請です。承認すると、公開中のイベントがこの内容に置き換わります。承認するまで公開中の内容は変わりません。"}</p>
+          <p className={myStyles.note}>
+            {"編集申請です。承認すると、イベントの内容がこの申請に置き換わります。承認するまで今の内容は変わりません。"
+              + "承認しても公開状態は変わりません。強制非表示中の場合は、公開状態に戻すまで公開されません。"}
+          </p>
         ) : null}
         <EventContentPanel eyebrow={request.kind === "edit" ? "変更後の内容" : "申請した内容"} heading={request.content.title}
           content={request.content} holdingState={null} idPrefix="request" />

@@ -177,8 +177,9 @@ export async function listAdminEventRequests(
       .innerJoin(eventRevisions, eq(eventRevisions.id, eventRequests.revisionId))
       .leftJoin(publicRevision, eq(publicRevision.id, events.publicRevisionId))
       .innerJoin(communityUsers, eq(communityUsers.userId, events.authorId))
-      .innerJoin(profiles, eq(profiles.userId, events.authorId))
-      .innerJoin(profileRevisions, eq(profileRevisions.id, profiles.currentRevisionId))
+      // 投稿者のプロフィール行は保証されないため、外部結合で行を残す（件数と行をそろえる）。
+      .leftJoin(profiles, eq(profiles.userId, events.authorId))
+      .leftJoin(profileRevisions, eq(profileRevisions.id, profiles.currentRevisionId))
       .where(where).orderBy(order(eventRequests.submittedAt), order(eventRequests.id)).limit(take),
     count: async (where) => {
       const [row] = await reader.select({ total: count() }).from(eventRequests)
@@ -209,10 +210,10 @@ export async function loadAdminEventRequest(
   return (await loadAdminEventRequestScreen(reader, viewer, requestId, referenceTime, eventId)).request;
 }
 
-/** 申請詳細の画面（AD-07）の値。API の `request` に、画面だけで示す主催区分と今の強制非表示の有無を添える。 */
+/** 申請詳細の画面（AD-07）の値。API の `request` に、画面だけで示す主催区分と今の公開状態を添える。 */
 export async function loadAdminEventRequestScreen(
   reader: AccessReader, viewer: Viewer, requestId: string, referenceTime: Date, eventId?: string,
-): Promise<{ request: EventReviewRequest; originKind: EventRow["originKind"]; hidden: boolean }> {
+): Promise<{ request: EventReviewRequest; originKind: EventRow["originKind"]; publicationState: ManagedEvent["publicationState"] }> {
   requireAdmin(viewer, "any");
   const [row] = await reader.select({
     request: eventRequests,
@@ -246,7 +247,7 @@ export async function loadAdminEventRequestScreen(
       capabilities: { ...noCapabilities, canReview: canReview(viewer, { ...row, startsAt }, referenceTime) },
     },
     originKind: row.originKind,
-    hidden: row.forcedHiddenAt !== null,
+    publicationState: publicationState(row),
   };
 }
 
@@ -300,8 +301,9 @@ export async function listAdminEvents(
       cursorAt: cursorTimestamp(events.createdAt),
     }).from(events).innerJoin(eventRevisions, eq(eventRevisions.id, events.publicRevisionId))
       .innerJoin(communityUsers, eq(communityUsers.userId, events.authorId))
-      .innerJoin(profiles, eq(profiles.userId, events.authorId))
-      .innerJoin(profileRevisions, eq(profileRevisions.id, profiles.currentRevisionId))
+      // 投稿者のプロフィール行は保証されないため、外部結合で行を残す（件数と行をそろえる）。
+      .leftJoin(profiles, eq(profiles.userId, events.authorId))
+      .leftJoin(profileRevisions, eq(profileRevisions.id, profiles.currentRevisionId))
       .where(where).orderBy(desc(events.createdAt), desc(events.id)).limit(take),
     count: async (where) => {
       const [row] = await reader.select({ total: count() }).from(events).where(where);

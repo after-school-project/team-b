@@ -11,7 +11,7 @@ import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAdminScreen } from "@/components/app-shell/screen";
 import { StatusBadge } from "@/components/ui";
 import { readForScreen } from "@/db/screen-read";
-import { loadAdminNoticeRequest, loadAdminNoticeScreen } from "@/notices/admin";
+import { loadAdminNoticeRequestScreen, loadAdminNoticeScreen } from "@/notices/admin";
 import { NOTICE_CATEGORY } from "@/notices/category";
 import type { ManagedContent, ReviewRequest } from "@/notices/notices";
 import { AdminDetail, AdminHeader } from "../../admin-parts";
@@ -22,7 +22,11 @@ import { originLabels, publicationBadges, requestKindLabels, reviewBadges } from
 export const metadata: Metadata = { title: "お知らせの管理詳細" };
 
 /** 申請詳細（AD-05。docs/DESIGN.md §9.13）。左に申請した内容、右に審査。 */
-function Review({ request, own, hidden }: { request: ReviewRequest; own: boolean; hidden: boolean }) {
+function Review({ request, publicationState, own }: {
+  request: ReviewRequest;
+  publicationState: ManagedContent["publicationState"];
+  own: boolean;
+}) {
   const pending = request.status === "pending";
   return (
     <>
@@ -36,6 +40,10 @@ function Review({ request, own, hidden }: { request: ReviewRequest; own: boolean
           <div><dt>申請者</dt><dd>{request.applicant.displayName}</dd></div>
           <div><dt>申請日時</dt><dd><NoticeDate value={request.submittedAt} detailed /></dd></div>
           {request.decidedAt ? <div><dt>審査日時</dt><dd><NoticeDate value={request.decidedAt} detailed /></dd></div> : null}
+          {/* 審査の間に変わることがあるため、承認した後は読み直した公開状態を示す。 */}
+          {request.status === "approved" ? (
+            <div><dt>今の公開状態</dt><dd>{publicationBadges[publicationState].text}</dd></div>
+          ) : null}
           {request.decisionReason ? (
             <div><dt>却下の理由</dt><dd className={myStyles.preserveLines}>{request.decisionReason}</dd></div>
           ) : null}
@@ -52,10 +60,10 @@ function Review({ request, own, hidden }: { request: ReviewRequest; own: boolean
         ) : null}
       </>}>
         {pending && request.kind === "edit" ? (
-          <p className={myStyles.note}>{hidden
-            // 編集を承認しても、強制非表示は解除されない（NO-27）。
-            ? "編集申請です。承認すると本文はこの内容に置き換わりますが、強制非表示は続き、公開状態に戻すまで公開されません。"
-            : "編集申請です。承認すると、公開中のお知らせがこの内容に置き換わります。承認するまで公開中の内容は変わりません。"}</p>
+          <p className={myStyles.note}>
+            {"編集申請です。承認すると、お知らせの内容がこの申請に置き換わります。承認するまで今の内容は変わりません。"
+              + "承認しても公開状態は変わりません。強制非表示中の場合は、公開状態に戻すまで公開されません。"}
+          </p>
         ) : null}
         <article className={myStyles.panel} aria-labelledby="request-title">
           <header className={myStyles.panelHeader}>
@@ -137,17 +145,11 @@ export default async function AdminNoticePage({ params, searchParams }: {
   }
   const requestId = uuid.safeParse(query.request);
   if (!requestId.success) notFound();
-  const request = await readForScreen((db) => loadAdminNoticeRequest(db, viewer, requestId.data, noticeId)).catch(orNotFound);
-  // 承認待ちの編集申請では、承認した後の見え方を案内するため、今の公開状態も読む。
-  const managed = request.status === "pending" && request.kind === "edit"
-    ? await readForScreen((db) => loadAdminNoticeScreen(db, viewer, noticeId)).catch((error: unknown) => {
-      if (error instanceof ApiError && error.code === "NOT_FOUND") return null;
-      throw error;
-    }) : null;
+  const { request, publicationState } = await readForScreen((db) =>
+    loadAdminNoticeRequestScreen(db, viewer, requestId.data, noticeId)).catch(orNotFound);
   return (
     <AppShell viewer={shell} bleed>
-      <Review request={request} own={request.applicant.userId === viewer.userId}
-        hidden={managed?.notice.publicationState === "hidden"} />
+      <Review request={request} publicationState={publicationState} own={request.applicant.userId === viewer.userId} />
     </AppShell>
   );
 }

@@ -671,10 +671,13 @@ test("管理者はモバイル幅・キーボードでイベント申請を審�
   }
 });
 
-test("Issue #141 ほかの管理者が先に審査した申請は、競合を案内して最新の内容を読み込める", async ({ page, baseURL }) => {
+test("Issue #141 ほかの管理者が先に審査した申請は、競合を案内して最新の内容を読み込める", async ({ browser, page, baseURL }) => {
   const marker = `e2e-event-conflict-${Date.now()}`;
   const origin = canonicalOrigin ?? new URL(baseURL!).origin;
+  // 別の管理者の操作は、別のブラウザーコンテキスト（別のセッション）で行う。
+  const other = await browser.newContext({ baseURL });
   try {
+    await signIn(await other.newPage(), baseURL!, "poc_s_mgr");
     const [{ eventId, requestId }] = await createEventRequests(marker, [{ title: "競合する説明会", status: "pending" }]);
     await signIn(page, baseURL!, "poc_school");
     await page.route("**/api/v1/admin/**", async (route) => {
@@ -684,7 +687,7 @@ test("Issue #141 ほかの管理者が先に審査した申請は、競合を案
     await page.goto(`/admin/events/${eventId}?request=${requestId}`);
     const approve = page.getByRole("button", { name: "承認する" });
     await expect(approve).toBeVisible();
-    const response = await page.request.post(`/api/v1/admin/event-requests/${requestId}/decision`, {
+    const response = await other.request.post(`/api/v1/admin/event-requests/${requestId}/decision`, {
       headers: { Origin: origin, "Idempotency-Key": randomUUID() },
       data: { expectedVersion: 1, decision: "reject", reason: "先に審査しました。" },
     });
@@ -697,6 +700,38 @@ test("Issue #141 ほかの管理者が先に審査した申請は、競合を案
     await expect(page.getByText("先に審査しました。")).toBeVisible();
     await expect(approve).toHaveCount(0);
   } finally {
+    await other.close();
+    await removeEvents(marker);
+  }
+});
+
+test("Issue #141 編集申請を開いた後にほかの管理者が強制非表示にしても、承認後に今の公開状態を示す", async ({ browser, page, baseURL }) => {
+  const marker = `e2e-event-hidden-review-${Date.now()}`;
+  const origin = canonicalOrigin ?? new URL(baseURL!).origin;
+  const other = await browser.newContext({ baseURL });
+  try {
+    await signIn(await other.newPage(), baseURL!, "poc_s_mgr");
+    const [eventId] = await createEvents(marker, [{ title: "公開中の説明会", pendingEditTitle: "編集後の説明会" }]);
+    const [{ id: requestId }] = await eventRequestsOf(eventId);
+    await signIn(page, baseURL!, "poc_school");
+    await page.route("**/api/v1/admin/**", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      await route.fulfill({ response: await route.fetch({ headers: { ...await route.request().allHeaders(), origin } }) });
+    });
+    await page.goto(`/admin/events/${eventId}?request=${requestId}`);
+    await expect(page.getByText("承認しても公開状態は変わりません。強制非表示中の場合は、公開状態に戻すまで公開されません。")).toBeVisible();
+
+    const response = await other.request.post(`/api/v1/admin/events/${eventId}/visibility`, {
+      headers: { Origin: origin, "Idempotency-Key": randomUUID() },
+      data: { expectedVersion: 1, visibility: "hidden", reason: null },
+    });
+    expect(response.status()).toBe(200);
+
+    await page.getByRole("button", { name: "承認する" }).click();
+    await expect(page.getByText("イベントの申請を承認しました。")).toBeFocused();
+    await expect(page.getByRole("region", { name: "審査" })).toContainText("今の公開状態強制非表示");
+  } finally {
+    await other.close();
     await removeEvents(marker);
   }
 });

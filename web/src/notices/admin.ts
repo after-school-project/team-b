@@ -91,8 +91,9 @@ export async function listAdminNoticeRequests(
       .innerJoin(notices, eq(notices.id, noticeRequests.noticeId))
       .innerJoin(noticeRevisions, eq(noticeRevisions.id, noticeRequests.revisionId))
       .innerJoin(communityUsers, eq(communityUsers.userId, notices.authorId))
-      .innerJoin(profiles, eq(profiles.userId, notices.authorId))
-      .innerJoin(profileRevisions, eq(profileRevisions.id, profiles.currentRevisionId))
+      // 投稿者のプロフィール行は保証されないため、外部結合で行を残す（件数と行をそろえる）。
+      .leftJoin(profiles, eq(profiles.userId, notices.authorId))
+      .leftJoin(profileRevisions, eq(profileRevisions.id, profiles.currentRevisionId))
       .where(where).orderBy(order(noticeRequests.submittedAt), order(noticeRequests.id)).limit(take),
     count: async (where) => {
       const [row] = await reader.select({ total: count() }).from(noticeRequests)
@@ -111,9 +112,17 @@ export async function listAdminNoticeRequests(
 export async function loadAdminNoticeRequest(
   reader: AccessReader, viewer: Viewer, requestId: string, noticeId?: string,
 ): Promise<ReviewRequest> {
+  return (await loadAdminNoticeRequestScreen(reader, viewer, requestId, noticeId)).request;
+}
+
+/** 申請詳細の画面（AD-05）の値。API の `request` に、画面だけで示す今の公開状態を添える。 */
+export async function loadAdminNoticeRequestScreen(
+  reader: AccessReader, viewer: Viewer, requestId: string, noticeId?: string,
+): Promise<{ request: ReviewRequest; publicationState: ManagedContent["publicationState"] }> {
   requireAdmin(viewer, "any");
   const [row] = await reader.select({
     request: noticeRequests, authorId: notices.authorId, deletedAt: notices.deletedAt,
+    publicRevisionId: notices.publicRevisionId, forcedHiddenAt: notices.forcedHiddenAt,
     authorName: profileRevisions.displayName, authorProfileState: communityUsers.profileState,
     title: noticeRevisions.title, body: noticeRevisions.body, categoryCode: noticeRevisions.categoryCode,
   }).from(noticeRequests)
@@ -126,12 +135,15 @@ export async function loadAdminNoticeRequest(
       noticeId === undefined ? undefined : eq(notices.id, noticeId)));
   if (!row) throw new ApiError("NOT_FOUND");
   return {
-    ...requestSummary(row.request),
-    content: noticeContentView(row),
-    applicant: authorView(row.authorId, row.authorName, row.authorProfileState),
-    decisionReason: row.request.decisionReason,
-    withdrawalReason: null,
-    capabilities: { ...noCapabilities, canReview: canReview(viewer, row) },
+    request: {
+      ...requestSummary(row.request),
+      content: noticeContentView(row),
+      applicant: authorView(row.authorId, row.authorName, row.authorProfileState),
+      decisionReason: row.request.decisionReason,
+      withdrawalReason: null,
+      capabilities: { ...noCapabilities, canReview: canReview(viewer, row) },
+    },
+    publicationState: row.publicRevisionId === null ? "unpublished" : publicationStateOf(row),
   };
 }
 
@@ -148,8 +160,13 @@ export function managedNoticeAccess(viewer: Viewer, now?: Date) {
   ))!;
 }
 
+/** 公開版のある本体の公開状態。 */
+function publicationStateOf(row: Pick<typeof notices.$inferSelect, "forcedHiddenAt" | "deletedAt">) {
+  return row.deletedAt ? "deleted" : row.forcedHiddenAt ? "hidden" : "public";
+}
+
 function noticeState(row: Pick<typeof notices.$inferSelect, "originKind" | "forcedHiddenAt" | "deletedAt">, viewer: Viewer) {
-  const publicationState = row.deletedAt ? "deleted" : row.forcedHiddenAt ? "hidden" : "public";
+  const publicationState = publicationStateOf(row);
   const canManage = hasAdminScope(viewer, noticeVisibilityScope(row.originKind));
   return {
     publicationState,
@@ -189,8 +206,9 @@ export async function listAdminNotices(
       authorName: profileRevisions.displayName, authorProfileState: communityUsers.profileState,
     }).from(notices).innerJoin(noticeRevisions, eq(noticeRevisions.id, notices.publicRevisionId))
       .innerJoin(communityUsers, eq(communityUsers.userId, notices.authorId))
-      .innerJoin(profiles, eq(profiles.userId, notices.authorId))
-      .innerJoin(profileRevisions, eq(profileRevisions.id, profiles.currentRevisionId))
+      // 投稿者のプロフィール行は保証されないため、外部結合で行を残す（件数と行をそろえる）。
+      .leftJoin(profiles, eq(profiles.userId, notices.authorId))
+      .leftJoin(profileRevisions, eq(profileRevisions.id, profiles.currentRevisionId))
       .where(where).orderBy(desc(notices.updatedAt), desc(notices.id)).limit(take),
     count: async (where) => {
       const [row] = await reader.select({ total: count() }).from(notices).where(where);

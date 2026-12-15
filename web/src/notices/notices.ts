@@ -126,8 +126,9 @@ const publicCursorPosition = z.tuple([z.string(), uuid]);
 const managedCursorPosition = z.tuple([z.string(), uuid]);
 const requestCursorPosition = z.tuple([z.string(), uuid]);
 
-export function authorView(userId: string, displayName: string, profileState: "public" | "hidden"): PublicAuthor {
-  return { userId, displayName: profileState === "public" ? displayName : HIDDEN_AUTHOR_NAME };
+/** `displayName` は、プロフィールがない利用者では null（外部結合で取得した場合）。非表示のときと同じ表示名にする。 */
+export function authorView(userId: string, displayName: string | null, profileState: "public" | "hidden"): PublicAuthor {
+  return { userId, displayName: profileState === "public" && displayName !== null ? displayName : HIDDEN_AUTHOR_NAME };
 }
 
 export function noticeContentView(revision: { title: string; body: string; categoryCode: string }): NoticeContent {
