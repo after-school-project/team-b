@@ -1,7 +1,7 @@
 import type { EventContent } from "@/events/event-detail";
 import type { HoldingState } from "@/events/holding-state";
 import { formatEventDateTime, formatLabels, htmlDateTime } from "./labels";
-import styles from "./page.module.css";
+import styles from "./event-content.module.css";
 
 /** 保存時に検証済みだが、表示時も HTTP／HTTPS 以外はリンクにしない。 */
 function safeExternalUrl(value: string | null) {

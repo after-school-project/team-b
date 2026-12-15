@@ -9,7 +9,7 @@ import type { ScreenSearchParams } from "@/auth/screen";
  *   直近の `maxPreviousCursors` ページ分までにする（カーソルは1つ約100文字。すべて残すと約100ページ目で公開環境の
  *   URL の上限 14KB を超える）。「前へ」はこの最後のカーソルのページを開く。
  * - `page`：今のページ。`prev` を上限で切り詰めた後だけ付ける。付けないときは `prev` の数 + 2（`cursor` があるとき）。
- *   ただし `legacyCursorOnly` の一覧（お知らせの一覧）は2ページ目にも付ける。これらの一覧は、ページ送りを入れる前の
+ *   ただし `legacyCursorOnly` の一覧（お知らせ・イベントの一覧）は2ページ目にも付ける。これらの一覧は、ページ送りを入れる前の
  *   「次の20件を表示」で、すべてのページの URL に `cursor` だけを渡していた。そのため `cursor` だけで `prev`・`page` のない URL は
  *   何ページ目か分からない位置（`page` が null）として開き、取得した続きを「最初のページへ」と「次へ」で読み進める（`Pager`）。
  *   ほかの一覧（Q&A・卒業生検索・自分のQ&A）は、`cursor` だけの URL を今までどおり2ページ目とする。
@@ -28,7 +28,7 @@ export type CursorPosition = {
 
 export const cursorParamNames = ["cursor", "prev", "page"] as const;
 
-/** 一覧ごとの URL の扱い。`legacyCursorOnly`：`cursor` だけの URL を、何ページ目か分からない旧形式として扱う（お知らせの一覧）。 */
+/** 一覧ごとの URL の扱い。`legacyCursorOnly`：`cursor` だけの URL を、何ページ目か分からない旧形式として扱う（お知らせ・イベントの一覧）。 */
 export type CursorPageOptions = { legacyCursorOnly?: boolean };
 
 /** URL に残す前のページのカーソルの数の上限。20ページ分で約2KB。 */

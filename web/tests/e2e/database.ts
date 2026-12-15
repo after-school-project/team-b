@@ -300,18 +300,21 @@ type NewEvent = {
   hidden?: boolean;
   /** 指定すると、この題名の審査中の編集申請を作る。 */
   pendingEditTitle?: string;
+  /** 主催者。既定は在校生（poc_s001）。学校職員（poc_school）の編集は審査を経ずに保存される。 */
+  author?: "poc_s001" | "poc_school";
 };
 
 /** 公開済みのイベントを、題名の先頭に目印を付けて作り、IDを渡した順に返す。終わったら `removeEvents` で消す。 */
 export async function createEvents(marker: string, items: NewEvent[]): Promise<string[]> {
-  const authorId = await userIdOf("poc_s001");
+  const [studentId, staffId] = await Promise.all([userIdOf("poc_s001"), userIdOf("poc_school")]);
   return withDatabase(async (client) => {
     const ids: string[] = [];
     for (const item of items) {
+      const staff = item.author === "poc_school";
       const { rows: [event] } = await client.query<{ id: string }>(
         `INSERT INTO events (author_id, origin_kind, cancelled_at, cancellation_reason, forced_hidden_at)
-        VALUES ($1, 'student', CASE WHEN $2::text IS NOT NULL THEN now() END, $2, CASE WHEN $3 THEN now() END) RETURNING id`,
-        [authorId, item.cancellationReason ?? null, item.hidden ?? false],
+        VALUES ($1, $4, CASE WHEN $2::text IS NOT NULL THEN now() END, $2, CASE WHEN $3 THEN now() END) RETURNING id`,
+        [staff ? staffId : studentId, item.cancellationReason ?? null, item.hidden ?? false, staff ? "staff" : "student"],
       );
       const { rows: [revision] } = await client.query<{ id: string }>(
         `INSERT INTO event_revisions (event_id, revision_no, title, description, starts_at, ends_at, format, venue,
@@ -340,7 +343,11 @@ export async function createEvents(marker: string, items: NewEvent[]): Promise<s
   });
 }
 
-type NewEventRequest = { title: string; status: "pending" | "rejected" | "withdrawn"; reason?: string };
+type NewEventRequest = {
+  title: string; status: "pending" | "rejected" | "withdrawn"; reason?: string;
+  /** 開始日を過去（2日前）にする。審査中の新規申請では「開催日の修正が必要」になる。 */
+  pastStart?: boolean;
+};
 
 /**
  * 未公開のイベントと、その新規申請（審査中・却下・取り下げ済み）を poc_s001 で作り、`{ eventId, requestId }` を渡した順に返す。
@@ -356,8 +363,10 @@ export async function createEventRequests(marker: string, items: NewEventRequest
         "INSERT INTO events (author_id, origin_kind) VALUES ($1, 'student') RETURNING id", [authorId]);
       const { rows: [revision] } = await client.query<{ id: string }>(
         `INSERT INTO event_revisions (event_id, revision_no, title, description, starts_at, format, venue)
-        VALUES ($1, 1, $2, 'e2eの申請本文', date_trunc('minute', now()) + interval '5 days', 'in_person', 'e2eの会場') RETURNING id`,
-        [event.id, `${marker} ${item.title}`],
+        VALUES ($1, 1, $2, 'e2eの申請本文',
+          date_trunc('minute', now()) + CASE WHEN $3 THEN interval '-2 days' ELSE interval '5 days' END, 'in_person', 'e2eの会場')
+        RETURNING id`,
+        [event.id, `${marker} ${item.title}`, item.pastStart ?? false],
       );
       const rejected = item.status === "rejected";
       const { rows: [request] } = await client.query<{ id: string }>(

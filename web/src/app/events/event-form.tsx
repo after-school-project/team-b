@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { EventContent } from "@/events/event-detail";
 import { requiredPlaceFields, type EventFormat } from "@/events/event-format";
+import formStyles from "@/app/questions/question-form.module.css";
+import noticeFormStyles from "@/app/notices/notice-form.module.css";
 import {
-  Button, buttonClassName, Field, FieldError, FieldHint, FieldLabel, FieldLegend, TextArea, TextInput,
+  Button, buttonClassName, ChoiceChips, Field, FieldError, FieldHint, FieldLabel, TextArea, TextInput,
 } from "@/components/ui";
 import { formatLabels } from "./labels";
 import {
@@ -57,12 +59,91 @@ function optionalText(value: string) {
 }
 
 type Submission = "publish" | "review" | "hidden";
+type Mode = "create" | "edit" | "modify" | "resubmit";
 
 const submitLabels: Record<Submission, string> = {
   publish: "公開する",
   review: "審査に提出する",
   hidden: "編集を保存する",
 };
+
+const reviewResult = "審査の結果は通知でお知らせします。";
+// 承認で公開版を切り替えても強制非表示は解除しない（API設計書 §11・§17、MVP機能要件定義書 NO-27 と同じ扱い）。
+const hiddenApproval = "承認されると内容は変わりますが、管理者による非表示は続き、管理者が復元するまで一般の一覧・詳細には表示されません。";
+
+/**
+ * 入力欄の右に置く、送信した後の流れ（docs/DESIGN.md §9.12。文言は基準のモック）。既存の設計（画面遷移・状態遷移設計書 5・6節）に
+ * ある条件だけで、新しい規則は足さない。審査に回す申請が公開版への編集（`kind` が edit）のときは、承認で公開版が変わることを、
+ * 管理者により非表示中（`hidden`）のときは、承認後も非表示が続くことを示す。
+ */
+function flowSteps({ mode, submission, kind, hidden }: { mode: Mode; submission: Submission; kind: "new" | "edit"; hidden: boolean }) {
+  const approved = kind === "new" ? "承認されると公開されます。"
+    : hidden ? hiddenApproval
+      : mode === "modify" ? "承認されると、修正した内容に変わります。" : "承認されると、編集した内容に変わります。";
+  if (mode === "modify") {
+    return [
+      "「修正を保存する」を押すと、審査中の申請の内容が変わります。",
+      "最初に申請した日時のまま審査されます。",
+      `${kind === "new" ? "承認されると、修正した内容で公開されます。" : approved}${reviewResult}`,
+    ];
+  }
+  if (mode === "resubmit") {
+    return [
+      "「再申請する」を押すと、新しい申請として管理者の審査に回ります。却下された申請は履歴に残ります。",
+      "審査中も内容を修正できます。申請の取り下げもできます。",
+      `${approved}${reviewResult}`,
+    ];
+  }
+  if (mode === "create") {
+    return submission === "publish"
+      ? ["「公開する」を押すと、すぐにイベントの一覧に表示されます。", "公開した後の編集・開催中止は「自分のイベント」から行えます。"]
+      : [
+        "「審査に提出する」を押すと、管理者の審査に回ります。",
+        "審査中も内容を修正できます。申請の取り下げもできます。",
+        `${approved}${reviewResult}`,
+        "審査の前に開始日が過ぎたときは、開始日を直すまで審査されません。",
+      ];
+  }
+  if (submission === "publish") {
+    return ["「公開する」を押すと、公開中のイベントがすぐに編集した内容に変わります。", "開催中止は「自分のイベント」から行えます。"];
+  }
+  if (submission === "hidden") {
+    return ["「編集を保存する」を押すと、公開内容が更新されます。", "管理者による非表示は続きます。編集しても非表示は解除されません。"];
+  }
+  return [
+    "「審査に提出する」を押すと、編集した内容が管理者の審査に回ります。",
+    hidden ? "審査中の申請は修正できます。" : "審査中は、今公開している内容がそのまま表示されます。審査中の申請は修正できます。",
+    hidden ? `${approved}${reviewResult}` : "承認されると、編集した内容に変わります。却下・取り下げのときは、今の内容のままです。",
+    "審査中に開催の終了日時を過ぎると、編集申請は自動で取り下げられます。",
+  ];
+}
+
+/** 帯の下に置く、送信後の扱いの説明（置き換える前の画面の説明と同じ）。 */
+function leadText(mode: Mode, submission: Submission, hidden: boolean) {
+  const hiddenNote = hidden ? "管理者による非表示は、承認後も続きます。" : "";
+  if (mode === "modify") return `審査中の申請を修正します。最初に申請した日時のまま審査されます。${hiddenNote}`;
+  if (mode === "resubmit") return `却下された内容を修正して、新しい申請として提出します。却下された申請は履歴に残ります。${hiddenNote}`;
+  if (submission === "publish") return "保存すると、すぐに利用者へ公開されます。";
+  if (submission === "hidden") return "保存すると公開内容が更新されますが、管理者による非表示は続きます。";
+  if (mode === "create") return "内容は審査に提出され、管理者に承認されると公開されます。";
+  return hidden
+    ? "編集内容は審査に提出され、承認後に公開内容へ反映されます。管理者による非表示は続きます。"
+    : "編集内容は審査に提出され、承認後に公開内容へ反映されます。審査中は現在の公開内容が表示されます。";
+}
+
+/** 欄の ID。誤りがあるときのフォーカス先（画面の上からの順）。開催形式は選んでいる選択肢へ移す（ID を持たない）。 */
+const fieldIds: Record<FieldName, string> = {
+  title: "event-title",
+  description: "event-description",
+  startsAt: "event-starts-at",
+  endsAt: "event-ends-at",
+  format: "",
+  venue: "event-venue",
+  participationInfo: "event-participation",
+  externalUrl: "event-external-url",
+};
+
+const formatOptions = (Object.keys(formatLabels) as EventFormat[]).map((value) => ({ value, label: formatLabels[value] }));
 
 type FormProps = {
   cancelHref: string;
@@ -81,8 +162,12 @@ type FormProps = {
     mode: "modify" | "resubmit"; eventId: string; requestId: string;
     /** 申請の版。 */
     expectedVersion: number; initialContent: EventContent; hidden: boolean;
+    /** 申請の種類。新規申請は開始日の下限がつき、編集申請は承認で公開版が変わる。 */
+    requestKind: "new" | "edit";
     /** 新規申請の開始日の下限（今日の0時、日本時間）。編集申請では指定しない。 */
     minStartsAt?: string;
+    /** 審査中の新規申請の開始日が過ぎている（開始日を直すまで審査されない）。 */
+    needsDateCorrection?: boolean;
   }
 );
 
@@ -92,6 +177,12 @@ function requestMutationPath(mode: "modify" | "resubmit", requestId: string) {
   return mode === "modify" ? base : `${base}/resubmission`;
 }
 
+/**
+ * イベントの作成・編集・申請中の修正・却下後の再申請のフォーム（EV-03。docs/DESIGN.md §9.12）。見出しの帯は各画面で置く。
+ * 空の欄と開始日の下限はブラウザーの検査で止め、終了日時・外部URLなどサーバーの検査の誤りは欄の下に示して、
+ * 最初の誤りの欄へフォーカスを移す。誤りがなければ、`web/` と同じ行き先へ移る。すぐに公開はイベント詳細（EV-02）、
+ * 非表示中の保存は自分のイベントの詳細（EV-04）、審査への提出・修正・再申請は申請詳細（EV-05）。
+ */
 export function EventForm(props: FormProps) {
   const router = useRouter();
   const { mode, submission, cancelHref, listPosition } = props;
@@ -109,11 +200,29 @@ export function EventForm(props: FormProps) {
   const [busy, setBusy] = useState(false);
   const [completed, setCompleted] = useState<string | null>(null);
   const pending = useRef<PendingMutation | null>(null);
+  /** サーバーの検査の誤りを示した後に、フォーカスを移す欄。 */
+  const focusField = useRef<FieldName | null>(null);
   const placeFields: readonly string[] = requiredPlaceFields[format];
   const locked = busy || completed !== null;
   const hidden = mode !== "create" && props.hidden;
   /** 新規作成と新規申請の修正・再申請は、開始日が今日以降（API設計書 §9）。 */
   const minStartsAt = mode === "edit" ? undefined : props.minStartsAt;
+  const needsDateCorrection = mode === "modify" && Boolean(props.needsDateCorrection);
+  /** 開始日の欄の誤り。画面上部の案内は保存するまで残し、欄の誤りは入力中の値が今日以降になったら外す。 */
+  const startDateOverdue = needsDateCorrection && (!minStartsAt || !startsAt || startsAt < minStartsAt);
+  const kind = mode === "create" ? "new" : mode === "edit" ? "edit" : props.requestKind;
+  const myEventsHref = myEventHref({}, new URLSearchParams(listPosition));
+
+  // 誤りの案内を描画した後に、最初の誤りの欄へフォーカスを移す（欄は送信中も readOnly で、無効にはしない）。
+  useEffect(() => {
+    const field = focusField.current;
+    if (!field || busy) return;
+    focusField.current = null;
+    const target = field === "format"
+      ? document.querySelector<HTMLInputElement>('input[name="event-format"]:checked')
+      : document.getElementById(fieldIds[field]);
+    target?.focus();
+  }, [fieldErrors, busy]);
 
   /** 開催形式を変えた場合だけ、新しい形式で使わない項目を空にする。形式を変えない編集では表示していない既存の項目も保持する。 */
   function keepsPlace(field: "venue" | "participationInfo") {
@@ -163,8 +272,10 @@ export function EventForm(props: FormProps) {
       router.refresh();
     } catch (reason) {
       if (reason instanceof SubmitError) {
+        const first = (Object.keys(fieldIds) as FieldName[]).find((name) => reason.fields[name]);
+        focusField.current = first ?? null;
         setFieldErrors(reason.fields);
-        setError(reason.message);
+        setError(first ? "入力内容を確認してください。" : reason.message);
       } else {
         setError("処理に失敗しました。");
       }
@@ -173,142 +284,136 @@ export function EventForm(props: FormProps) {
     }
   }
 
-  function describedBy(name: FieldName, help?: string) {
-    return [help, fieldErrors[name] ? `event-${name}-error` : undefined].filter(Boolean).join(" ") || undefined;
+  function describedBy(name: FieldName, help: string, extra?: string) {
+    return [help, extra, fieldErrors[name] ? `event-${name}-error` : undefined].filter(Boolean).join(" ");
   }
 
   function errorFor(name: FieldName) {
-    return fieldErrors[name]
-      ? <FieldError id={`event-${name}-error`}>{fieldErrors[name]}</FieldError>
-      : null;
+    return fieldErrors[name] ? <FieldError id={`event-${name}-error`}>{fieldErrors[name]}</FieldError> : null;
   }
 
-  const heading = mode === "create" ? "イベントを作成"
-    : mode === "modify" ? "申請内容を修正"
-      : mode === "resubmit" ? "修正して再申請" : "イベントを編集";
-  const hiddenNote = hidden ? "管理者による非表示は、承認後も続きます。" : "";
-  const lead = mode === "modify"
-    ? `審査中の申請を修正します。最初に申請した日時のまま審査されます。${hiddenNote}`
-    : mode === "resubmit"
-      ? `却下された内容を修正して、新しい申請として提出します。却下された申請は履歴に残ります。${hiddenNote}`
-      : submission === "publish"
-    ? "保存すると、すぐに利用者へ公開されます。"
-    : submission === "hidden"
-      ? "保存すると公開内容が更新されますが、管理者による非表示は続きます。"
-      : mode === "create"
-        ? "内容は審査に提出され、管理者に承認されると公開されます。"
-        : hidden
-          ? "編集内容は審査に提出され、承認後に公開内容へ反映されます。管理者による非表示は続きます。"
-          : "編集内容は審査に提出され、承認後に公開内容へ反映されます。審査中は現在の公開内容が表示されます。";
-
+  const steps = flowSteps({ mode, submission, kind, hidden });
   return (
     <>
-      <header className={styles.header}>
-        <h1 className={styles.title}>{heading}</h1>
-        <p className={styles.lead}>{lead}</p>
-      </header>
-      {completed ? (
-        <div className={styles.completed} role="status">
-          <p>{completed}</p>
-          <div className={styles.actions}>
-            <Link className={buttonClassName({ variant: "secondary", className: styles.fitContent })} href="/me/events">自分のイベントへ</Link>
+      <p className={styles.lead}>{leadText(mode, submission, hidden)}</p>
+      <div className={formStyles.layout}>
+        <form className={formStyles.form} method="post" onSubmit={submit} aria-busy={busy}>
+          {error ? <p className={formStyles.formError} role="alert">{error}</p> : null}
+          {needsDateCorrection ? (
+            <p className={styles.dateWarning} role="alert">
+              開始日が過ぎています。開始日を今日以降に修正するまで、この申請は審査されません。
+            </p>
+          ) : null}
+          {completed ? (
+            <div className={styles.completed} role="status"><p>{completed}</p></div>
+          ) : null}
+
+          <Field>
+            <FieldLabel htmlFor="event-title" required>タイトル</FieldLabel>
+            <TextInput id="event-title" name="title" value={title} required readOnly={locked}
+              aria-invalid={fieldErrors.title ? true : undefined} aria-describedby={describedBy("title", "event-title-help")}
+              onChange={(event) => setTitle(event.target.value)} />
+            <FieldHint id="event-title-help">100文字まで</FieldHint>
+            {errorFor("title")}
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="event-description" required>概要</FieldLabel>
+            <TextArea id="event-description" name="description" value={description} required rows={8} readOnly={locked}
+              aria-invalid={fieldErrors.description ? true : undefined}
+              aria-describedby={describedBy("description", "event-description-help")}
+              onChange={(event) => setDescription(event.target.value)} />
+            <FieldHint id="event-description-help">プレーンテキストで10,000文字まで</FieldHint>
+            {errorFor("description")}
+          </Field>
+          <div className={styles.dateRow}>
+            <Field>
+              <FieldLabel htmlFor="event-starts-at" required>開始日時</FieldLabel>
+              <TextInput id="event-starts-at" name="startsAt" type="datetime-local" value={startsAt} required readOnly={locked}
+                min={minStartsAt}
+                aria-invalid={fieldErrors.startsAt || startDateOverdue ? true : undefined}
+                aria-describedby={describedBy("startsAt", "event-starts-at-help",
+                  startDateOverdue && !fieldErrors.startsAt ? "event-starts-at-correction" : undefined)}
+                onChange={(event) => setStartsAt(event.target.value)} />
+              <FieldHint id="event-starts-at-help">
+                日本時間{minStartsAt ? "。開始日は今日以降（今日の開始時刻を過ぎていても登録できます）" : ""}
+              </FieldHint>
+              {fieldErrors.startsAt ? errorFor("startsAt") : startDateOverdue ? (
+                <FieldError id="event-starts-at-correction">開始日は今日以降の日付にしてください。</FieldError>
+              ) : null}
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="event-ends-at" optional>終了日時</FieldLabel>
+              {/* min は付けない。ブラウザーの検査で送信が止まると、開始との前後関係の誤りを欄の下に示せない（§9.12）。 */}
+              <TextInput id="event-ends-at" name="endsAt" type="datetime-local" value={endsAt} readOnly={locked}
+                aria-invalid={fieldErrors.endsAt ? true : undefined} aria-describedby={describedBy("endsAt", "event-ends-at-help")}
+                onChange={(event) => setEndsAt(event.target.value)} />
+              <FieldHint id="event-ends-at-help">日本時間。開始日時より後。未入力の場合は開始日の翌日0時に終了します</FieldHint>
+              {errorFor("endsAt")}
+            </Field>
           </div>
-        </div>
-      ) : null}
-      <form className={styles.form} onSubmit={submit}>
-        {error ? <p className={styles.formError} role="alert">{error}</p> : null}
-        <Field relaxed>
-          <FieldLabel compact htmlFor="event-title">タイトル<span className={styles.required}>必須</span></FieldLabel>
-          <TextInput id="event-title" value={title} required readOnly={locked}
-            aria-invalid={fieldErrors.title ? true : undefined} aria-describedby={describedBy("title", "event-title-help")}
-            onChange={(event) => setTitle(event.target.value)} />
-          <FieldHint id="event-title-help">100文字まで</FieldHint>
-          {errorFor("title")}
-        </Field>
-        <Field relaxed>
-          <FieldLabel compact htmlFor="event-description">概要<span className={styles.required}>必須</span></FieldLabel>
-          <TextArea id="event-description" className={styles.descriptionInput} value={description} required rows={8} readOnly={locked}
-            aria-invalid={fieldErrors.description ? true : undefined}
-            aria-describedby={describedBy("description", "event-description-help")}
-            onChange={(event) => setDescription(event.target.value)} />
-          <FieldHint id="event-description-help">プレーンテキストで10,000文字まで</FieldHint>
-          {errorFor("description")}
-        </Field>
-        <div className={styles.dates}>
-          <Field relaxed>
-            <FieldLabel compact htmlFor="event-starts-at">開始日時<span className={styles.required}>必須</span></FieldLabel>
-            <TextInput id="event-starts-at" type="datetime-local" value={startsAt} required readOnly={locked}
-              min={minStartsAt}
-              aria-invalid={fieldErrors.startsAt ? true : undefined} aria-describedby={describedBy("startsAt", "event-starts-at-help")}
-              onChange={(event) => setStartsAt(event.target.value)} />
-            <FieldHint id="event-starts-at-help">
-              日本時間{minStartsAt ? "。開始日は今日以降（今日の開始時刻を過ぎていても登録できます）" : ""}
-            </FieldHint>
-            {errorFor("startsAt")}
-          </Field>
-          <Field relaxed>
-            <FieldLabel compact htmlFor="event-ends-at">終了日時<span className={styles.optional}>任意</span></FieldLabel>
-            <TextInput id="event-ends-at" type="datetime-local" value={endsAt} readOnly={locked}
-              min={startsAt || undefined}
-              aria-invalid={fieldErrors.endsAt ? true : undefined} aria-describedby={describedBy("endsAt", "event-ends-at-help")}
-              onChange={(event) => setEndsAt(event.target.value)} />
-            <FieldHint id="event-ends-at-help">日本時間。開始日時より後。未入力の場合は開始日の翌日0時に終了します</FieldHint>
-            {errorFor("endsAt")}
-          </Field>
-        </div>
-        <fieldset className={styles.fieldset} aria-describedby={fieldErrors.format ? "event-format-error" : undefined}>
-          <FieldLegend compact>開催形式<span className={styles.required}>必須</span></FieldLegend>
-          <div className={styles.choices}>
-            {(Object.keys(formatLabels) as EventFormat[]).map((value) => (
-              <label key={value} className={styles.choice}>
-                <input type="radio" name="event-format" value={value} checked={format === value} disabled={locked}
-                  onChange={() => setFormat(value)} />
-                {formatLabels[value]}
-              </label>
-            ))}
+          <div>
+            <ChoiceChips name="event-format" legend="開催形式" required value={format} options={formatOptions}
+              disabled={locked} onChange={(value) => setFormat(value as EventFormat)}
+              aria-describedby={fieldErrors.format ? "event-format-error" : undefined} />
+            {errorFor("format")}
           </div>
-          {errorFor("format")}
-        </fieldset>
-        {placeFields.includes("venue") ? (
-          <Field relaxed>
-            <FieldLabel compact htmlFor="event-venue">開催場所<span className={styles.required}>必須</span></FieldLabel>
-            <TextArea id="event-venue" className={styles.shortTextarea} value={venue} required rows={2} readOnly={locked}
-              aria-invalid={fieldErrors.venue ? true : undefined} aria-describedby={describedBy("venue", "event-venue-help")}
-              onChange={(event) => setVenue(event.target.value)} />
-            <FieldHint id="event-venue-help">2,000文字まで</FieldHint>
-            {errorFor("venue")}
+          {placeFields.includes("venue") ? (
+            <Field>
+              <FieldLabel htmlFor="event-venue" required>開催場所</FieldLabel>
+              <TextArea id="event-venue" name="venue" className={styles.shortTextarea} value={venue} required rows={2} readOnly={locked}
+                aria-invalid={fieldErrors.venue ? true : undefined} aria-describedby={describedBy("venue", "event-venue-help")}
+                onChange={(event) => setVenue(event.target.value)} />
+              <FieldHint id="event-venue-help">2,000文字まで</FieldHint>
+              {errorFor("venue")}
+            </Field>
+          ) : null}
+          {placeFields.includes("participationInfo") ? (
+            <Field>
+              <FieldLabel htmlFor="event-participation" required>参加方法</FieldLabel>
+              <TextArea id="event-participation" name="participationInfo" className={styles.shortTextarea} value={participationInfo}
+                required rows={3} readOnly={locked} aria-invalid={fieldErrors.participationInfo ? true : undefined}
+                aria-describedby={describedBy("participationInfo", "event-participation-help")}
+                onChange={(event) => setParticipationInfo(event.target.value)} />
+              <FieldHint id="event-participation-help">オンラインでの参加方法など。2,000文字まで</FieldHint>
+              {errorFor("participationInfo")}
+            </Field>
+          ) : null}
+          <Field>
+            <FieldLabel htmlFor="event-external-url" optional>外部URL</FieldLabel>
+            {/* type="url" にしない。ブラウザーの形式の検査で送信が止まると、終了日時・外部URLの誤りを欄の下に示せない（§9.12）。形式はサーバーで検査する。 */}
+            <TextInput id="event-external-url" name="externalUrl" type="text" inputMode="url" value={externalUrl} readOnly={locked}
+              aria-invalid={fieldErrors.externalUrl ? true : undefined}
+              aria-describedby={describedBy("externalUrl", "event-external-url-help")}
+              onChange={(event) => setExternalUrl(event.target.value)} />
+            <FieldHint id="event-external-url-help">申込先など。http:// または https:// で始まるURL</FieldHint>
+            {errorFor("externalUrl")}
           </Field>
-        ) : null}
-        {placeFields.includes("participationInfo") ? (
-          <Field relaxed>
-            <FieldLabel compact htmlFor="event-participation">参加方法<span className={styles.required}>必須</span></FieldLabel>
-            <TextArea id="event-participation" className={styles.shortTextarea} value={participationInfo} required rows={3}
-              readOnly={locked} aria-invalid={fieldErrors.participationInfo ? true : undefined}
-              aria-describedby={describedBy("participationInfo", "event-participation-help")}
-              onChange={(event) => setParticipationInfo(event.target.value)} />
-            <FieldHint id="event-participation-help">オンラインでの参加方法など。2,000文字まで</FieldHint>
-            {errorFor("participationInfo")}
-          </Field>
-        ) : null}
-        <Field relaxed>
-          <FieldLabel compact htmlFor="event-external-url">外部URL<span className={styles.optional}>任意</span></FieldLabel>
-          <TextInput id="event-external-url" type="url" inputMode="url" value={externalUrl} readOnly={locked}
-            aria-invalid={fieldErrors.externalUrl ? true : undefined}
-            aria-describedby={describedBy("externalUrl", "event-external-url-help")}
-            onChange={(event) => setExternalUrl(event.target.value)} />
-          <FieldHint id="event-external-url-help">申込先など。http:// または https:// で始まるURL</FieldHint>
-          {errorFor("externalUrl")}
-        </Field>
-        {completed ? null : (
-          <div className={styles.actions}>
-            <Button className={styles.fitContent} type="submit" pending={busy}>
-              {busy ? "処理中…"
-                : mode === "modify" ? "修正を保存する" : mode === "resubmit" ? "再申請する" : submitLabels[submission]}
-            </Button>
-            <Link className={buttonClassName({ variant: "quiet", className: styles.fitContent })} href={cancelHref}>キャンセル</Link>
+
+          <div className={formStyles.actions}>
+            {completed ? (
+              <Link className={buttonClassName({ variant: "secondary" })} href={myEventsHref}>自分のイベントへ</Link>
+            ) : (
+              <>
+                <Button type="submit" pill pending={busy}>
+                  {busy ? "処理中…"
+                    : mode === "modify" ? "修正を保存する" : mode === "resubmit" ? "再申請する" : submitLabels[submission]}
+                </Button>
+                <Link className={buttonClassName({ variant: "quiet" })} href={cancelHref}>キャンセル</Link>
+              </>
+            )}
           </div>
-        )}
-      </form>
+        </form>
+
+        <aside className={formStyles.tips} aria-labelledby="event-flow">
+          <h2 id="event-flow" className={formStyles.tipsTitle}>{mode === "create" ? "公開までの流れ" : "保存した後の流れ"}</h2>
+          <ol className={noticeFormStyles.steps}>
+            {steps.map((step) => <li key={step}>{step}</li>)}
+          </ol>
+          <p className={formStyles.tipsNote}>
+            {submission === "review" ? "申請" : "公開"}の状況は<Link href={myEventsHref}>自分のイベント</Link>で確認できます。画像は添付できません。
+          </p>
+        </aside>
+      </div>
     </>
   );
 }
