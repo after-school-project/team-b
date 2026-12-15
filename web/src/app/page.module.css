@@ -8,6 +8,9 @@
 }
 
 .sectionBand {
+  /* 補助背景の上の通知の行（notifications/notification-row.module.css）は、ホバーの背景を白にする。 */
+  --notification-row-hover: rgb(255 255 255 / 70%);
+
   background: var(--color-surface-subtle);
 }
 
@@ -116,7 +119,7 @@
   }
 }
 
-/* ---------- 行の一覧（Q&A・お知らせ・通知。§8.3） ---------- */
+/* ---------- 行の一覧（Q&A・お知らせ。§8.3。通知の行は notifications/notification-row.module.css） ---------- */
 
 .list {
   margin: 0;
@@ -180,10 +183,6 @@
   line-height: 1.6;
 }
 
-.rowTitle:focus {
-  outline: none;
-}
-
 .rowLink {
   color: var(--color-heading);
   text-decoration: none;
@@ -198,21 +197,6 @@
   content: "";
   position: absolute;
   inset: 0;
-}
-
-/* 通知の行のリンク（押したときに遷移先を確かめるボタン）。見た目はほかの行のリンクと同じにする。 */
-.rowButton {
-  display: inline;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.rowButton[aria-disabled="true"] {
-  cursor: progress;
 }
 
 .row:hover .rowLink {
@@ -334,92 +318,6 @@
 @media (min-width: 640px) {
   .eventGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-/* ---------- 通知（行の一覧。§9.2） ---------- */
-
-.notificationMeta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--space-3);
-}
-
-/* 未読は点と「未読」の文字で示す（色だけに頼らない）。 */
-.unreadMark {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--color-link);
-  font-weight: 700;
-}
-
-.unreadMark::before {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.notificationTitle {
-  font-size: 15px;
-}
-
-/* 対象を開けない通知は押せないため、ホバーで背景を変えない。 */
-.rowStatic:hover,
-.sectionBand .rowStatic:hover {
-  background: transparent;
-}
-
-.notificationRead .notificationTitle,
-.notificationRead .notificationTitle .rowLink {
-  color: var(--color-text-muted);
-  font-weight: 400;
-}
-
-.notificationDetail {
-  overflow: hidden;
-  margin: var(--space-1) 0 0;
-  color: var(--color-text-muted);
-  font-size: 13px;
-  line-height: 1.6;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.notificationNote {
-  margin: var(--space-1) 0 0;
-  color: var(--color-neutral);
-  font-size: 13px;
-  line-height: 1.6;
-}
-
-.rowStatus {
-  margin: var(--space-1) 0 0;
-  color: var(--color-text-muted);
-  font-size: 13px;
-  line-height: 1.6;
-}
-
-.rowStatus:empty {
-  margin: 0;
-}
-
-/* 押した後に対象を開けなかったときの案内（§9.10 と同じくエラーの色）。 */
-.rowError {
-  margin: var(--space-1) 0 0;
-  color: var(--color-danger);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.6;
-}
-
-@media (min-width: 640px) {
-  .notificationMeta {
-    flex-direction: column;
-    align-items: flex-start;
   }
 }
 
