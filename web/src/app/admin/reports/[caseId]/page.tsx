@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { uuid } from "@/api/request";
 import { ApiError, type PageInfo } from "@/api/response";
+import { htmlDateTime } from "@/app/html-date-time";
+import detailStyles from "@/app/me/notices/my-notices.module.css";
 import type { ScreenSearchParams } from "@/auth/screen";
 import { AdminAccessDenied } from "@/components/app-shell/AdminAccessDenied";
 import { AppShell } from "@/components/app-shell/AppShell";
@@ -17,12 +19,13 @@ import {
 } from "@/reports/case-reads";
 import { casePriorityLabels, caseStatusLabels, reportReasonLabels, reportTargetLabels } from "@/reports/labels";
 import { VisibilityAction } from "../../../questions/[questionId]/visibility-action";
-import { statusBadgeClassName } from "@/components/ui";
+import { StatusBadge } from "@/components/ui";
+import { AdminDetail, AdminHeader } from "../../admin-parts";
 import styles from "../../admin.module.css";
 import { baseRoleLabels, formatDateTime } from "../../labels";
+import { CaseBadges } from "../case-badges";
 import reportStyles from "../reports.module.css";
 import { CaseOperations } from "./case-operations";
-import { htmlDateTime } from "@/app/html-date-time";
 
 export const metadata: Metadata = { title: "通報案件の詳細" };
 
@@ -58,7 +61,7 @@ function EvidenceContent({ evidence }: { evidence: Awaited<ReturnType<typeof loa
   if (evidence.targetType === "question" || evidence.targetType === "response") {
     return (
       <>
-        {typeof content.title === "string" ? <h3 className={styles.subTitle}>{content.title}</h3> : null}
+        {typeof content.title === "string" ? <h4 className={reportStyles.itemTitle}>{content.title}</h4> : null}
         {typeof content.authorLabel === "string" ? <p className={styles.meta}>{content.authorLabel}</p> : null}
         {typeof content.bodyMarkdown === "string" ? <RestrictedMarkdown source={content.bodyMarkdown} headingLevel={3} /> : null}
       </>
@@ -79,9 +82,9 @@ function EvidenceContent({ evidence }: { evidence: Awaited<ReturnType<typeof loa
       if (entry?.visibility === "members") values.push([label, entry.value]);
     }
   }
-  return <dl className={styles.details}>{values.map(([label, value]) => typeof label === "string" &&
+  return <dl className={reportStyles.facts}>{values.map(([label, value]) => typeof label === "string" &&
     (typeof value === "string" || typeof value === "number") ? (
-      <div key={label}><dt>{label}</dt><dd className={styles.multiline}>{value}</dd></div>
+      <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
     ) : null)}</dl>;
 }
 
@@ -161,24 +164,31 @@ export default async function ReportCasePage({ params, searchParams }: {
   const canUseMeasure = reportCase.capabilities.canUpdate && post && post.version !== null
     && (target.type === "question" || target.type === "response") && (post.capabilities.canHide || post.capabilities.canRestore);
   const listPath = view.get("tab") === "handoff" && viewer.roles.schoolManager ? "/admin/reports?tab=handoff" : "/admin/reports";
+  const targetLinks = (
+    <>
+      {targetPath && target.sourceState !== "deleted" ? <Link className={styles.itemLink} href={targetPath}>対象を開く</Link> : null}
+      {reportCase.capabilities.canUpdate ? (
+        <Link className={styles.itemLink} href={`/admin/users/${encodeURIComponent(target.subjectUserId)}?sourceCaseId=${caseId}`}>
+          対象者の管理を開く
+        </Link>
+      ) : null}
+    </>
+  );
 
   return (
-    <AppShell viewer={shell}>
-      <div className={styles.page}>
-        <p className={styles.links}><Link href={listPath}>通報案件一覧へ</Link></p>
-        <header className={styles.header}>
-          <div className={reportStyles.inlineList}>
-            <span className={reportCase.status === "closed" ? statusBadgeClassName("success") : statusBadgeClassName("info")}>{caseStatusLabels[reportCase.status]}</span>
-            {reportCase.handoffPending ? <span className={statusBadgeClassName("warning")}>引継ぎ待ち</span> : null}
-            {reportCase.schoolOnly ? <span className={statusBadgeClassName("info")}>学校専用</span> : null}
-          </div>
-          <h1 className={styles.title}>通報案件の詳細</h1>
-        </header>
-        <section className={styles.card} aria-labelledby="case-overview">
-          <h2 id="case-overview" className={styles.sectionTitle}>案件概要</h2>
-          <dl className={`${styles.details} ${reportStyles.breakText}`}>
-            <div><dt>対象</dt><dd>{reportTargetLabels[target.type]}{target.label ? ` · ${target.label}` : ""}
-              {target.sourceState !== "public" ? <span className={statusBadgeClassName("warning")}>{target.sourceState === "deleted" ? "削除済み" : "非表示"}</span> : null}
+    <AppShell viewer={shell} bleed>
+      <AdminHeader label="REPORT" title={`${reportTargetLabels[target.type]}への通報`} backHref={listPath} backLabel="通報案件一覧へ"
+        badges={<CaseBadges status={reportCase.status} priority={reportCase.priority} handoffPending={reportCase.handoffPending} schoolOnly={reportCase.schoolOnly} />} />
+      <AdminDetail sideTitle="案件の対応" sideHeadingId="case-operations" side={
+        <CaseOperations reportCase={reportCase} candidates={candidates?.data.items ?? []}>
+          {candidates ? navigation("candidatesCursor", candidates.page, "担当候補") : null}
+        </CaseOperations>
+      }>
+        <section className={detailStyles.panel} aria-labelledby="case-overview">
+          <h2 id="case-overview" className={detailStyles.panelTitle}>案件概要</h2>
+          <dl className={reportStyles.facts}>
+            <div><dt>対象</dt><dd>{reportTargetLabels[target.type]}{target.label ? `・${target.label}` : ""}
+              {target.sourceState !== "public" ? <> <StatusBadge tone="warning">{target.sourceState === "deleted" ? "削除済み" : "非表示"}</StatusBadge></> : null}
             </dd></div>
             <div><dt>対象者ID</dt><dd>{target.subjectUserId}</dd></div>
             <div><dt>優先度</dt><dd>{casePriorityLabels[reportCase.priority]}</dd></div>
@@ -186,55 +196,49 @@ export default async function ReportCasePage({ params, searchParams }: {
             <div><dt>受付日時</dt><dd><time dateTime={htmlDateTime(reportCase.createdAt)}>{formatDateTime(reportCase.createdAt)}</time></dd></div>
             {reportCase.closedAt ? <div><dt>終了日時</dt><dd><time dateTime={htmlDateTime(reportCase.closedAt)}>{formatDateTime(reportCase.closedAt)}</time></dd></div> : null}
           </dl>
-          <div className={styles.actions}>
-            {targetPath && target.sourceState !== "deleted" ? <Link className={styles.itemLink} href={targetPath}>対象を開く</Link> : null}
-            {reportCase.capabilities.canUpdate ? (
-              <Link className={styles.itemLink} href={`/admin/users/${encodeURIComponent(target.subjectUserId)}?sourceCaseId=${caseId}`}>
-                対象者の管理を開く
-              </Link>
-            ) : null}
+          <div className={reportStyles.targetActions}>
             {canUseMeasure && post.version !== null && (target.type === "question" || target.type === "response") ? (
               <VisibilityAction target={target.type} id={target.id} kind={target.type === "question" ? "質問" : "投稿"}
-                version={post.version} visibility={post.capabilities.canHide ? "hidden" : "public"} sourceCaseId={caseId} />
-            ) : null}
+                version={post.version} visibility={post.capabilities.canHide ? "hidden" : "public"} sourceCaseId={caseId}>
+                {targetLinks}
+              </VisibilityAction>
+            ) : targetLinks}
           </div>
         </section>
-        <CaseOperations reportCase={reportCase} candidates={candidates?.data.items ?? []} />
-        {candidates ? navigation("candidatesCursor", candidates.page, "担当候補") : null}
-        <section className={styles.card} aria-labelledby="reports">
-          <h2 id="reports" className={styles.sectionTitle}>通報明細<span className={styles.count}>{reports.page.totalCount}件</span></h2>
-          {reports.data.items.length ? <ul className={styles.list}>{reports.data.items.map((item) => (
+        <section className={detailStyles.panel} aria-labelledby="reports">
+          <h2 id="reports" className={detailStyles.panelTitle}>通報明細<span className={styles.count}>{reports.page.totalCount}件</span></h2>
+          {reports.data.items.length ? <ul className={reportStyles.items}>{reports.data.items.map((item) => (
             <li className={reportStyles.caseRow} key={item.id}>
-              <strong>{reportReasonLabels[item.reason]}</strong>
+              <h3 className={reportStyles.itemTitle}>{reportReasonLabels[item.reason]}</h3>
               <p className={styles.meta}>{item.reporter.displayName}（{item.reporter.userId}） · <time dateTime={htmlDateTime(item.createdAt)}>{formatDateTime(item.createdAt)}</time></p>
               <p className={reportStyles.itemText}>{item.detailRedacted ? "詳細は学校管理者が確認できます。" : item.detail ?? "詳細なし"}</p>
             </li>
-          ))}</ul> : <p className={styles.text}>通報明細はありません。</p>}
+          ))}</ul> : <p className={reportStyles.empty}>通報明細はありません。</p>}
           {navigation("reportsCursor", reports.page, "通報明細")}
         </section>
-        <section className={styles.card} aria-labelledby="actions">
-          <h2 id="actions" className={styles.sectionTitle}>対応履歴<span className={styles.count}>{actions.page.totalCount}件</span></h2>
-          {actions.data.items.length ? <ul className={styles.list}>{actions.data.items.map((item) => (
+        <section className={detailStyles.panel} aria-labelledby="actions">
+          <h2 id="actions" className={detailStyles.panelTitle}>対応履歴<span className={styles.count}>{actions.page.totalCount}件</span></h2>
+          {actions.data.items.length ? <ul className={reportStyles.items}>{actions.data.items.map((item) => (
             <HistoryItem key={item.id} item={item} />
-          ))}</ul> : <p className={styles.text}>対応履歴はありません。</p>}
+          ))}</ul> : <p className={reportStyles.empty}>対応履歴はありません。</p>}
           {navigation("actionsCursor", actions.page, "対応履歴")}
         </section>
-        {evidence ? <section className={styles.card} aria-labelledby="evidence">
-          <h2 id="evidence" className={styles.sectionTitle}>保全済みの証拠<span className={styles.count}>{evidence.page.totalCount}件</span></h2>
-          {evidence.data.items.length ? <ul className={styles.list}>{evidence.data.items.map((item) => (
+        {evidence ? <section className={detailStyles.panel} aria-labelledby="evidence">
+          <h2 id="evidence" className={detailStyles.panelTitle}>保全済みの証拠<span className={styles.count}>{evidence.page.totalCount}件</span></h2>
+          {evidence.data.items.length ? <ul className={reportStyles.items}>{evidence.data.items.map((item) => (
             <li className={reportStyles.caseRow} key={item.id}>
               <Link className={styles.itemLink} aria-current={snapshot?.id === item.id ? "true" : undefined}
                 href={href({ evidenceId: item.id }, "evidence-content")}>取得日時 <time dateTime={htmlDateTime(item.capturedAt)}>{formatDateTime(item.capturedAt)}</time> の証拠</Link>
               {item.retentionExpiresAt ? <p className={styles.meta}>閲覧期限 <time dateTime={htmlDateTime(item.retentionExpiresAt)}>{formatDateTime(item.retentionExpiresAt)}</time></p> : null}
             </li>
-          ))}</ul> : <p className={styles.text}>閲覧できる証拠はありません。</p>}
+          ))}</ul> : <p className={reportStyles.empty}>閲覧できる証拠はありません。</p>}
           {navigation("evidenceCursor", evidence.page, "証拠")}
           {view.has("evidenceId") ? <div className={reportStyles.evidence} id="evidence-content">
-            {snapshot ? <><h3 className={styles.subTitle}>証拠の内容</h3><EvidenceContent evidence={snapshot} /></>
+            {snapshot ? <><h3 className={reportStyles.itemTitle}>証拠の内容</h3><EvidenceContent evidence={snapshot} /></>
               : <p className={styles.text}>この証拠は表示できません。</p>}
           </div> : null}
         </section> : null}
-      </div>
+      </AdminDetail>
     </AppShell>
   );
 }
@@ -242,7 +246,7 @@ export default async function ReportCasePage({ params, searchParams }: {
 function HistoryItem({ item }: { item: History }) {
   const changes = historyDetails(item);
   return <li className={reportStyles.caseRow}>
-    <strong>{actionLabels[item.actionType] ?? "案件の変更"}</strong>
+    <h3 className={reportStyles.itemTitle}>{actionLabels[item.actionType] ?? "案件の変更"}</h3>
     <p className={styles.meta}>{item.actor?.displayName ?? "システム"} · <time dateTime={htmlDateTime(item.createdAt)}>{formatDateTime(item.createdAt)}</time></p>
     {changes.length ? <p>{changes.join(" · ")}</p> : null}
     {item.noteRedacted ? <p className={styles.meta}>メモは学校管理者が確認できます。</p>

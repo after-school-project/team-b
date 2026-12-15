@@ -183,7 +183,7 @@ export async function removeQuestions(marker: string, username?: string) {
 }
 
 /** テスト対象に紐づく案件と証拠を、呼び出し元のトランザクションで片付ける。 */
-async function removeReports(client: Client, column: "question_id" | "subject_user_id", id: string) {
+async function removeReports(client: Client, column: "question_id" | "response_id" | "subject_user_id", id: string) {
   const targets = `SELECT id FROM report_targets WHERE ${column} = $1`;
   const cases = `SELECT id FROM report_cases WHERE target_id IN (${targets})`;
   for (const table of ["report_case_evidence", "report_actions", "reports"]) {
@@ -205,11 +205,13 @@ export async function reportCaseIdOf(questionId: string): Promise<string> {
   });
 }
 
-/** テストで作った質問への通報と証拠を片付ける。監査ログはアプリ用ロールでは消去できない。 */
+/** テストで作った質問とその回答等への通報・証拠を片付ける。監査ログはアプリ用ロールでは消去できない。 */
 export async function removeQuestionReports(questionId: string) {
   await withDatabase(async (client) => {
     await client.query("BEGIN");
     await removeReports(client, "question_id", questionId);
+    const { rows } = await client.query<{ id: string }>("SELECT id FROM qa_responses WHERE question_id = $1", [questionId]);
+    for (const { id } of rows) await removeReports(client, "response_id", id);
     await client.query("COMMIT");
   });
 }
@@ -256,8 +258,8 @@ export async function removeTemporaryUser(userId: string) {
   });
 }
 
-/** 非表示操作を確認するために独立したプロフィールと通報案件を作る。 */
-export async function createProfileReportCase(userId: string) {
+/** 独立したプロフィールと、そのプロフィールへの通報案件を作る。 */
+export async function createProfileReportCase(userId: string, { handoffPending = false } = {}) {
   return withDatabase(async (client) => {
     await client.query("BEGIN");
     await client.query('INSERT INTO "user" (id, name, email) VALUES ($1, $2, $3)',
@@ -270,11 +272,12 @@ export async function createProfileReportCase(userId: string) {
     const { rows: [report] } = await client.query<{ case_id: string }>(`WITH target AS (
       INSERT INTO report_targets (kind, subject_user_id) VALUES ('profile', $1) RETURNING id
     ), created AS (
-      INSERT INTO report_cases (target_id, assignee_id)
-      SELECT target.id, "user".id FROM target CROSS JOIN "user" WHERE username = 'poc_school' RETURNING id
+      INSERT INTO report_cases (target_id, assignee_id, handoff_pending)
+      SELECT target.id, CASE WHEN $2 THEN NULL ELSE "user".id END, $2
+      FROM target CROSS JOIN "user" WHERE username = 'poc_school' RETURNING id
     ) INSERT INTO reports (case_id, reporter_id, reason_code)
       SELECT created.id, "user".id, 'personal_information' FROM created CROSS JOIN "user"
-      WHERE username = 'poc_s002' RETURNING case_id`, [userId]);
+      WHERE username = 'poc_s002' RETURNING case_id`, [userId, handoffPending]);
     await client.query("COMMIT");
     return report.case_id;
   });

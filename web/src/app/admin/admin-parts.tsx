@@ -50,9 +50,11 @@ const resultsId = "admin-results";
 const resultsErrorId = "admin-results-error";
 
 /** 一覧の行。リンクは題名に付け、行全体を押せるように広げる（§8.3）。 */
-export function AdminRow({ href, title, badges, children }: {
+export function AdminRow({ href, title, linkLabel, badges, children }: {
   href: string;
   title: string;
+  /** 表示上の題名だけではリンク先を区別できない場合の名前。 */
+  linkLabel?: string;
   badges: ReactNode;
   /** 申請者・日時などの補足。 */
   children: ReactNode;
@@ -60,7 +62,7 @@ export function AdminRow({ href, title, badges, children }: {
   return (
     <li className={listStyles.row}>
       <p className={listStyles.rowBadges}>{badges}</p>
-      <h3 className={listStyles.rowTitle}><Link className={listStyles.rowLink} href={href}>{title}</Link></h3>
+      <h3 className={listStyles.rowTitle}><Link className={listStyles.rowLink} href={href} aria-label={linkLabel}>{title}</Link></h3>
       <p className={listStyles.rowMeta}>{children}</p>
       <ChevronRightIcon className={listStyles.rowChevron} size={20} />
     </li>
@@ -102,12 +104,16 @@ export function AdminResults({ heading, note, emptyTitle, pagerLabel, url, page,
 }
 
 /** 一覧を出せないとき（条件の誤り・続きを表示できない・権限がない）の案内。 */
-export function AdminListError({ message, firstHref }: { message: string; firstHref: string }) {
+export function AdminListError({ message, firstHref, linkLabel = "最初のページを表示する" }: {
+  message: string;
+  firstHref: string;
+  linkLabel?: string;
+}) {
   return (
     <>
       <div id={resultsErrorId} className={listStyles.error} role="alert" tabIndex={-1}>
         <p>{message}</p>
-        <Link href={firstHref}>最初のページを表示する</Link>
+        <Link href={firstHref}>{linkLabel}</Link>
       </div>
       <ResultsFocus key={crypto.randomUUID()} targetId={resultsErrorId} />
     </>
@@ -115,13 +121,18 @@ export function AdminListError({ message, firstHref }: { message: string; firstH
 }
 
 /** 詳細の左右の並び：左に案内と内容、幅960px以上では右（300px）に審査・公開管理の面。狭い画面では下に置く。 */
-export function AdminDetail({ children, side, sideTitle }: { children: ReactNode; side: ReactNode; sideTitle: string }) {
+export function AdminDetail({ children, side, sideTitle, sideHeadingId = "admin-side" }: {
+  children: ReactNode;
+  side: ReactNode;
+  sideTitle: string;
+  sideHeadingId?: string;
+}) {
   return (
     <div className={myStyles.page}>
       <div className={myStyles.detailGrid}>
         <div className={`${myStyles.detailMain} ${styles.main}`}>{children}</div>
-        <section className={`${myStyles.summary} ${styles.side}`} aria-labelledby="admin-side">
-          <h2 id="admin-side" className={myStyles.panelTitle}>{sideTitle}</h2>
+        <section className={`${myStyles.summary} ${styles.side}`} aria-labelledby={sideHeadingId}>
+          <h2 id={sideHeadingId} className={myStyles.panelTitle}>{sideTitle}</h2>
           {side}
         </section>
       </div>

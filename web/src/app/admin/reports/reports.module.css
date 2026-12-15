@@ -1,44 +1,120 @@
-.filters {
+.assigneeFilter {
+  max-width: 20rem;
+}
+
+.filterSummary {
+  overflow-wrap: anywhere;
+}
+
+.facts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
   gap: var(--space-3);
-  align-items: end;
+  margin: var(--space-4) 0 0;
+}
+
+.facts > div {
+  display: grid;
+  grid-template-columns: minmax(4.5rem, 7em) minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.facts dt {
+  color: var(--color-text-muted);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.targetActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.targetActions:empty {
+  display: none;
+}
+
+.targetActions > [role="status"] {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.items {
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
 }
 
 .caseRow {
   display: grid;
   gap: var(--space-1);
   border-top: 1px solid var(--color-border);
-  padding: var(--space-3) 0;
+  padding: var(--space-4) 0;
   overflow-wrap: anywhere;
 }
 
-.caseRow p,
-.caseRow ul {
+.caseRow:last-child {
+  padding-bottom: 0;
+}
+
+.caseRow p {
   margin: 0;
 }
 
+.itemTitle {
+  margin: 0;
+  color: var(--color-heading);
+  font-size: 15px;
+  font-weight: 700;
+}
+
 .caseRow .itemText {
+  margin-top: var(--space-1);
   white-space: pre-wrap;
 }
 
-.breakText {
-  overflow-wrap: anywhere;
-}
-
-.inlineList {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
+.empty {
+  margin: var(--space-4) 0 0;
+  color: var(--color-text-muted);
+  font-size: 14px;
 }
 
 .evidence {
   display: grid;
   gap: var(--space-3);
   min-width: 0;
+  margin-top: var(--space-4);
   padding: var(--space-4);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
+  background: var(--color-surface-subtle);
   overflow-wrap: anywhere;
+}
+
+.caseRow a[aria-current="true"] {
+  font-weight: 700;
+}
+
+.opGroup {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+@media (max-width: 479px) {
+  .facts > div {
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+  }
 }
