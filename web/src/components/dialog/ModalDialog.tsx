@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, useLayoutEffect, useRef, type ComponentPropsWithoutRef, type ReactNode, type RefObject } from "react";
+import { forwardRef, useEffect, useLayoutEffect, useRef, type ComponentPropsWithoutRef, type ReactNode, type RefObject } from "react";
 import { cx } from "@/components/ui/cx";
 import styles from "./ModalDialog.module.css";
 
@@ -31,6 +31,13 @@ export type ModalDialogProps = {
 export function ModalDialog({ open, onClose, returnFocus, labelledBy, describedBy, initialFocus, busy = false, children }: ModalDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const focusAfterCancel = useRef<(() => void) | undefined>(undefined);
+
+  useEffect(() => () => {
+    // 通報の種別ごとに作り直す画面では、閉じるとダイアログごと取り除かれる。
+    const restoreFocus = focusAfterCancel.current;
+    focusAfterCancel.current = undefined;
+    restoreFocus?.();
+  }, []);
 
   useLayoutEffect(() => {
     const element = dialog.current;
