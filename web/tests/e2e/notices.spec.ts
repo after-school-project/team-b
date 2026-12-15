@@ -247,6 +247,18 @@ test("AC-08 自分のお知らせの削除を最終確認のダイアログで�
   const dialog = page.getByRole("dialog", { name: "お知らせを削除" });
   await expect(dialog.getByText(title)).toBeVisible();
   await expect(dialog.getByRole("button", { name: "キャンセル" })).toBeFocused();
+
+  // Esc と同じ cancel を起こし、遅れて届く close を待たず、フォーカスが戻った瞬間に開き直す。
+  await remove.evaluate((trigger: HTMLButtonElement) => new Promise<void>((resolve) => {
+    const openedDialog = document.querySelector<HTMLDialogElement>("dialog:modal")!;
+    trigger.addEventListener("focus", () => {
+      trigger.click();
+      resolve();
+    }, { once: true });
+    openedDialog.requestClose();
+  }));
+  await expect(dialog.getByRole("button", { name: "キャンセル" })).toBeFocused();
+
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(remove).toBeFocused();
