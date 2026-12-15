@@ -200,6 +200,12 @@ describe("通知の一覧", () => {
     expect(html).not.toContain("未読の通知はありません。");
   });
 
+  it.each([2, null])("続きのページ（%s）で通知が1件もなくなったときも、空の表示を重ねず、最初のページへの導線だけを出す", (pageNumber) => {
+    const html = render([], { page: { ...results.page, totalCount: 0 }, pageNumber, state: "unread" });
+    expect(html).toContain("一覧が変わったため、この続きに表示できる通知はありません。");
+    expect(html).not.toContain("未読の通知はありません。");
+  });
+
   it("ホームの行は通知一覧と同じ形にし、既読にする操作を置かない", () => {
     const html = renderToStaticMarkup(createElement(HomeNotifications, { items: [unread, read] }));
     expect(html).toContain(">未読</span>");

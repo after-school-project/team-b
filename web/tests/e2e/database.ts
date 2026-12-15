@@ -455,6 +455,19 @@ export async function hideResponse(responseId: string) {
   await withDatabase((client) => client.query("UPDATE qa_responses SET forced_hidden_at = now() WHERE id = $1", [responseId]));
 }
 
+/** `createNotifications` で作った通知を、すべて既読にする（別のタブで既読にした状態）。 */
+export async function markNotificationsRead(marker: string) {
+  await withDatabase((client) => client.query("UPDATE notifications SET read_at = now() WHERE event_key LIKE $1 AND read_at IS NULL",
+    [`e2e-notification:${marker}:%`]));
+}
+
+/** `createNotifications` で作った通知の対象を別の利用者のプロフィールに変え、受信者が対象を見られない状態（not_available）にする。 */
+export async function makeNotificationsUnavailable(marker: string, otherUsername: string) {
+  const otherId = await userIdOf(otherUsername);
+  await withDatabase((client) => client.query("UPDATE notifications SET profile_user_id = $2 WHERE event_key LIKE $1",
+    [`e2e-notification:${marker}:%`, otherId]));
+}
+
 export async function removeNotifications(marker: string) {
   await withDatabase((client) => client.query("DELETE FROM notifications WHERE event_key LIKE $1", [`e2e-notification:${marker}:%`]));
 }

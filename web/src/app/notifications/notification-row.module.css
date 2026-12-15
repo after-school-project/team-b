@@ -190,6 +190,12 @@
   font-size: 14px;
 }
 
+/* 見出しの文面が案内そのものになったとき。見出しの中に置くため、上の余白は付けない。 */
+.title .error {
+  display: block;
+  margin-top: 0;
+}
+
 /* 行全体のリンクより手前に置き、中の操作を押せるようにする。 */
 .message,
 .action {

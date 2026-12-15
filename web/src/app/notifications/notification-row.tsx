@@ -48,6 +48,9 @@ export function NotificationRow({ notification, read, full = false, action, mess
   });
   const { summary, detail } = splitMessage(notification.message);
   const openable = canOpenTarget(notification.kind, notification.targetState);
+  // 資格を失った通知などは、再取得で文面も状態案内に置き換わる。開けなかったときの案内と同じなら、見出しをエラーの表示にして重ねない。
+  // 案内は置き換わる前に role="alert" で読み上げる。見出しの中に alert を置くと見出しの名前が空になるため、ここでは付けない。
+  const errorInTitle = error !== null && error.message === summary;
   const note = listedTargetNote(notification.targetState, notification.screenPending);
 
   return (
@@ -66,13 +69,13 @@ export function NotificationRow({ notification, read, full = false, action, mess
             <button type="button" className={styles.link} aria-disabled={opening || undefined} onClick={() => void open()}>
               {summary}
             </button>
-          ) : summary}
+          ) : errorInTitle ? <span className={styles.error}>{summary}</span> : summary}
         </h3>
         {detail ? <p className={styles.detail}>{detail}</p> : null}
         {/* 開けなかったときの案内と同じ文言は、重ねて表示しない。 */}
         {note && note !== error?.message ? <p className={styles.note}>{note}</p> : null}
         <p className={styles.status} role="status">{opening ? "確認しています…" : null}</p>
-        {error ? <p className={styles.error} role="alert">{error.message}</p> : null}
+        {error && !errorInTitle ? <p className={styles.error} role="alert">{error.message}</p> : null}
         {message ? <div className={styles.message}>{message}</div> : null}
       </div>
       {action ? <div className={styles.action}>{action}</div> : null}

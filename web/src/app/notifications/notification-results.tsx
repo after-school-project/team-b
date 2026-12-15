@@ -31,7 +31,7 @@ type NotificationResultsProps = {
  * 通知一覧の結果（GE-06。docs/DESIGN.md §8.3・§9.10）。件数・行の一覧・ページ送り。未読の通知には「既読にする」を表示する。
  * 既読にした後は、ボタンがなくなるためフォーカスを結果の見出しへ移し、画面を再取得してヘッダーの未読件数も更新する。
  * 成功の案内は、「未読のみ」で最後の通知を既読にして一覧が空になっても残す。
- * 続きのページが空になったとき（既読にして未読が減ったときなど）は、「ありません」と表示せず、ページ送りの代わりに
+ * 続きのページが空になったとき（既読にして未読が減った・なくなったときなど）は、「ありません」と表示せず、ページ送りの代わりに
  * 案内と「最初のページを表示」を出す（`Pager`）。
  */
 export function NotificationResults({
@@ -41,7 +41,7 @@ export function NotificationResults({
   const [status, setStatus] = useState<string | null>(null);
   // 再取得が終わるまでの間も、既読にした通知を既読として表示する。
   const [readIds, setReadIds] = useState<ReadonlySet<string>>(() => new Set());
-  const emptyAfterFirst = items.length === 0 && pageNumber !== 1 && page.totalCount > 0;
+  const emptyAfterFirst = items.length === 0 && pageNumber !== 1;
 
   function handleRead(id: string) {
     setReadIds((current) => new Set(current).add(id));

@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page, type Route } from "@playwright/test";
 import {
-  createAnswer, createAnswerNotification, createNotifications, createQuestions, hideResponse, removeNotifications, removeQuestions,
+  createAnswer, createAnswerNotification, createNotifications, createQuestions, hideResponse,
+  makeNotificationsUnavailable, markNotificationsRead, removeNotifications, removeQuestions,
 } from "./database";
 import { canonicalOrigin, signIn } from "./session";
 
@@ -245,6 +246,28 @@ test("一覧を表示した後に対象が非表示になった通知は、移�
   }
 });
 
+for (const path of ["/notifications", "/"]) {
+  test(`${path} で対象を見る資格を失った通知を押すと、案内を一度だけ示し、通知の見出しへフォーカスを移す`, async ({ page, baseURL }) => {
+    const message = "プロフィールが管理者により非表示になりました。";
+    const note = "この通知の対象は、現在の権限では表示できません。";
+    await createNotifications(user, marker, [{ message }]);
+    await signInWithCanonicalOrigin(page, baseURL!, user);
+    await page.goto(path);
+    const row = list(page).first();
+    const open = row.getByRole("button", { name: message });
+    await expect(open).toBeVisible();
+    await makeNotificationsUnavailable(marker, "poc_s001");
+    await open.focus();
+    await page.keyboard.press("Enter");
+    // 再取得で文面も同じ案内に置き換わる。見出しをエラーの表示にし、文言を重ねない。
+    await expect(row.getByRole("heading", { level: 3, name: note })).toBeFocused();
+    await expect(open).toHaveCount(0);
+    await expect(row.getByText(note)).toHaveCount(1);
+    await expect(row.getByText(note)).toHaveCSS("color", "rgb(180, 35, 24)");
+    await expect(page).toHaveURL(path);
+  });
+}
+
 test("既読にできなかったときは、その行で案内し、ボタンのフォーカスを保ったまま押し直せる", async ({ page, baseURL }) => {
   await createNotifications(user, marker, [{ message: "再試行を確認する通知です。" }]);
   await signInWithCanonicalOrigin(page, baseURL!, user);
@@ -316,6 +339,22 @@ test("「未読のみ」の続きのページの通知をすべて既読にす�
   await pager(page).getByRole("link", { name: "最初のページを表示" }).click();
   await expect(page).toHaveURL("/notifications?state=unread");
   await expect(list(page)).toHaveCount(20);
+});
+
+test("「未読のみ」の続きのページを開いている間に未読がなくなったら、空の表示を重ねず、最初のページへ案内する", async ({ page, baseURL }) => {
+  await createNotifications(user, marker, Array.from({ length: 21 }, (_, index) => ({ message: `未読の通知${index + 1}番` })));
+  await signInWithCanonicalOrigin(page, baseURL!, user);
+  await page.goto("/notifications?state=unread");
+  await pager(page).getByRole("link", { name: /^次へ/ }).click();
+  await expect(list(page)).toHaveCount(1);
+  await markNotificationsRead(marker);
+  await page.reload();
+  await expect(pager(page)).toContainText("一覧が変わったため、この続きに表示できる通知はありません。");
+  await expect(page.getByText("未読の通知はありません。")).toHaveCount(0);
+  await pager(page).getByRole("link", { name: "最初のページを表示" }).click();
+  await expect(page).toHaveURL("/notifications?state=unread");
+  await expect(page.getByText("未読の通知はありません。")).toBeVisible();
+  await expect(pager(page)).toHaveCount(0);
 });
 
 test("条件の誤りと期限切れのカーソルは、結果を出さずに案内する", async ({ page, baseURL }) => {
