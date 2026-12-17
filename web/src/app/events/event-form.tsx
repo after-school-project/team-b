@@ -5,10 +5,11 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { EventContent } from "@/events/event-detail";
 import { requiredPlaceFields, type EventFormat } from "@/events/event-format";
+import { useFocusedFieldError } from "@/app/focused-field-error";
 import formStyles from "@/app/questions/question-form.module.css";
 import noticeFormStyles from "@/app/notices/notice-form.module.css";
 import {
-  Button, buttonClassName, ChoiceChips, Field, FieldError, FieldHint, FieldLabel, TextArea, TextInput,
+  Button, buttonClassName, ChoiceChips, Field, FieldError, FieldHint, FieldLabel, TextArea, TextInput, VisuallyHidden,
 } from "@/components/ui";
 import { formatLabels } from "./labels";
 import {
@@ -197,6 +198,7 @@ export function EventForm(props: FormProps) {
   const [externalUrl, setExternalUrl] = useState(initial?.externalUrl ?? "");
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const focusedError = useFocusedFieldError();
   const [busy, setBusy] = useState(false);
   const [completed, setCompleted] = useState<string | null>(null);
   const pending = useRef<PendingMutation | null>(null);
@@ -234,6 +236,7 @@ export function EventForm(props: FormProps) {
     if (locked) return;
     setError(null);
     setFieldErrors({});
+    focusedError.update();
     setBusy(true);
     try {
       const content = {
@@ -275,6 +278,7 @@ export function EventForm(props: FormProps) {
         const first = (Object.keys(fieldIds) as FieldName[]).find((name) => reason.fields[name]);
         focusField.current = first ?? null;
         setFieldErrors(reason.fields);
+        focusedError.update(first && fieldIds[first], first && reason.fields[first]);
         setError(first ? "入力内容を確認してください。" : reason.message);
       } else {
         setError("処理に失敗しました。");
@@ -298,7 +302,12 @@ export function EventForm(props: FormProps) {
       <p className={styles.lead}>{leadText(mode, submission, hidden)}</p>
       <div className={formStyles.layout}>
         <form className={formStyles.form} method="post" onSubmit={submit} aria-busy={busy}>
-          {error ? <p className={formStyles.formError} role="alert">{error}</p> : null}
+          {error ? (
+            <p key={focusedError.attempt} className={formStyles.formError} role="alert">
+              {error}
+              {focusedError.message ? <VisuallyHidden>{focusedError.message}</VisuallyHidden> : null}
+            </p>
+          ) : null}
           {needsDateCorrection ? (
             <p className={styles.dateWarning} role="alert">
               開始日が過ぎています。開始日を今日以降に修正するまで、この申請は審査されません。
