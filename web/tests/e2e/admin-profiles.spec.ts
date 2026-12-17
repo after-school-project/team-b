@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { resetProfileReviews, setUserState, userIdOf } from "./database";
-import { openWithEnter } from "./dialog";
+import { expectErrorAtFocus, openWithEnter, recordFieldFocus } from "./dialog";
 import { canonicalOrigin, signIn } from "./session";
 
 /**
@@ -178,8 +178,8 @@ test.describe("プロフィールの非表示と再公開審査", () => {
     const confirm = dialog.getByRole("button", { name: "非表示にする" });
     await openWithEnter(submit, dialog);
     await expect(dialog).toContainText("学校職員（サンプル）");
-    // 最初のフォーカスはキャンセル。フォーカスはダイアログの外（背面の操作）へ移らない。
-    await expect(dialog.getByRole("button", { name: "キャンセル" })).toBeFocused();
+    // 最初のフォーカスは見出し。フォーカスはダイアログの外（背面の操作）へ移らない。
+    await expect(dialog.getByRole("heading", { name: "プロフィールを非表示にする" })).toBeFocused();
     const opener = page.locator('button[aria-haspopup="dialog"]', { hasText: "プロフィールを非表示にする" });
     for (let presses = 0; presses < 6; presses++) {
       await page.keyboard.press("Tab");
@@ -188,9 +188,11 @@ test.describe("プロフィールの非表示と再公開審査", () => {
 
     // 理由が空のまま確定しても、ダイアログを閉じずに欄のエラーを示し、欄へフォーカスを移す。
     await confirm.focus();
+    await recordFieldFocus(page);
     await page.keyboard.press("Enter");
     await expect(dialog).toBeVisible();
     await expect(reason).toBeFocused();
+    await expectErrorAtFocus(page, "非表示の理由を入力してください。");
     await expect(reason).toHaveAttribute("aria-invalid", "true");
     await expect(reason).toHaveAccessibleDescription(/非表示の理由を入力してください。/);
     await page.keyboard.insertText("公開表示名に個人情報が含まれています。");
@@ -264,10 +266,12 @@ test.describe("プロフィールの非表示と再公開審査", () => {
     await expect(heading).toBeFocused();
 
     // 却下には理由が必要。
+    await recordFieldFocus(manager);
     await manager.getByRole("button", { name: "却下する" }).click();
     const reason = manager.getByRole("textbox", { name: /却下の理由/ });
     await expect(reason).toHaveAccessibleDescription(/却下の理由を入力してください。/);
     await expect(reason).toBeFocused();
+    await expectErrorAtFocus(manager, "却下の理由を入力してください。");
     await reason.fill("自己紹介を修正してください。");
     await manager.getByRole("button", { name: "却下する" }).click();
     const rejected = manager.getByRole("status").filter({ hasText: "再公開申請を却下しました。" });

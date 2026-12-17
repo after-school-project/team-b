@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { createTemporaryUser, latestAuditLogIdOf, removeTemporaryUser, userIdOf } from "./database";
-import { openWithEnter } from "./dialog";
+import { expectErrorAtFocus, openWithEnter, recordFieldFocus } from "./dialog";
 import { canonicalOrigin, signIn } from "./session";
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
@@ -58,13 +58,21 @@ test("Issue #16 モバイルで利用者検索から停止・解除・監査ロ�
     const internalField = dialog.getByRole("textbox", { name: /内部理由/ });
     await suspendButton.focus();
     await page.keyboard.press("Enter");
-    // 最初のフォーカスはキャンセル。理由が空のまま確定しても閉じず、最初の誤りの欄へ移す。
-    await expect(dialog.getByRole("button", { name: "キャンセル" })).toBeFocused();
+    // 最初のフォーカスは見出し。理由が空のまま確定しても閉じず、最初の誤りの欄へ移す。
+    const title = dialog.getByRole("heading", { name: "アカウントを停止する" });
+    await expect(title).toBeFocused();
     expect((await dialog.boundingBox())?.width).toBeLessThan(375);
-    await page.keyboard.press("Tab");
+    // 見出しから、2つの理由・キャンセル・確定の順に進む。
+    const toConfirm = async () => {
+      for (let presses = 0; presses < 4; presses++) await page.keyboard.press("Tab");
+      await expect(dialog.getByRole("button", { name: "アカウントを停止する" })).toBeFocused();
+    };
+    await toConfirm();
+    await recordFieldFocus(page);
     await page.keyboard.press("Enter");
     await expect(dialog).toBeVisible();
     await expect(publicField).toBeFocused();
+    await expectErrorAtFocus(page, "本人向け理由を入力してください。");
     await expect(publicField).toHaveAttribute("aria-invalid", "true");
     await publicField.fill("モバイルで停止を確認します。");
     await internalField.fill("モバイル検証用の内部理由です。");
@@ -73,8 +81,8 @@ test("Issue #16 モバイルで利用者検索から停止・解除・監査ロ�
     await expect(suspendButton).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(publicField).toHaveValue("モバイルで停止を確認します。");
-    await expect(dialog.getByRole("button", { name: "キャンセル" })).toBeFocused();
-    await page.keyboard.press("Tab");
+    await expect(title).toBeFocused();
+    await toConfirm();
     await page.keyboard.press("Enter");
     await expect(page.getByRole("status").filter({ hasText: "アカウントを停止しました。" })).toBeFocused();
     await expect(summary.getByText("停止中", { exact: true })).toBeVisible();
@@ -181,3 +189,21 @@ test("ほかの画面で先に更新された利用者の停止は確定せず�
     await removeTemporaryUser(userId);
   }
 });
+
+for (const [width, height] of [[375, 667], [320, 568]] as const) {
+  test(`低い画面（${width}×${height}）でも、操作のダイアログを開いた直後に操作の名前と対象が見える`, async ({ page, baseURL }) => {
+    await page.setViewportSize({ width, height });
+    await signIn(page, baseURL!, "poc_school");
+    await page.goto(`/admin/users/${encodeURIComponent(await userIdOf("poc_s002"))}`);
+    for (const name of ["アカウントを停止する", "アプリ管理者権限を付与する", "プロフィールを非表示にする"]) {
+      const dialog = page.getByRole("dialog", { name });
+      await openWithEnter(page.getByRole("button", { name, exact: true }), dialog);
+      await expect(dialog.getByRole("heading", { name })).toBeFocused();
+      await expect(dialog.getByRole("heading", { name })).toBeInViewport({ ratio: 1 });
+      await expect(dialog.getByText("対象：みなと")).toBeInViewport({ ratio: 1 });
+      // 確定せずに閉じる。
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+    }
+  });
+}

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import type { ProfileHidingAvailability } from "@/admin/users";
 import {
   closeDialog, DialogActions, DialogForm, DialogSubject, DialogText, DialogTitle, ModalDialog,
@@ -54,7 +55,7 @@ function OperationDialog({ userId, name, version, operation, disabled, onOpen, o
 }) {
   const id = useId();
   const opener = useRef<HTMLButtonElement>(null);
-  const cancel = useRef<HTMLButtonElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
   const [open, setOpen] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string | null>>({});
@@ -76,8 +77,11 @@ function OperationDialog({ userId, name, version, operation, disabled, onOpen, o
     if (sending) return;
     const form = event.currentTarget;
     const found = Object.fromEntries(reasons.map((reason) => [reason.name, reasonError(values[reason.name] ?? "", reason.label)]));
-    setErrors(found);
-    setAlert(null);
+    // 欄へフォーカスを移したときにエラーも読み上げられるよう、先にエラーを描画して欄に関連付ける。
+    flushSync(() => {
+      setErrors(found);
+      setAlert(null);
+    });
     const invalid = reasons.find((reason) => found[reason.name]);
     if (invalid) {
       document.getElementById(`${id}-${invalid.name}`)?.focus();
@@ -101,10 +105,11 @@ function OperationDialog({ userId, name, version, operation, disabled, onOpen, o
           onOpen();
           setOpen(true);
         }}>{operation.label}</Button>
-      <ModalDialog open={open} onClose={onClose} returnFocus={() => opener.current?.focus()} initialFocus={cancel} busy={sending}
+      {/* 低い画面でも、開いた直後に操作の名前と対象が見えるよう、最初のフォーカスは見出しに置く。 */}
+      <ModalDialog open={open} onClose={onClose} returnFocus={() => opener.current?.focus()} initialFocus={title} busy={sending}
         labelledBy={`${id}-title`} describedBy={description ? `${id}-description` : undefined}>
         <DialogForm onSubmit={onSubmit} noValidate aria-busy={sending}>
-          <DialogTitle id={`${id}-title`}>{operation.label}</DialogTitle>
+          <DialogTitle ref={title} id={`${id}-title`} tabIndex={-1}>{operation.label}</DialogTitle>
           <DialogSubject>対象：{name}</DialogSubject>
           {description ? <DialogText id={`${id}-description`}>{description}</DialogText> : null}
           {reasons.map((reason) => (
@@ -116,7 +121,7 @@ function OperationDialog({ userId, name, version, operation, disabled, onOpen, o
           ))}
           <OutcomeAlert alert={alert} />
           <DialogActions>
-            <Button ref={cancel} type="button" variant="secondary" disabled={sending}
+            <Button type="button" variant="secondary" disabled={sending}
               onClick={(event) => closeDialog(event.currentTarget)}>キャンセル</Button>
             <Button type="submit" variant={operation.danger ? "danger" : "primary"} disabled={sending}>
               {sending ? "送信中…" : operation.confirmLabel}

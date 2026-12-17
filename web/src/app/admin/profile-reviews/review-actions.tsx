@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "@/components/ui";
 import { OutcomeAlert, type OutcomeAlertMessage } from "../outcome-alert";
 import { ReasonField, reasonError } from "../reason-field";
@@ -40,8 +41,11 @@ export function ReviewActions({ reviewId, version, canReview }: {
   async function decide(decision: "approve" | "reject") {
     if (sending) return;
     const found = decision === "reject" ? reasonError(reason, "却下の理由") : null;
-    setError(found);
-    setAlert(null);
+    // 欄へフォーカスを移したときにエラーも読み上げられるよう、先にエラーを描画して欄に関連付ける。
+    flushSync(() => {
+      setError(found);
+      setAlert(null);
+    });
     if (found) {
       document.getElementById(reasonId)?.focus();
       return;
