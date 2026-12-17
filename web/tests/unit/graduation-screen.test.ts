@@ -51,12 +51,19 @@ describe("候補の検索条件", () => {
     expect(inputOf("graduationYear")).toContain('aria-invalid="true"');
     expect(inputOf("department")).not.toContain("aria-invalid");
     expect(html).toContain("検索条件を確認してください。（2件）");
+    expect(html).toContain('<a href="/admin/graduation">条件をクリア</a>');
     expect(html).not.toContain('name="mode"');
   });
 
   it("修正の検索・条件のクリアでは、修正の画面を保つ", () => {
-    const html = renderToStaticMarkup(createElement(CandidateSearchForm, { mode: "correction", values: {}, errors: {} }));
-    expect(html.match(/<input type="hidden" name="mode" value="correction"\/>/g)).toHaveLength(2);
+    const html = renderToStaticMarkup(createElement(CandidateSearchForm, { mode: "correction", values: { q: "あおい" }, errors: {} }));
+    expect(html.match(/<input type="hidden" name="mode" value="correction"\/>/g)).toHaveLength(1);
+    expect(html).toContain('<a href="/admin/graduation?mode=correction">条件をクリア</a>');
+  });
+
+  it("条件を指定していないときは、条件のクリアを出さない", () => {
+    const html = renderToStaticMarkup(createElement(CandidateSearchForm, { mode: "graduate", values: {}, errors: {} }));
+    expect(html).not.toContain("条件をクリア");
   });
 });
 

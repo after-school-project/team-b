@@ -6,37 +6,48 @@ import listStyles from "@/app/notices/notices.module.css";
 import { ResultsFocus, ResultsPager } from "@/app/results-focus";
 import { ArrowLeftIcon, ChevronRightIcon } from "@/components/icons/Icons";
 import { PageHeader } from "@/components/ui";
+import { cx } from "@/components/ui/cx";
 import type { AdminListUrl } from "./admin-list";
 import styles from "./review.module.css";
+import { TitleFocus } from "./title-focus";
 
 /*
  * 管理エリアの一覧と詳細に共通の部品（docs/DESIGN.md §8.6・§9.13〜§9.14）。見た目は自分のお知らせ（§9.11）にそろえ、
  * ページの見出しの帯だけをネイビー（`tone="admin"`）にする。
  */
 
+const titleId = "admin-title";
+
 /** ネイビーの帯。`badges` は状態のラベル（広い画面では見出しの右、狭い画面では下に並ぶ）。 */
-export function AdminHeader({ label, title, badges, backHref, backLabel }: {
+export function AdminHeader({ label, title, badges, backHref, backLabel, focusTitle = false }: {
   label: string;
   title: string;
   badges?: ReactNode;
   backHref: string;
   backLabel: string;
+  /** 開いたときに見出しへフォーカスを移す（一覧と同じパスのまま開く詳細）。 */
+  focusTitle?: boolean;
 }) {
   return (
-    <PageHeader label={label} title={title} tone="admin"
-      description={badges ? <span className={myStyles.headerBadges}>{badges}</span> : undefined}
-      back={<Link className={styles.back} href={backHref}><ArrowLeftIcon size={18} />{backLabel}</Link>} />
+    <>
+      <PageHeader label={label} title={title} tone="admin" titleId={focusTitle ? titleId : undefined}
+        description={badges ? <span className={myStyles.headerBadges}>{badges}</span> : undefined}
+        back={<Link className={styles.back} href={backHref}><ArrowLeftIcon size={18} />{backLabel}</Link>} />
+      {focusTitle ? <TitleFocus targetId={titleId} /> : null}
+    </>
   );
 }
 
 /** 一覧の上の下線のタブ（§8.3）。 */
-export function AdminTabs({ label, tabs }: {
+export function AdminTabs({ label, tabs, className }: {
   label: string;
+  /** タブの間隔など、画面ごとの指定。 */
+  className?: string;
   tabs: readonly { href: string; label: string; current: boolean }[];
 }) {
   return (
     <div className={listStyles.toolbar}>
-      <nav className={listStyles.sectionNav} aria-label={label}>
+      <nav className={cx(listStyles.sectionNav, className)} aria-label={label}>
         {tabs.map((tab) => (
           <Link key={tab.href} href={tab.href} aria-current={tab.current ? "page" : undefined}>{tab.label}</Link>
         ))}
@@ -46,7 +57,7 @@ export function AdminTabs({ label, tabs }: {
 }
 
 /** 結果の見出しと、結果を出せないときの案内の ID。絞り込み・ページ送りの後のフォーカス先。 */
-const resultsId = "admin-results";
+export const resultsId = "admin-results";
 const resultsErrorId = "admin-results-error";
 
 /** 一覧の行。リンクは題名に付け、行全体を押せるように広げる（§8.3）。 */
@@ -70,8 +81,10 @@ export function AdminRow({ href, title, linkLabel, badges, children }: {
 }
 
 /** 一覧の結果：件数の見出し・注記・行・ページ送り。2ページ目以降が空になったときは、ページ送りの案内だけを出す。 */
-export function AdminResults({ heading, note, emptyTitle, pagerLabel, url, page, children }: {
+export function AdminResults({ heading, unit = "件", note, emptyTitle, pagerLabel, url, page, children }: {
   heading: string;
+  /** 件数の単位。 */
+  unit?: string;
   /** 並び順などの注記。行があるときだけ出す。 */
   note?: string;
   emptyTitle: string;
@@ -87,7 +100,7 @@ export function AdminResults({ heading, note, emptyTitle, pagerLabel, url, page,
     <>
       <section className={listStyles.results} aria-labelledby={resultsId}>
         <h2 id={resultsId} className={listStyles.resultsTitle} tabIndex={-1}>
-          {heading} <span className={listStyles.count}>{page.totalCount}</span>件
+          {heading} <span className={listStyles.count}>{page.totalCount}</span>{unit}
         </h2>
         {note && count > 0 ? <p className={styles.listNote}>{note}</p> : null}
         {count > 0 ? <ul className={listStyles.list}>{children}</ul> : url.page === 1 ? (
