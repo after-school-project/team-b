@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
+import { expectErrorAnnouncedOnEnter, expectErrorAtFocus, recordFieldFocus } from "./dialog";
 import { canonicalOrigin, signIn } from "./session";
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
@@ -86,6 +87,29 @@ test("卒業生の新規投稿から申請詳細を開き、対象の内容を�
   await dialog.getByRole("button", { name: "取り下げる", exact: true }).click();
   await expect(page.getByText("取り下げ済み", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "申請を取り下げる" })).toHaveCount(0);
+});
+
+test("文字数の誤りがあるときは、エラーを関連付けてから最初の誤りの欄へフォーカスを移す", async ({ page, baseURL }) => {
+  await signIn(page, baseURL!, "poc_a001");
+  await page.goto("/notices/new");
+  const title = page.getByRole("textbox", { name: "タイトル" });
+  const body = page.getByRole("textbox", { name: "本文" });
+  const submit = page.getByRole("button", { name: "審査に提出する" });
+  await title.fill("あ".repeat(101));
+  await body.fill("本文");
+  await recordFieldFocus(page);
+  await submit.click();
+  await expect(title).toBeFocused();
+  await expectErrorAtFocus(page, "タイトルは100文字以内で入力してください。");
+  // 欄へ移したフォーカスで説明が読み上げられるため、案内には重ねて入れない。
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("入力内容を確認してください。");
+  await expectErrorAnnouncedOnEnter(page, title, "タイトルは100文字以内で入力してください。");
+  await title.fill("文字数を確認するお知らせ");
+  await body.fill("あ".repeat(10001));
+  await submit.click();
+  await expect(body).toBeFocused();
+  await expectErrorAtFocus(page, "本文は10,000文字以内で入力してください。");
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("入力内容を確認してください。");
 });
 
 test("学校職員の即時公開編集から公開詳細を開く", async ({ page, baseURL }) => {

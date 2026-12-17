@@ -3,10 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import {
   closeDialog, DialogActions, DialogError, DialogForm, DialogSubject, DialogText, DialogTitle, ModalDialog,
 } from "@/components/dialog/ModalDialog";
-import { Button, buttonClassName, Field, FieldError, FieldHint, FieldLabel, TextArea, TextInput } from "@/components/ui";
+import {
+  Button, buttonClassName, Field, FieldError, FieldHint, FieldLabel, TextArea, TextInput, VisuallyHidden,
+} from "@/components/ui";
+import { useFocusedFieldError } from "@/app/focused-field-error";
 import { NOTICE_CATEGORY } from "@/notices/category";
 import type { NoticeContent } from "@/notices/notices";
 import formStyles from "@/app/questions/question-form.module.css";
@@ -115,6 +119,7 @@ export function NoticeForm(props: FormProps) {
   const [title, setTitle] = useState(initialContent?.title ?? "");
   const [body, setBody] = useState(initialContent?.body ?? "");
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const focusedError = useFocusedFieldError();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [acceptedRequest, setAcceptedRequest] = useState<string | null>(null);
@@ -154,9 +159,14 @@ export function NoticeForm(props: FormProps) {
     const found: FieldErrors = {};
     if ([...title.trim()].length > 100) found.title = "タイトルは100文字以内で入力してください。";
     if ([...body].length > 10000) found.body = "本文は10,000文字以内で入力してください。";
-    setFieldErrors(found);
-    if (found.title || found.body) {
-      document.getElementById(found.title ? "notice-title" : "notice-body")?.focus();
+    const invalidId = found.title ? "notice-title" : found.body ? "notice-body" : undefined;
+    // 欄へフォーカスを移したときにエラーも読み上げられるよう、先にエラーを描画して欄に関連付ける。
+    flushSync(() => {
+      setFieldErrors(found);
+      focusedError.update(invalidId, found.title ?? found.body);
+    });
+    if (invalidId) {
+      document.getElementById(invalidId)?.focus();
       return;
     }
     setBusy(true);
@@ -199,7 +209,10 @@ export function NoticeForm(props: FormProps) {
     <div className={formStyles.layout}>
       <form className={formStyles.form} method="post" onSubmit={submit} aria-busy={busy}>
         {hasFieldError || error ? (
-          <p className={formStyles.formError} role="alert">{error ?? "入力内容を確認してください。"}</p>
+          <p key={focusedError.attempt} className={formStyles.formError} role="alert">
+            {error ?? "入力内容を確認してください。"}
+            {focusedError.message ? <VisuallyHidden>{focusedError.message}</VisuallyHidden> : null}
+          </p>
         ) : null}
         <Field>
           <FieldLabel htmlFor="notice-title" required>タイトル</FieldLabel>

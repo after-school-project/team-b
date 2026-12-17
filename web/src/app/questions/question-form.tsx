@@ -3,7 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Button, buttonClassName, Field, FieldError, FieldHint, FieldLabel, Select, TextArea, TextInput } from "@/components/ui";
+import { flushSync } from "react-dom";
+import { useFocusedFieldError } from "@/app/focused-field-error";
+import {
+  Button, buttonClassName, Field, FieldError, FieldHint, FieldLabel, Select, TextArea, TextInput, VisuallyHidden,
+} from "@/components/ui";
 import type { Category } from "@/qa/questions";
 import styles from "./question-form.module.css";
 
@@ -20,8 +24,12 @@ const fieldIds: Record<keyof Values, string> = {
   title: "question-title", categoryCode: "question-category", bodyMarkdown: "question-body",
 };
 
+function firstError(found: FieldErrors) {
+  return (Object.keys(fieldIds) as (keyof Values)[]).find((name) => found[name]);
+}
+
 function focusFirstError(found: FieldErrors) {
-  const first = (Object.keys(fieldIds) as (keyof Values)[]).find((name) => found[name]);
+  const first = firstError(found);
   if (first) document.getElementById(fieldIds[first])?.focus();
 }
 
@@ -40,6 +48,7 @@ export function QuestionForm({ categories, cancelHref, edit }: {
   const [sending, setSending] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [notice, setNotice] = useState("");
+  const focusedError = useFocusedFieldError();
   const [conflict, setConflict] = useState(false);
   const inFlight = useRef(false);
   const pending = useRef<{ body: string; key: string } | null>(null);
@@ -51,6 +60,12 @@ export function QuestionForm({ categories, cancelHref, edit }: {
     focusFirstError(focusAfterSending.current);
     focusAfterSending.current = null;
   }, [sending]);
+
+  function showErrors(found: FieldErrors) {
+    const first = firstError(found);
+    setErrors(found);
+    focusedError.update(first && fieldIds[first], first && found[first]);
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -65,9 +80,13 @@ export function QuestionForm({ categories, cancelHref, edit }: {
     if (!values.title || [...values.title].length > 100) found.title = fallbackErrors.title;
     if (!values.categoryCode) found.categoryCode = fallbackErrors.categoryCode;
     if (!values.bodyMarkdown.trim() || [...values.bodyMarkdown].length > 10_000) found.bodyMarkdown = fallbackErrors.bodyMarkdown;
-    setErrors(found);
-    if (Object.keys(found).length) {
-      setNotice("入力内容を確認してください。");
+    // 欄へフォーカスを移したときにエラーも読み上げられるよう、先にエラーを描画して欄に関連付ける。
+    const invalid = Object.keys(found).length > 0;
+    flushSync(() => {
+      showErrors(found);
+      setNotice(invalid ? "入力内容を確認してください。" : "");
+    });
+    if (invalid) {
       focusFirstError(found);
       return;
     }
@@ -77,7 +96,6 @@ export function QuestionForm({ categories, cancelHref, edit }: {
     pending.current = { body, key };
     inFlight.current = true;
     setSending(true);
-    setNotice("");
     try {
       const response = await fetch(edit ? `/api/v1/questions/${encodeURIComponent(edit.id)}` : "/api/v1/questions", {
         method: edit ? "PATCH" : "POST",
@@ -103,7 +121,7 @@ export function QuestionForm({ categories, cancelHref, edit }: {
             fieldErrors[path] ??= message || fallbackErrors[path];
           }
         }
-        setErrors(fieldErrors);
+        showErrors(fieldErrors);
         setNotice("入力内容を確認してください。");
         focusAfterSending.current = fieldErrors;
       } else if ([401, 403, 404].includes(response.status)) {
@@ -122,7 +140,12 @@ export function QuestionForm({ categories, cancelHref, edit }: {
   return (
     <div className={styles.layout}>
       <form className={styles.form} method="post" onSubmit={submit} noValidate aria-busy={sending}>
-        {notice ? <p className={styles.formError} role="alert">{notice}</p> : null}
+        {notice ? (
+          <p key={focusedError.attempt} className={styles.formError} role="alert">
+            {notice}
+            {focusedError.message ? <VisuallyHidden>{focusedError.message}</VisuallyHidden> : null}
+          </p>
+        ) : null}
         <Field>
           <FieldLabel htmlFor="question-title" required>タイトル</FieldLabel>
           <TextInput id="question-title" name="title" required readOnly={sending}

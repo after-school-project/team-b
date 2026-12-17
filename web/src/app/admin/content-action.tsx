@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "@/components/ui";
 import { ReasonField, reasonError } from "./reason-field";
 import styles from "./review.module.css";
@@ -72,12 +73,15 @@ export function ContentAction({ target, id, version, action, children }: {
 
   async function perform(chosen: Action) {
     if (sending || done?.version === version) return;
-    setDone(null);
-    setAlert(null);
     // 必須の却下の理由は空でも確かめ、任意の理由は入力した場合だけ文字数を確かめる。
     const invalid = (chosen === "reject" && config.rejectionRequired) || (chosen !== "approve" && reason.trim())
       ? reasonError(reason, label) : null;
-    setError(invalid);
+    // 欄へフォーカスを移したときにエラーも読み上げられるよう、先にエラーを描画して欄に関連付ける。
+    flushSync(() => {
+      setDone(null);
+      setAlert(null);
+      setError(invalid);
+    });
     if (invalid) {
       document.getElementById(fieldId)?.focus();
       return;

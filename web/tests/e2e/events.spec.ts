@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { createEventRequests, createEvents, eventRequestsOf, eventRevisionsOf, removeEvents } from "./database";
+import { expectErrorAnnouncedOnEnter, expectErrorAtFocus, recordFieldFocus } from "./dialog";
 import { canonicalOrigin, routeFormSignIn, signIn } from "./session";
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
@@ -322,16 +323,26 @@ test("在校生のイベント作成は審査に提出され、一覧に公開�
     await url.fill("example.com/apply");
     const endsAt = page.getByLabel(/終了日時/);
     await endsAt.fill(jstInput(3, "17:00"));
+    await recordFieldFocus(page);
     await page.getByRole("button", { name: "審査に提出する" }).click();
 
-    await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
+    // 欄へ移したフォーカスで説明が読み上げられるため、案内には重ねて入れない。
+    await expect(page.getByRole("main").getByRole("alert")).toHaveText("入力内容を確認してください。");
+    await expect(endsAt).toBeFocused();
+    await expectErrorAtFocus(page, "終了日時は開始日時より後にしてください。");
     await expect(endsAt).toHaveAttribute("aria-invalid", "true");
     await expect(endsAt).toHaveAccessibleDescription(/終了日時は開始日時より後にしてください。/);
     await expect(url).toHaveAttribute("aria-invalid", "true");
     await expect(url).toHaveAccessibleDescription(/http:\/\/またはhttps:\/\/で始まる/);
 
+    // 1行の入力欄から Enter で送信し、フォーカスが欄に残るときは、具体的なエラーを案内で伝える。
     await endsAt.fill("");
+    await expectErrorAnnouncedOnEnter(page, url, "http://またはhttps://で始まる");
     await url.fill("");
+    const title = page.getByRole("textbox", { name: /タイトル/ });
+    await title.fill("あ".repeat(101));
+    await expectErrorAnnouncedOnEnter(page, title, "入力値を確認してください。");
+    await title.fill(`${marker} 制作発表会`);
     await page.getByRole("button", { name: "審査に提出する" }).click();
 
     // 申請は本人一覧（EV-04）内の申請詳細（EV-05）へ移る。
@@ -632,9 +643,11 @@ test("管理者はモバイル幅・キーボードでイベント申請を審�
 
     // 却下は理由がなければ送信せず、入力欄に案内する。
     await page.goto(`/admin/events/${reject.eventId}?request=${reject.requestId}`);
+    await recordFieldFocus(page);
     await page.getByRole("button", { name: "却下する" }).press("Enter");
     const reason = page.getByRole("textbox", { name: /却下の理由/ });
     await expect(reason).toBeFocused();
+    await expectErrorAtFocus(page, "却下の理由を入力してください。");
     await expect(reason).toHaveAccessibleDescription(/却下の理由を入力してください。/);
     await reason.fill("開催場所を明記してください。");
     await page.getByRole("button", { name: "却下する" }).press("Enter");

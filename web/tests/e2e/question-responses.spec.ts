@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { createAnswer, createAnswers, createQuestions, removeQuestions } from "./database";
+import { expectErrorAtFocus, recordFieldFocus } from "./dialog";
 import { canonicalOrigin, signIn } from "./session";
 
 /**
@@ -46,6 +47,10 @@ test("AC-07・AC-08 モバイルでキーボードを使って回答・コメン
   await expect(page.getByText("まだ回答・コメントはありません。")).toBeVisible();
 
   const answerBody = page.getByRole("textbox", { name: "回答の本文" });
+  await recordFieldFocus(page);
+  await page.getByRole("button", { name: "投稿する" }).click();
+  await expect(answerBody).toBeFocused();
+  await expectErrorAtFocus(page, "本文は10,000文字以内で入力してください。");
   await answerBody.fill("<div>HTML</div>");
   await page.getByRole("button", { name: "投稿する" }).click();
   await expect(answerBody).toHaveAccessibleDescription(/HTMLのタグは使えません/);

@@ -17,7 +17,8 @@ export async function recordFieldFocus(page: Page) {
     const records: { invalid: string | null; description: string }[] = [];
     Object.assign(window, { fieldFocusRecords: records });
     document.addEventListener("focusin", ({ target }) => {
-      if (!(target instanceof HTMLTextAreaElement)) return;
+      if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement
+        || target instanceof HTMLTextAreaElement)) return;
       const ids = target.getAttribute("aria-describedby")?.split(" ") ?? [];
       records.push({
         invalid: target.getAttribute("aria-invalid"),
@@ -33,4 +34,21 @@ export async function expectErrorAtFocus(page: Page, message: string) {
     (window as unknown as { fieldFocusRecords: { invalid: string | null; description: string }[] }).fieldFocusRecords.at(-1));
   expect(last?.invalid).toBe("true");
   expect(last?.description).toContain(message);
+}
+
+/**
+ * 1行の入力欄から Enter で送信し、フォーカスが欄に残っても、具体的なエラーがフォームの案内（ライブリージョン）で伝わることを確かめる。
+ * 同じ誤りでもう一度送信したときも読み上げられるよう、案内が作り直されることも確かめる。
+ */
+export async function expectErrorAnnouncedOnEnter(page: Page, field: Locator, message: string) {
+  const alert = page.getByRole("main").getByRole("alert");
+  await field.press("Enter");
+  await expect(alert).toContainText(message);
+  await expect(field).toBeFocused();
+  await expect(field).toHaveAccessibleDescription(new RegExp(message));
+  const first = await alert.elementHandle();
+  await field.press("Enter");
+  await expect.poll(() => first!.evaluate((element) => element.isConnected)).toBe(false);
+  await expect(alert).toContainText(message);
+  await expect(field).toBeFocused();
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import {
   closeDialog, DialogActions, DialogError, DialogSubject, DialogText, DialogTitle, ModalDialog,
 } from "@/components/dialog/ModalDialog";
@@ -74,13 +75,14 @@ export function ReportDialog({ open, onClose, returnFocus, type, id, label, kind
   function confirm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!reason) {
-      setError({ field: "reason", message: "通報理由を選択してください。" });
+      // 欄へフォーカスを移したときにエラーも読み上げられるよう、先にエラーを描画して欄に関連付ける。
+      flushSync(() => setError({ field: "reason", message: "通報理由を選択してください。" }));
       reasonField.current?.focus();
       return;
     }
     if (length > reportDetailMaxLength || (reason === "other" && detail.trim() === "")) {
-      setError({ field: "detail", message: length > reportDetailMaxLength
-        ? "詳細は500文字以内で入力してください。" : "その他を選ぶ場合は詳細を入力してください。" });
+      flushSync(() => setError({ field: "detail", message: length > reportDetailMaxLength
+        ? "詳細は500文字以内で入力してください。" : "その他を選ぶ場合は詳細を入力してください。" }));
       detailField.current?.focus();
       return;
     }
