@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
-import { expectErrorAtFocus, recordFieldFocus } from "./dialog";
+import { expectErrorAnnouncedOnEnter, expectErrorAtFocus, recordFieldFocus } from "./dialog";
 import { canonicalOrigin, signIn } from "./session";
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
@@ -101,11 +101,15 @@ test("文字数の誤りがあるときは、エラーを関連付けてから�
   await submit.click();
   await expect(title).toBeFocused();
   await expectErrorAtFocus(page, "タイトルは100文字以内で入力してください。");
+  // 欄へ移したフォーカスで説明が読み上げられるため、案内には重ねて入れない。
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("入力内容を確認してください。");
+  await expectErrorAnnouncedOnEnter(page, title, "タイトルは100文字以内で入力してください。");
   await title.fill("文字数を確認するお知らせ");
   await body.fill("あ".repeat(10001));
   await submit.click();
   await expect(body).toBeFocused();
   await expectErrorAtFocus(page, "本文は10,000文字以内で入力してください。");
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("入力内容を確認してください。");
 });
 
 test("学校職員の即時公開編集から公開詳細を開く", async ({ page, baseURL }) => {

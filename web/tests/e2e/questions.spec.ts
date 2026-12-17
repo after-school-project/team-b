@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { createQuestions, removeQuestions } from "./database";
-import { expectErrorAtFocus, recordFieldFocus } from "./dialog";
+import { expectErrorAnnouncedOnEnter, expectErrorAtFocus, recordFieldFocus } from "./dialog";
 import { canonicalOrigin, signIn } from "./session";
 
 /**
@@ -119,6 +119,9 @@ test("入力の誤りがあるときは、エラーを関連付けてから最�
   await submit.click();
   await expect(title).toBeFocused();
   await expectErrorAtFocus(page, "タイトルは100文字以内で入力してください。");
+  // 欄へ移したフォーカスで説明が読み上げられるため、案内には重ねて入れない。
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("入力内容を確認してください。");
+  await expectErrorAnnouncedOnEnter(page, title, "タイトルは100文字以内で入力してください。");
   // 前の送信で付いた誤りが残らないよう、読み込み直してから次の欄を確かめる。
   await page.reload();
   await title.fill("入力の誤りを確認する質問");
@@ -146,6 +149,24 @@ test("API が項目の誤りを返したときは、送信中に無効にして�
   await expect(category).toBeEnabled();
   await expect(category).toBeFocused();
   await expect(category).toHaveAccessibleDescription(/カテゴリーを選んでください。/);
+});
+
+test("API がタイトルの誤りを返し、フォーカスがタイトルに残るときは、具体的なエラーを案内で伝える", async ({ page, baseURL }) => {
+  await signIn(page, baseURL!, "poc_s001");
+  const message = "このタイトルは使えません。";
+  await page.route(/\/api\/v1\/questions$/, async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    await route.fulfill({ status: 422, json: {
+      error: { code: "VALIDATION_FAILED", message: "入力内容を確認してください。", fields: [{ path: "title", message }] },
+      meta: {},
+    } });
+  });
+  await page.goto("/questions/new");
+  const title = page.getByRole("textbox", { name: "タイトル" });
+  await title.fill("APIが拒否する質問");
+  await page.getByRole("combobox", { name: "カテゴリー" }).selectOption("learning");
+  await page.getByRole("textbox", { name: "本文" }).fill(`本文\n\n${marker}`);
+  await expectErrorAnnouncedOnEnter(page, title, message);
 });
 
 test("高さの低いウィンドウでは検索条件を固定せず、Tab で進んだ操作部品を表示領域に入れる", async ({ page, baseURL }) => {
