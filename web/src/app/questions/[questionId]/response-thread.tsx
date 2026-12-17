@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import { htmlDateTime } from "@/app/html-date-time";
 import { noCapabilities } from "@/auth/capabilities";
 import { ChatIcon } from "@/components/icons/Icons";
@@ -148,8 +149,11 @@ function ResponseForm({ questionId, create, edit, label, placeholder, viewerName
     const formElement = event.currentTarget;
     const bodyMarkdown = String(new FormData(formElement).get("bodyMarkdown") ?? "");
     if (!bodyMarkdown.trim() || [...bodyMarkdown].length > limit) {
-      setError(`本文は${limit.toLocaleString("ja-JP")}文字以内で入力してください。`);
-      setNotice("入力内容を確認してください。");
+      // 欄へフォーカスを移したときにエラーも読み上げられるよう、先にエラーを描画して欄に関連付ける。
+      flushSync(() => {
+        setError(`本文は${limit.toLocaleString("ja-JP")}文字以内で入力してください。`);
+        setNotice("入力内容を確認してください。");
+      });
       document.getElementById(fieldId)?.focus();
       return;
     }

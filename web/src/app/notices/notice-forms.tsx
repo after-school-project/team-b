@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import {
   closeDialog, DialogActions, DialogError, DialogForm, DialogSubject, DialogText, DialogTitle, ModalDialog,
 } from "@/components/dialog/ModalDialog";
@@ -154,7 +155,8 @@ export function NoticeForm(props: FormProps) {
     const found: FieldErrors = {};
     if ([...title.trim()].length > 100) found.title = "タイトルは100文字以内で入力してください。";
     if ([...body].length > 10000) found.body = "本文は10,000文字以内で入力してください。";
-    setFieldErrors(found);
+    // 欄へフォーカスを移したときにエラーも読み上げられるよう、先にエラーを描画して欄に関連付ける。
+    flushSync(() => setFieldErrors(found));
     if (found.title || found.body) {
       document.getElementById(found.title ? "notice-title" : "notice-body")?.focus();
       return;

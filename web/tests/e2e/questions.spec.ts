@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { createQuestions, removeQuestions } from "./database";
+import { expectErrorAtFocus, recordFieldFocus } from "./dialog";
 import { canonicalOrigin, signIn } from "./session";
 
 /**
@@ -106,6 +107,25 @@ test("AC-03・AC-04 モバイルで質問を投稿・編集し、競合時に入
   } finally {
     await removeQuestions(marker, "poc_s001");
   }
+});
+
+test("入力の誤りがあるときは、エラーを関連付けてから最初の誤りの欄へフォーカスを移す", async ({ page, baseURL }) => {
+  await signIn(page, baseURL!, "poc_s001");
+  await page.goto("/questions/new");
+  const title = page.getByRole("textbox", { name: "タイトル" });
+  const category = page.getByRole("combobox", { name: "カテゴリー" });
+  const submit = page.getByRole("button", { name: "投稿する" });
+  await recordFieldFocus(page);
+  await submit.click();
+  await expect(title).toBeFocused();
+  await expectErrorAtFocus(page, "タイトルは100文字以内で入力してください。");
+  // 前の送信で付いた誤りが残らないよう、読み込み直してから次の欄を確かめる。
+  await page.reload();
+  await title.fill("入力の誤りを確認する質問");
+  await recordFieldFocus(page);
+  await submit.click();
+  await expect(category).toBeFocused();
+  await expectErrorAtFocus(page, "カテゴリーを選んでください。");
 });
 
 test("API が項目の誤りを返したときは、送信中に無効にしていた欄でも、その欄へフォーカスを移す", async ({ page, baseURL }) => {

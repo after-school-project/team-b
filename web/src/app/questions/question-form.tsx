@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import { Button, buttonClassName, Field, FieldError, FieldHint, FieldLabel, Select, TextArea, TextInput } from "@/components/ui";
 import type { Category } from "@/qa/questions";
 import styles from "./question-form.module.css";
@@ -65,7 +66,8 @@ export function QuestionForm({ categories, cancelHref, edit }: {
     if (!values.title || [...values.title].length > 100) found.title = fallbackErrors.title;
     if (!values.categoryCode) found.categoryCode = fallbackErrors.categoryCode;
     if (!values.bodyMarkdown.trim() || [...values.bodyMarkdown].length > 10_000) found.bodyMarkdown = fallbackErrors.bodyMarkdown;
-    setErrors(found);
+    // 欄へフォーカスを移したときにエラーも読み上げられるよう、先にエラーを描画して欄に関連付ける。
+    flushSync(() => setErrors(found));
     if (Object.keys(found).length) {
       setNotice("入力内容を確認してください。");
       focusFirstError(found);

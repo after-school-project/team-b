@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { ConfirmDialog } from "@/components/dialog/ConfirmDialog";
 import type { listAssigneeCandidates, loadCase } from "@/reports/case-reads";
 import { casePriorities, casePriorityLabels, caseStatusLabels, caseStatuses } from "@/reports/labels";
@@ -85,7 +86,8 @@ export function CaseOperations({ reportCase, candidates, children }: {
   function saveNote(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const invalid = reasonError(note, "対応メモ");
-    setNoteError(invalid);
+    // 欄へフォーカスを移したときにエラーも読み上げられるよう、先にエラーを描画して欄に関連付ける。
+    flushSync(() => setNoteError(invalid));
     if (invalid) document.getElementById(noteId)?.focus();
     else void apply(addNote, { note }, "対応メモを追加しました。");
   }

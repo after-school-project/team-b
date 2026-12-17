@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { createEventRequests, createEvents, eventRequestsOf, eventRevisionsOf, removeEvents } from "./database";
+import { expectErrorAtFocus, recordFieldFocus } from "./dialog";
 import { canonicalOrigin, routeFormSignIn, signIn } from "./session";
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
@@ -632,9 +633,11 @@ test("管理者はモバイル幅・キーボードでイベント申請を審�
 
     // 却下は理由がなければ送信せず、入力欄に案内する。
     await page.goto(`/admin/events/${reject.eventId}?request=${reject.requestId}`);
+    await recordFieldFocus(page);
     await page.getByRole("button", { name: "却下する" }).press("Enter");
     const reason = page.getByRole("textbox", { name: /却下の理由/ });
     await expect(reason).toBeFocused();
+    await expectErrorAtFocus(page, "却下の理由を入力してください。");
     await expect(reason).toHaveAccessibleDescription(/却下の理由を入力してください。/);
     await reason.fill("開催場所を明記してください。");
     await page.getByRole("button", { name: "却下する" }).press("Enter");

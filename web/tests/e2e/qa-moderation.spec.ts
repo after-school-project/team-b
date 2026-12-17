@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { createAnswer, createQuestions, removeQuestions } from "./database";
+import { expectErrorAtFocus, recordFieldFocus } from "./dialog";
 import { canonicalOrigin, signIn } from "./session";
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
@@ -41,8 +42,10 @@ test("Issue #10 モバイルの Q&A 詳細で質問と回答を非表示・復�
     await expect(questionMenu).toBeFocused();
     await page.keyboard.press("Enter");
     await hideQuestion.click();
+    await recordFieldFocus(page);
     await dialog.getByRole("button", { name: "非表示にする", exact: true }).click();
     await expect(reason).toBeFocused();
+    await expectErrorAtFocus(page, "本人向け理由を入力してください。");
     await expect(reason).toHaveAccessibleDescription(/本人向け理由を入力してください/);
     await reason.fill("投稿者に伝える非表示の理由");
     await page.keyboard.press("Tab");

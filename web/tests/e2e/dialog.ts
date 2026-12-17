@@ -17,7 +17,8 @@ export async function recordFieldFocus(page: Page) {
     const records: { invalid: string | null; description: string }[] = [];
     Object.assign(window, { fieldFocusRecords: records });
     document.addEventListener("focusin", ({ target }) => {
-      if (!(target instanceof HTMLTextAreaElement)) return;
+      if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement
+        || target instanceof HTMLTextAreaElement)) return;
       const ids = target.getAttribute("aria-describedby")?.split(" ") ?? [];
       records.push({
         invalid: target.getAttribute("aria-invalid"),

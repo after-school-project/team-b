@@ -4,7 +4,7 @@ import {
   createAnswer, createProfileReportCase, createQuestions, removeProfileReportCase, removeQuestionReports, removeQuestions, reportCaseIdOf,
   userIdOf,
 } from "./database";
-import { openWithEnter } from "./dialog";
+import { expectErrorAtFocus, openWithEnter, recordFieldFocus } from "./dialog";
 import { canonicalOrigin, signIn } from "./session";
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
@@ -49,11 +49,16 @@ test("Issue #15 モバイル幅で通報の最終確認から案件対応・証�
     await page.keyboard.press("Enter");
     await page.getByRole("button", { name: "質問を通報" }).click();
     await expect(reason.locator("option")).toHaveCount(7);
-    await reason.selectOption("other");
     const confirm = dialog.getByRole("button", { name: "送信前の確認へ" });
+    await recordFieldFocus(page);
+    await confirm.click();
+    await expect(reason).toBeFocused();
+    await expectErrorAtFocus(page, "通報理由を選択してください。");
+    await reason.selectOption("other");
     const detail = dialog.getByRole("textbox", { name: /^詳細\s*必須$/ });
     await confirm.click();
     await expect(detail).toBeFocused();
+    await expectErrorAtFocus(page, "その他を選ぶ場合は詳細を入力してください。");
     await expect(detail).toHaveAccessibleDescription(/その他を選ぶ場合は詳細を入力/);
     await detail.fill("あ".repeat(501));
     await confirm.click();
@@ -167,7 +172,12 @@ test("Issue #15 モバイル幅で通報の最終確認から案件対応・証�
     await admin.keyboard.press("Tab");
     await expect(overview.getByRole("button", { name: "質問を復元する", exact: true })).toBeFocused();
 
-    await admin.getByRole("textbox", { name: "対応メモ" }).fill("案件対応の確認用メモ");
+    const note = admin.getByRole("textbox", { name: "対応メモ" });
+    await recordFieldFocus(admin);
+    await admin.getByRole("button", { name: "対応メモを追加" }).click();
+    await expect(note).toBeFocused();
+    await expectErrorAtFocus(admin, "対応メモを入力してください。");
+    await note.fill("案件対応の確認用メモ");
     await admin.getByRole("button", { name: "対応メモを追加" }).click();
     await expect(admin.getByText("案件対応の確認用メモ", { exact: true })).toBeVisible();
     const closeCase = operations.getByRole("button", { name: "対応済みにする", exact: true });

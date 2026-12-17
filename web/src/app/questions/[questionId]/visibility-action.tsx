@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { ReasonField, reasonError } from "@/app/admin/reason-field";
 import adminStyles from "@/app/admin/review.module.css";
 import {
@@ -66,7 +67,8 @@ export function VisibilityDialog({
     if (inFlight.current || busy || awaitingVersion) return;
     const form = event.currentTarget;
     const invalid = hiding || reason.trim() ? reasonError(reason, reasonLabel) : null;
-    setInputError(invalid);
+    // 欄へフォーカスを移したときにエラーも読み上げられるよう、先にエラーを描画して欄に関連付ける。
+    flushSync(() => setInputError(invalid));
     if (invalid) {
       document.getElementById(reasonId)?.focus();
       return;
