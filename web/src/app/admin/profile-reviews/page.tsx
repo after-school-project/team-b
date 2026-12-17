@@ -1,158 +1,147 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { uuid } from "@/api/request";
-import type { PageInfo } from "@/api/response";
 import { ApiError } from "@/api/response";
+import { htmlDateTime } from "@/app/html-date-time";
+import detailStyles from "@/app/me/notices/my-notices.module.css";
+import listStyles from "@/app/notices/notices.module.css";
 import type { ScreenSearchParams } from "@/auth/screen";
 import { AdminAccessDenied } from "@/components/app-shell/AdminAccessDenied";
 import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAdminScreen } from "@/components/app-shell/screen";
+import { StatusBadge } from "@/components/ui";
 import { readForScreen } from "@/db/screen-read";
 import {
-  listProfileReviews, loadProfileReview, parseProfileReviewQuery, type ProfileReview, type ProfileReviewListItem,
+  listProfileReviews, loadProfileReview, parseProfileReviewQuery, type ProfileReview,
 } from "@/profile/profile-reviews";
-import { statusBadgeClassName } from "@/components/ui";
-import styles from "../admin.module.css";
+import { adminListHref, detailHref, readAdminListUrl } from "../admin-list";
+import { AdminDetail, AdminHeader, AdminListError, AdminResults, AdminRow, AdminTabs } from "../admin-parts";
 import { formatDateTime, reviewStatusLabels } from "../labels";
-import { ReviewDetail } from "./review-detail";
+import manageStyles from "../manage.module.css";
+import reportStyles from "../reports/reports.module.css";
+import styles from "../review.module.css";
+import { ReviewActions } from "./review-actions";
 import { reviewsPath, reviewStatuses, type ReviewStatus } from "./reviews-path";
-import { htmlDateTime } from "@/app/html-date-time";
 
 export const metadata: Metadata = { title: "プロフィール再公開審査" };
 
-const statusBadges = { pending: statusBadgeClassName("warning"), approved: statusBadgeClassName("success"), rejected: statusBadgeClassName("danger") } as const;
-const filterLabels: Record<ReviewStatus, string> = { ...reviewStatusLabels, all: "すべて" };
+const path = "/admin/profile-reviews";
+const statusTones = { pending: "warning", approved: "success", rejected: "danger" } as const;
+const tabLabels: Record<ReviewStatus, string> = { ...reviewStatusLabels, all: "すべて" };
+const optionalFieldLabels = { bio: "自己紹介", occupation: "職種", interests: "関心分野" } as const;
+const optionalFieldOrder = ["bio", "occupation", "interests"] as const;
 
-type ListResult =
-  | { kind: "ok"; items: ProfileReviewListItem[]; page: PageInfo }
-  | { kind: "invalid"; message: string };
-
-/** 画面のクエリーから値を取り出す。同名の複数指定は形式の誤りとして扱う。 */
-function single(searchParams: ScreenSearchParams, name: string): { value: string; malformed: boolean } {
-  const raw = searchParams[name];
-  return { value: typeof raw === "string" ? raw : "", malformed: Array.isArray(raw) };
+function ReviewBadge({ status }: { status: ProfileReview["status"] }) {
+  return <StatusBadge tone={statusTones[status]}>{reviewStatusLabels[status]}</StatusBadge>;
 }
 
-/** AD-15 プロフィール再公開審査。申請の一覧と、選択した申請の詳細・承認・却下を同じ画面に表示する（#8 ⑤）。 */
+/** 選んだ申請。形式の誤り・閲覧できない申請・存在しない申請は、同じ "not_found" にする。 */
+async function readReview(
+  viewer: Parameters<typeof loadProfileReview>[1], value: ScreenSearchParams[string],
+): Promise<ProfileReview | "not_found" | null> {
+  if (!value) return null;
+  const reviewId = uuid.safeParse(value);
+  if (!reviewId.success) return "not_found";
+  try {
+    return await readForScreen((db) => loadProfileReview(db, viewer, reviewId.data));
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.code !== "NOT_FOUND") throw error;
+    return "not_found";
+  }
+}
+
+/** AD-15 プロフィール再公開審査（docs/DESIGN.md §9.19）。申請の一覧と、`?review=` で開く詳細・承認・却下（#8 ⑤）。 */
 export default async function ProfileReviewsPage({ searchParams }: { searchParams: Promise<ScreenSearchParams> }) {
-  const resolved = await searchParams;
-  const { viewer, shell, access } = await requireAdminScreen("any", "/admin/profile-reviews", resolved);
+  const params = await searchParams;
+  const { viewer, shell, access } = await requireAdminScreen("any", path, params);
   if (access === "denied") return <AppShell viewer={shell} bleed><AdminAccessDenied /></AppShell>;
 
-  const statusParam = single(resolved, "status");
-  const cursorParam = single(resolved, "cursor");
-  const reviewParam = single(resolved, "review");
-  const status: ReviewStatus = reviewStatuses.find((value) => value === statusParam.value) ?? "pending";
-
-  let selected: ProfileReview | "not_found" | null = null;
-  if (reviewParam.value || reviewParam.malformed) {
-    const reviewId = reviewParam.malformed ? null : uuid.safeParse(reviewParam.value);
-    try {
-      selected = reviewId?.success
-        ? await readForScreen((db) => loadProfileReview(db, viewer, reviewId.data)) : "not_found";
-    } catch (error) {
-      if (!(error instanceof ApiError) || error.code !== "NOT_FOUND") throw error;
-      selected = "not_found";
-    }
+  const status: ReviewStatus = reviewStatuses.find((value) => value === params.status) ?? "pending";
+  const listParams: ScreenSearchParams = {
+    status: params.status || undefined, cursor: params.cursor, prev: params.prev, page: params.page,
+  };
+  const selected = await readReview(viewer, params.review);
+  if (selected && selected !== "not_found") {
+    return (
+      <AppShell viewer={shell} bleed>
+        <ReviewDetail review={selected} backHref={adminListHref(path, listParams, reviewsPath(status))} />
+      </AppShell>
+    );
   }
 
-  let result: ListResult;
+  let result;
+  let message = "";
   try {
-    if (statusParam.malformed || cursorParam.malformed) throw new ApiError("BAD_REQUEST");
-    const query = new URLSearchParams();
-    if (statusParam.value) query.set("status", statusParam.value);
-    if (cursorParam.value) query.set("cursor", cursorParam.value);
-    const { data, page } = await readForScreen(async (db) =>
-      listProfileReviews(db, viewer, parseProfileReviewQuery(new URL(`http://app/?${query}`))));
-    result = { kind: "ok", items: data.items, page };
+    const url = readAdminListUrl(path, listParams);
+    const { data, page } = await readForScreen((db) => listProfileReviews(db, viewer, parseProfileReviewQuery(url.apiUrl)));
+    result = { url, page, items: data.items };
   } catch (error) {
     if (!(error instanceof ApiError)) throw error;
-    result = {
-      kind: "invalid",
-      message: error.code === "INVALID_CURSOR"
-        ? "一覧の続きを表示できませんでした。最初のページから表示し直してください。"
-        : "一覧の条件を確認してください。",
-    };
+    message = error.code === "INVALID_CURSOR"
+      ? "一覧の続きを表示できませんでした。最初のページから表示し直してください。" : "一覧の条件を確認してください。";
   }
-  const cursor = cursorParam.value || undefined;
 
   return (
-    <AppShell viewer={shell}>
-      <div className={styles.page}>
-        <header className={styles.header}>
-          <p className={styles.area}>管理エリア</p>
-          <h1 className={styles.title}>プロフィール再公開審査</h1>
-          <p className={styles.lead}>非表示のプロフィールについて、本人が修正した内容を確認し、再公開を承認または却下します。</p>
-        </header>
-
-        {selected === "not_found" ? (
-          <section className={styles.card} aria-label="選択した申請">
-            <p className={styles.text} role="alert">この申請は表示できません。</p>
-          </section>
-        ) : null}
-        {selected && selected !== "not_found" ? (
-          <ReviewDetail key={selected.id} review={selected} closeHref={reviewsPath({ status, cursor })} />
-        ) : null}
-
-        <section className={styles.card} aria-labelledby="review-list-title">
-          <h2 id="review-list-title" className={styles.sectionTitle}>
-            申請の一覧{result.kind === "ok" ? <span className={styles.count}>{result.page.totalCount}件</span> : null}
-          </h2>
-          <nav aria-label="申請の状態">
-            <ul className={styles.filters}>
-              {reviewStatuses.map((value) => (
-                <li key={value}>
-                  <Link
-                    className={styles.filter}
-                    href={reviewsPath({ status: value })}
-                    aria-current={value === status ? "page" : undefined}
-                  >
-                    {filterLabels[value]}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
-
-          {result.kind === "invalid" ? (
-            <div className={styles.formError} role="alert">
-              <p>{result.message}</p>
-              <Link href={reviewsPath({ status })}>最初のページを表示する</Link>
-            </div>
-          ) : null}
-          {result.kind === "ok" && result.items.length === 0 ? (
-            result.page.totalCount > 0 ? (
-              <p className={styles.text}>
-                このページに表示できる申請はありません。<Link href={reviewsPath({ status })}>最初のページを表示する</Link>
-              </p>
-            ) : (
-              <p className={styles.text}>{status === "pending" ? "審査待ちの申請はありません。" : "該当する申請はありません。"}</p>
-            )
-          ) : null}
-          {result.kind === "ok" && result.items.length > 0 ? (
-            <ul className={styles.list}>
-              {result.items.map(({ review, displayName }) => (
-                <li key={review.id} className={styles.listItem}>
-                  <span className={statusBadges[review.status]}>{reviewStatusLabels[review.status]}</span>
-                  <Link
-                    className={styles.itemLink}
-                    href={reviewsPath({ status, cursor, review: review.id })}
-                    aria-current={selected && selected !== "not_found" && selected.id === review.id ? "true" : undefined}
-                  >
-                    {displayName}
-                  </Link>
-                  <span className={styles.meta}>申請日時：<time dateTime={htmlDateTime(review.submittedAt)}>{formatDateTime(review.submittedAt)}</time></span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {result.kind === "ok" && result.page.nextCursor ? (
-            <p className={styles.links}>
-              <Link href={reviewsPath({ status, cursor: result.page.nextCursor })}>次のページ</Link>
-            </p>
-          ) : null}
-        </section>
+    <AppShell viewer={shell} bleed>
+      <AdminHeader label="PROFILE REVIEWS" title="プロフィール再公開審査" backHref="/admin" backLabel="管理エリアへ" />
+      <div className={listStyles.page}>
+        <p className={manageStyles.lead}>非表示のプロフィールについて、本人が修正した内容を確認し、再公開を承認または却下します。</p>
+        <AdminTabs label="申請の状態" tabs={reviewStatuses.map((value) => ({
+          href: reviewsPath(value), label: tabLabels[value], current: value === status,
+        }))} />
+        {selected === "not_found" ? <div className={listStyles.error} role="alert"><p>この申請は表示できません。</p></div> : null}
+        {!result ? <AdminListError message={message} firstHref={reviewsPath(status)} /> : (
+          <AdminResults heading="申請の一覧" note={status === "pending" ? "申請の古い順に表示しています。" : undefined}
+            emptyTitle={status === "pending" ? "審査待ちの申請はありません。" : "該当する申請はありません。"}
+            pagerLabel="申請の一覧のページ" url={result.url} page={result.page}>
+            {result.items.map(({ review, userId, displayName }) => (
+              <AdminRow key={review.id} href={detailHref(result.url.hrefs(null).currentHref, "review", review.id)}
+                title={displayName} badges={<ReviewBadge status={review.status} />}>
+                <span>ID {userId}</span>
+                <span>申請日時 <time dateTime={htmlDateTime(review.submittedAt)}>{formatDateTime(review.submittedAt)}</time></span>
+              </AdminRow>
+            ))}
+          </AdminResults>
+        )}
       </div>
     </AppShell>
+  );
+}
+
+/** 申請の詳細。内容は公開予定の項目だけで、本人のみの項目は含まれない。 */
+function ReviewDetail({ review, backHref }: { review: ProfileReview; backHref: string }) {
+  const fields = review.profileFields;
+  return (
+    <>
+      <AdminHeader label="PROFILE REVIEW" title={`${fields.displayName} の再公開申請`} focusTitle
+        badges={<ReviewBadge status={review.status} />} backHref={backHref} backLabel="申請の一覧へ" />
+      <AdminDetail sideTitle="審査" side={
+        <>
+          <dl className={reportStyles.facts}>
+            <div><dt>ユーザーID</dt><dd>{review.userId}</dd></div>
+            <div><dt>申請日時</dt><dd><time dateTime={htmlDateTime(review.submittedAt)}>{formatDateTime(review.submittedAt)}</time></dd></div>
+            {review.decidedAt ? <div><dt>審査日時</dt><dd><time dateTime={htmlDateTime(review.decidedAt)}>{formatDateTime(review.decidedAt)}</time></dd></div> : null}
+            {review.status === "rejected" && review.decisionReason
+              ? <div><dt>却下の理由</dt><dd>{review.decisionReason}</dd></div> : null}
+          </dl>
+          <ReviewActions key={review.id} reviewId={review.id} version={review.version} canReview={review.capabilities.canReview} />
+          <p className={styles.sideLink}><Link href={`/admin/users/${encodeURIComponent(review.userId)}`}>利用者の管理画面へ</Link></p>
+        </>
+      }>
+        <section className={detailStyles.panel} aria-labelledby="review-fields">
+          <h2 id="review-fields" className={detailStyles.panelTitle}>{review.status === "pending" ? "公開される内容" : "申請の内容"}</h2>
+          <dl className={reportStyles.facts}>
+            <div><dt>公開表示名</dt><dd>{fields.displayName}</dd></div>
+            <div><dt>学科</dt><dd>{fields.department ?? "未設定"}</dd></div>
+            <div><dt>入学年度</dt><dd>{fields.entryYear ?? "未設定"}</dd></div>
+            <div><dt>卒業年度</dt><dd>{fields.graduationYear ?? "未設定"}</dd></div>
+            {optionalFieldOrder.map((field) => fields.optionalFields[field]?.value ? (
+              <div key={field}><dt>{optionalFieldLabels[field]}</dt><dd>{fields.optionalFields[field].value}</dd></div>
+            ) : null)}
+          </dl>
+          <p className={manageStyles.fieldsNote}>本人が公開範囲を「自分だけ」にした項目は表示されません。</p>
+        </section>
+      </AdminDetail>
+    </>
   );
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { reasonMaxLength } from "@/api/input-limits";
 import { optionalReason, requiredReason } from "@/api/request";
+import { detailHref } from "@/app/admin/admin-list";
 import { reviewsPath } from "@/app/admin/profile-reviews/reviews-path";
 import { reasonError } from "@/app/admin/reason-field";
 import { outcomeMessage, submitOutcome } from "@/app/admin/submit-outcome";
@@ -61,6 +62,8 @@ describe("理由の入力", () => {
 });
 
 it("再公開審査のURLは、既定の状態を省き、申請の選択を review で表す", () => {
-  expect(reviewsPath({ status: "pending" })).toBe("/admin/profile-reviews");
-  expect(reviewsPath({ status: "all", cursor: "c", review: "r" })).toBe("/admin/profile-reviews?status=all&cursor=c&review=r");
+  expect(reviewsPath("pending")).toBe("/admin/profile-reviews");
+  expect(reviewsPath("all")).toBe("/admin/profile-reviews?status=all");
+  expect(detailHref(reviewsPath("pending"), "review", "r")).toBe("/admin/profile-reviews?review=r");
+  expect(detailHref(reviewsPath("all"), "review", "r")).toBe("/admin/profile-reviews?status=all&review=r");
 });

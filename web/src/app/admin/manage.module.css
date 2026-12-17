@@ -1,0 +1,274 @@
+/*
+ * 管理メニューの画面（AD-10・AD-11 ユーザー管理、AD-13 卒業区分の変更、AD-14 監査ログ、AD-15 プロフィール再公開審査）だけの部分。
+ * docs/DESIGN.md §9.16〜§9.19 と基準のモックの AdminManage.module.css に従う。一覧・詳細の枠組みは notices/notices.module.css・
+ * me/notices/my-notices.module.css・review.module.css、項目と値の並びは reports/reports.module.css を使う。
+ */
+
+/* 画面の説明（帯の下、一覧の上）。帯の高さをそろえるため、長い説明は帯に入れない（§8.6）。 */
+.lead {
+  max-width: 40em;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 15px;
+}
+
+/* キーワードの下の絞り込み（FilterDisclosure）。キーワードとの間に区切り線を引く。 */
+.filters {
+  border-top: 1px solid var(--color-border);
+}
+
+/* ---------- 右の面の、操作ごとのまとまり（AD-11） ---------- */
+
+.opSections {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.opSection {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.opSection + .opSection {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.opTitle {
+  margin: 0;
+  color: var(--color-heading);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.opText {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+/* ---------- 本人確認情報（AD-11） ---------- */
+
+.identity {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.identity > div {
+  justify-self: stretch;
+}
+
+.identity > div:focus {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 4px;
+}
+
+/* ---------- 卒業区分の変更（AD-13） ---------- */
+
+/* 3つのタブの名前が長いため、狭い画面では間を詰める。一覧の .sectionNav の gap より優先させるため要素名を付ける。 */
+@media (max-width: 399px) {
+  nav.modeNav {
+    column-gap: var(--space-4);
+  }
+}
+
+/* 学科と卒業年度を横に並べたとき、補足のない欄を縦に引き伸ばさない。 */
+.searchFields {
+  display: grid;
+  align-items: start;
+  gap: var(--space-3);
+}
+
+@media (min-width: 768px) {
+  .searchFields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-6);
+  }
+}
+
+.searchActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-6);
+}
+
+/* 修正が必要な欄の件数の案内（エラー。左端の線あり。§8.5）。 */
+.formError {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--color-danger);
+  color: var(--color-danger);
+  background: var(--color-danger-bg);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.formError:focus {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* 面の見出しの下の中身。 */
+.panelBody {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.panelBody > p {
+  margin-block: 0;
+}
+
+.choices {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choices legend {
+  padding: 0;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: var(--control-min-size);
+  overflow-wrap: anywhere;
+  color: var(--color-heading);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.check input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--color-primary);
+}
+
+.check:has(input:disabled) {
+  color: var(--color-text-muted);
+  cursor: default;
+}
+
+.candidates {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--color-border);
+  list-style: none;
+}
+
+.candidate {
+  display: grid;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+/* 名前の下の学科・卒業年度・ID。チェックボックスの横の文字の位置にそろえる。 */
+.candidateMeta {
+  margin: 0;
+  padding-left: calc(20px + var(--space-3));
+  overflow-wrap: anywhere;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.submitRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+.selectedCount {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* 確認ダイアログの対象の一覧。人数が多くてもダイアログの高さを超えないよう、中だけを送る。 */
+.targets {
+  max-height: 200px;
+  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-8);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+.targets:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.change {
+  font-weight: 700;
+}
+
+.inlineLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.inlineLinks a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-min-size);
+}
+
+/* 狭い画面でも「プロフィール」「学校の照会情報」が1行に収まる幅。.facts より優先させるため要素名を付ける。 */
+@media (max-width: 479px) {
+  dl.userFacts > div {
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+  }
+}
+
+/* ---------- 監査ログ（AD-14） ---------- */
+
+/* 閲覧だけの詳細。右の操作の面がないため、1列で読みやすい幅にする。 */
+.single {
+  display: grid;
+  gap: var(--space-6);
+  max-width: 800px;
+}
+
+.states {
+  display: grid;
+  gap: var(--space-6);
+  margin-top: var(--space-4);
+}
+
+@media (min-width: 768px) {
+  .states {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* 変更前後の項目名（「アプリ管理者権限」など）が1行に収まる幅。.facts より優先させるため要素名を付ける。 */
+dl.stateFacts > div {
+  grid-template-columns: 8em minmax(0, 1fr);
+}
+
+/* ---------- プロフィール再公開審査（AD-15） ---------- */
+
+.fieldsNote {
+  margin: var(--space-4) 0 0;
+  color: var(--color-text-muted);
+  font-size: 14px;
+}

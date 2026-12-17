@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { resetProfileReviews, setUserState, userIdOf } from "./database";
+import { expectErrorAtFocus, openWithEnter, recordFieldFocus } from "./dialog";
 import { canonicalOrigin, signIn } from "./session";
 
 /**
@@ -74,11 +75,11 @@ test.describe("管理画面の直接アクセス（AD-11・AD-15）", () => {
     test(`有効な管理者（${username}）は開いて、利用者の基本情報を確認できる`, async ({ page, baseURL }) => {
       await signIn(page, baseURL!, username);
       await page.goto(`/admin/users/${await userIdOf("poc_s002")}`);
-      await expect(page.getByRole("heading", { level: 1, name: "ユーザー管理" })).toBeVisible();
-      await expect(page.getByRole("heading", { level: 2, name: "みなと" })).toBeVisible();
-      await expect(page.getByText("卒業予定", { exact: true })).toBeVisible();
-      await expect(page.getByText("利用中", { exact: true })).toBeVisible();
-      await expect(page.getByText("公開中", { exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: "みなと" })).toBeVisible();
+      const summary = page.getByRole("region", { name: "利用者の情報" });
+      await expect(summary.getByText("卒業予定", { exact: true })).toBeVisible();
+      await expect(summary.getByText("利用中", { exact: true })).toBeVisible();
+      await expect(summary.getByText("公開中", { exact: true })).toBeVisible();
       await expect(page.getByRole("button", { name: "プロフィールを非表示にする" })).toBeVisible();
       // 本人確認情報は表示しない。
       await expect(page.getByText(/架空ユーザー|DEMO-/)).toHaveCount(0);
@@ -120,7 +121,7 @@ test.describe("管理画面の直接アクセス（AD-11・AD-15）", () => {
         const path = `/admin/users/${await userIdOf("poc_s002")}`;
         await signIn(page, baseURL!, "poc_staff_mgr");
         await page.goto(path);
-        await expect(page.getByRole("heading", { level: 1, name: "ユーザー管理" })).toBeVisible();
+        await expect(page.getByRole("heading", { level: 1, name: "みなと" })).toBeVisible();
 
         await setUserState("poc_staff_mgr", state);
         await page.goto(path);
@@ -172,45 +173,48 @@ test.describe("プロフィールの非表示と再公開審査", () => {
     page.on("request", (request) => { if (request.url().includes("/profile-hiding")) requests.push(request.method()); });
 
     const submit = page.getByRole("button", { name: "プロフィールを非表示にする" });
-    const reason = page.getByRole("textbox", { name: /非表示の理由/ });
-    await submit.focus();
-    await page.keyboard.press("Enter");
-    await expect(reason).toHaveAttribute("aria-invalid", "true");
-    await expect(reason).toHaveAccessibleDescription(/非表示の理由を入力してください。/);
-    const dialog = page.getByRole("dialog", { name: "プロフィールを非表示にしますか？" });
-    await expect(dialog).toHaveCount(0);
-
-    await reason.focus();
-    await page.keyboard.insertText("公開表示名に個人情報が含まれています。");
-    await submit.focus();
-    await page.keyboard.press("Enter");
-    await expect(dialog).toBeVisible();
+    const dialog = page.getByRole("dialog", { name: "プロフィールを非表示にする" });
+    const reason = dialog.getByRole("textbox", { name: /非表示の理由/ });
+    const confirm = dialog.getByRole("button", { name: "非表示にする" });
+    await openWithEnter(submit, dialog);
     await expect(dialog).toContainText("学校職員（サンプル）");
-    // 最初のフォーカスはキャンセル。フォーカスはダイアログの外（背面の操作）へ移らない。
-    await expect(dialog.getByRole("button", { name: "キャンセル" })).toBeFocused();
+    // 最初のフォーカスは見出し。フォーカスはダイアログの外（背面の操作）へ移らない。
+    await expect(dialog.getByRole("heading", { name: "プロフィールを非表示にする" })).toBeFocused();
+    const opener = page.locator('button[aria-haspopup="dialog"]', { hasText: "プロフィールを非表示にする" });
     for (let presses = 0; presses < 6; presses++) {
       await page.keyboard.press("Tab");
-      await expect(submit).not.toBeFocused();
-      await expect(reason).not.toBeFocused();
+      await expect(opener).not.toBeFocused();
     }
+
+    // 理由が空のまま確定しても、ダイアログを閉じずに欄のエラーを示し、欄へフォーカスを移す。
+    await confirm.focus();
+    await recordFieldFocus(page);
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeVisible();
+    await expect(reason).toBeFocused();
+    await expectErrorAtFocus(page, "非表示の理由を入力してください。");
+    await expect(reason).toHaveAttribute("aria-invalid", "true");
+    await expect(reason).toHaveAccessibleDescription(/非表示の理由を入力してください。/);
+    await page.keyboard.insertText("公開表示名に個人情報が含まれています。");
+
     // Esc で閉じても送信せず、元の操作へフォーカスを戻し、入力を保つ。
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await expect(submit).toBeFocused();
-    await expect(reason).toHaveValue("公開表示名に個人情報が含まれています。");
     expect(requests).toEqual([]);
 
     await page.keyboard.press("Enter");
-    await dialog.getByRole("button", { name: "非表示にする" }).focus();
+    await expect(reason).toHaveValue("公開表示名に個人情報が含まれています。");
+    await confirm.focus();
     await page.keyboard.press("Enter");
     const result = page.getByRole("status").filter({ hasText: "プロフィールを非表示にしました。" });
     await expect(result).toBeVisible();
     await expect(result).toBeFocused();
-    await expect(page.getByText("非表示", { exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "利用者の情報" }).getByText("非表示", { exact: true })).toBeVisible();
     await expect(submit).toHaveCount(0);
     expect(requests).toEqual(["POST"]);
     // 非表示中は公開表示名がない（審査前の内容の可能性があるため表示しない）。
-    await expect(page.getByRole("heading", { level: 2, name: "非表示のプロフィール" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "非表示のプロフィール" })).toBeVisible();
     await expect(page.getByText("学校職員（サンプル）")).toHaveCount(0);
 
     // 一般の画面では状態案内だけになる。
@@ -238,14 +242,15 @@ test.describe("プロフィールの非表示と再公開審査", () => {
     await owner.getByRole("textbox", { name: "関心分野の内容" }).fill("本人だけの関心分野");
     await save("修正1");
 
-    // 一覧から選ぶと、同じ画面に公開予定の項目だけを表示し、詳細の見出しへフォーカスを移す。
+    // 一覧から選ぶと、詳細の画面に公開予定の項目だけを表示し、見出しへフォーカスを移す。
     await manager.goto("/admin/profile-reviews");
     await manager.getByRole("link", { name: "学校職員（サンプル）" }).focus();
     await manager.keyboard.press("Enter");
     await expect(manager).toHaveURL(/\/admin\/profile-reviews\?review=[0-9a-f-]{36}$/);
     const heading = manager.getByRole("heading", { name: "学校職員（サンプル） の再公開申請" });
     await expect(heading).toBeFocused();
-    const detail = manager.getByRole("region", { name: "学校職員（サンプル） の再公開申請" });
+    await expect(manager.getByRole("region", { name: /申請の一覧/ })).toHaveCount(0);
+    const detail = manager.getByRole("main");
     await expect(detail.getByText("修正1", { exact: true })).toBeVisible();
     await expect(manager.getByText("本人だけの関心分野")).toHaveCount(0);
 
@@ -261,16 +266,22 @@ test.describe("プロフィールの非表示と再公開審査", () => {
     await expect(heading).toBeFocused();
 
     // 却下には理由が必要。
+    await recordFieldFocus(manager);
     await manager.getByRole("button", { name: "却下する" }).click();
     const reason = manager.getByRole("textbox", { name: /却下の理由/ });
     await expect(reason).toHaveAccessibleDescription(/却下の理由を入力してください。/);
+    await expect(reason).toBeFocused();
+    await expectErrorAtFocus(manager, "却下の理由を入力してください。");
     await reason.fill("自己紹介を修正してください。");
     await manager.getByRole("button", { name: "却下する" }).click();
     const rejected = manager.getByRole("status").filter({ hasText: "再公開申請を却下しました。" });
     await expect(rejected).toBeFocused();
     await expect(detail.getByText("却下", { exact: true })).toBeVisible();
     await expect(manager.getByRole("button", { name: "承認する" })).toHaveCount(0);
-    // 審査待ちの一覧からは除かれる。
+    // 戻るリンクで一覧へ戻れる。審査待ちの一覧からは除かれる。
+    await manager.getByRole("link", { name: "申請の一覧へ" }).click();
+    await expect(manager).toHaveURL("/admin/profile-reviews");
+    await expect(manager.getByRole("region", { name: /申請の一覧/ })).toBeVisible();
     await expect(manager.getByRole("region", { name: /申請の一覧/ }).getByRole("link", { name: "学校職員（サンプル）" })).toHaveCount(0);
 
     await owner.reload();
@@ -289,11 +300,18 @@ test.describe("プロフィールの非表示と再公開審査", () => {
     await expect(owner.getByText("公開中", { exact: true })).toBeVisible();
     await expect(owner.getByText("承認済み", { exact: true })).toBeVisible();
 
-    // 状態の絞り込みで、確定した申請を確認できる。
+    // 状態の絞り込みで、確定した申請を確認できる。詳細から戻ると、絞り込みを保つ。
+    await manager.getByRole("link", { name: "申請の一覧へ" }).click();
     await manager.getByRole("navigation", { name: "申請の状態" }).getByRole("link", { name: "却下" }).click();
     await expect(manager).toHaveURL("/admin/profile-reviews?status=rejected");
     await expect(manager.getByRole("link", { name: "却下" })).toHaveAttribute("aria-current", "page");
-    await expect(manager.getByRole("link", { name: "学校職員（サンプル）" }).first()).toBeVisible();
+    await manager.getByRole("link", { name: "学校職員（サンプル）" }).first().click();
+    await expect(detail.getByText("自己紹介を修正してください。")).toBeVisible();
+    await manager.getByRole("link", { name: "申請の一覧へ" }).click();
+    await expect(manager).toHaveURL("/admin/profile-reviews?status=rejected");
+    await manager.goto("/admin/profile-reviews?review=no-such-review");
+    await expect(manager.getByText("この申請は表示できません。")).toBeVisible();
+    await expect(manager.getByRole("region", { name: /申請の一覧/ })).toBeVisible();
     await owner.context().close();
     await manager.context().close();
   });
@@ -354,10 +372,9 @@ test.describe("プロフィールの非表示と再公開審査", () => {
 
     await page.goto(`/admin/users/${await userIdOf("poc_s002")}`);
     await expectNoHorizontalScroll(page);
-    await page.getByRole("textbox", { name: /非表示の理由/ }).fill("確認用の理由");
-    await page.getByRole("button", { name: "プロフィールを非表示にする" }).click();
     const dialog = page.getByRole("dialog");
-    await expect(dialog).toBeVisible();
+    await openWithEnter(page.getByRole("button", { name: "プロフィールを非表示にする" }), dialog);
+    await dialog.getByRole("textbox", { name: /非表示の理由/ }).fill("確認用の理由");
     const box = (await dialog.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(375);
@@ -367,7 +384,7 @@ test.describe("プロフィールの非表示と再公開審査", () => {
     // 確定せずに閉じる。
     await dialog.getByRole("button", { name: "キャンセル" }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(page.getByText("公開中", { exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "利用者の情報" }).getByText("公開中", { exact: true })).toBeVisible();
     await page.context().close();
   });
 });

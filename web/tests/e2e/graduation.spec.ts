@@ -239,14 +239,32 @@ test.describe("区分の変更と候補", () => {
       const year = page.getByRole("textbox", { name: "卒業年度" });
       await expect(year).toHaveAccessibleDescription(/卒業年度は4桁の半角数字で入力してください。/);
       await expect(year).toHaveValue("26");
-      await page.getByRole("textbox", { name: "キーワード" }).fill("未送信");
-      await page.getByRole("button", { name: "条件をクリア" }).click();
+      await page.getByRole("searchbox", { name: "キーワード" }).fill("未送信");
+      await page.getByRole("link", { name: "条件をクリア" }).click();
       await expect(page).toHaveURL("/admin/graduation?mode=correction");
-      await expect(page.getByRole("textbox", { name: "キーワード" })).toHaveValue("");
+      await expect(page.getByRole("searchbox", { name: "キーワード" })).toHaveValue("");
 
-      await page.getByRole("textbox", { name: "キーワード" }).fill("あおい");
+      await page.getByRole("searchbox", { name: "キーワード" }).fill("あおい");
       await page.keyboard.press("Enter");
-      await expect(page.getByRole("heading", { name: /在校生・卒業生/ })).toContainText("1人");
+      const results = page.getByRole("heading", { name: /在校生・卒業生/ });
+      await expect(results).toContainText("1人");
+      await expect(results).toBeFocused();
+      // 修正が必要な欄があるまま検索すると、件数の案内へフォーカスを移し、入力を保つ。
+      await year.fill("26");
+      await page.keyboard.press("Enter");
+      await expect(page.getByRole("alert").filter({ hasText: "検索条件を確認してください。（1件）" })).toBeFocused();
+      await expect(year).toHaveValue("26");
+      await year.fill("");
+      await page.keyboard.press("Enter");
+      await expect(results).toContainText("1人");
+
+      // 一覧から詳細の画面を開き、戻るリンクで検索条件を保って一覧へ戻る。
+      await page.getByRole("link", { name: "あおい" }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "あおい の区分の修正" })).toBeFocused();
+      await expect(results).toHaveCount(0);
+      await page.getByRole("link", { name: "区分の修正の一覧へ" }).click();
+      await expect(page).toHaveURL(`/admin/graduation?${new URLSearchParams({ mode: "correction", q: "あおい" })}`);
+      await expect(results).toContainText("1人");
       // 学校職員は修正の対象にならない。
       await page.goto(`/admin/graduation?mode=correction&user=${await userIdOf("poc_staff_mgr")}`);
       await expect(page.getByText("この利用者の区分は修正できません。")).toBeVisible();

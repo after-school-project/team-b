@@ -27,6 +27,7 @@ export type PageHeaderProps = {
   compact?: boolean;
   /** 外側の要素。既定は header。 */
   as?: "header" | "div";
+  /** 見出しの ID。指定すると、画面を開いたときなどにフォーカスを移せる（帯のときだけ）。 */
   titleId?: string;
   className?: string;
 };
@@ -69,7 +70,7 @@ function PageHeaderBand({
         <div className={styles.row}>
           <div className={styles.text}>
             <p className={styles.display} aria-hidden="true">{label}</p>
-            <h1 id={titleId} className={styles.title}>{title}</h1>
+            <h1 id={titleId} className={styles.title} tabIndex={titleId ? -1 : undefined}>{title}</h1>
             {description ? <p className={styles.bandDescription}>{description}</p> : null}
             {children}
           </div>

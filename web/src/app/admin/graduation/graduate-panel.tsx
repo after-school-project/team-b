@@ -5,14 +5,17 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { GraduationCandidate } from "@/admin/graduation";
 import { graduationBatchLimit } from "@/admin/graduation-limits";
+import detailStyles from "@/app/me/notices/my-notices.module.css";
 import { ConfirmDialog } from "@/components/dialog/ConfirmDialog";
-import { buttonClassName, FieldError, FieldLegend } from "@/components/ui";
+import { Button, FieldError, FieldLegend } from "@/components/ui";
 import admin from "../admin.module.css";
+import manageStyles from "../manage.module.css";
+import { OutcomeAlert, type OutcomeAlertMessage } from "../outcome-alert";
+import styles from "../review.module.css";
 import { outcomeMessage } from "../submit-outcome";
 import { useSubmission } from "../use-submission";
 import { graduationPath } from "./graduation-path";
-import { nameLabel } from "./labels";
-import styles from "./page.module.css";
+import { candidateMeta, nameLabel } from "./labels";
 
 type Page = { items: GraduationCandidate[]; nextCursor: string | null };
 
@@ -48,7 +51,9 @@ export function candidatePage(body: unknown): Page | null {
 }
 
 /** 卒業予定の在校生を選び、確認のうえ卒業生へ一括変更する（AD-13、API-GR-02）。 */
-export function GraduatePanel({ items: initialItems, nextCursor: initialCursor, totalCount, apiQuery }: Page & {
+export function GraduatePanel({ items: initialItems, nextCursor: initialCursor, totalCount, apiQuery, titleId }: Page & {
+  /** 見出しの ID。検索の後のフォーカス先。 */
+  titleId: string;
   totalCount: number;
   /** 続きを取得するときの検索条件（cursor を除く）。 */
   apiQuery: string;
@@ -63,12 +68,11 @@ export function GraduatePanel({ items: initialItems, nextCursor: initialCursor, 
   /** 変更が確定し、最新の一覧を受け取るまで表示しない対象。 */
   const [changedKeys, setChangedKeys] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
-  const [alert, setAlert] = useState<{ message: string; reload: boolean } | null>(null);
+  const [alert, setAlert] = useState<OutcomeAlertMessage | null>(null);
   const [confirming, setConfirming] = useState(false);
   /** 確認ダイアログに示した対象。表示中に一覧が変わっても、示した対象だけを送る。 */
   const [confirmed, setConfirmed] = useState<readonly GraduationCandidate[]>([]);
   const [done, setDone] = useState<{ count: number; batchId: string | null } | null>(null);
-  const alertBox = useRef<HTMLDivElement>(null);
   const result = useRef<HTMLParagraphElement>(null);
   /** 進行中の続きの取得。変更が確定したら中止し、変更前に取得した内容を使わない。 */
   const loadingRequest = useRef<AbortController | null>(null);
@@ -79,9 +83,6 @@ export function GraduatePanel({ items: initialItems, nextCursor: initialCursor, 
   const nextCursor = more ? more.nextCursor : initialCursor;
   const allSelected = items.length > 0 && selected.length === items.length;
 
-  useEffect(() => {
-    if (alert) alertBox.current?.focus();
-  }, [alert]);
   useEffect(() => {
     if (done) result.current?.focus();
   }, [done]);
@@ -164,80 +165,65 @@ export function GraduatePanel({ items: initialItems, nextCursor: initialCursor, 
   }
 
   return (
-    <section className={admin.operationCard} aria-labelledby={`${id}-title`}>
-      <h2 id={`${id}-title`} className={admin.sectionTitle}>
+    <section className={detailStyles.panel} aria-labelledby={titleId}>
+      <h2 id={titleId} className={detailStyles.panelTitle} tabIndex={-1}>
         卒業予定の在校生<span className={admin.count}>{totalCount}人</span>
       </h2>
-      {done ? (
-        <div className={styles.result}>
-          <p ref={result} className={admin.success} role="status" tabIndex={-1}>{done.count}人を卒業生に変更しました。</p>
-          {done.batchId ? (
-            <p className={admin.links}><Link href={graduationPath("history", { batchId: done.batchId })}>この変更の履歴を見る</Link></p>
-          ) : null}
-        </div>
-      ) : null}
-      {items.length === 0 ? (
-        <p className={admin.text}>条件に合う卒業予定の在校生はいません。</p>
-      ) : (
-        <form className={admin.form} onSubmit={onSubmit} noValidate aria-label="卒業生への一括変更">
-          {alert ? (
-            <div ref={alertBox} className={admin.formError} role="alert" tabIndex={-1}>
-              <p>{alert.message}</p>
-              {alert.reload ? (
-                <button type="button" className={buttonClassName({ variant: "secondary", wide: true })} onClick={() => window.location.reload()}>
-                  最新の内容を読み込む
-                </button>
-              ) : null}
+      <div className={manageStyles.panelBody}>
+        {done ? <p ref={result} className={styles.success} role="status" tabIndex={-1}>{done.count}人を卒業生に変更しました。</p> : null}
+        {done?.batchId ? (
+          <p className={styles.sideLink}><Link href={graduationPath("history", { batchId: done.batchId })}>この変更の履歴を見る</Link></p>
+        ) : null}
+        {items.length === 0 ? (
+          <p className={manageStyles.opText}>条件に合う卒業予定の在校生はいません。</p>
+        ) : (
+          <form className={styles.actionForm} onSubmit={onSubmit} noValidate aria-label="卒業生への一括変更">
+            <OutcomeAlert alert={alert} />
+            <fieldset
+              className={manageStyles.choices}
+              aria-describedby={[error ? `${id}-error` : "", `${id}-count`].filter(Boolean).join(" ")}
+            >
+              <FieldLegend>変更する人</FieldLegend>
+              <label className={manageStyles.check}>
+                <input
+                  type="checkbox" checked={allSelected} disabled={sending}
+                  onChange={(event) => toggle(items, event.target.checked)}
+                />
+                表示中の{items.length}人をすべて選択
+              </label>
+              <ul className={manageStyles.candidates}>
+                {items.map((item) => (
+                  <li key={item.userId} className={manageStyles.candidate}>
+                    <label className={manageStyles.check}>
+                      <input
+                        type="checkbox" checked={selectedKeys.has(keyOf(item))} disabled={sending}
+                        onChange={(event) => toggle([item], event.target.checked)}
+                        aria-describedby={`${id}-${item.userId}`}
+                      />
+                      {nameLabel(item.displayName)}
+                    </label>
+                    <p id={`${id}-${item.userId}`} className={manageStyles.candidateMeta}>{candidateMeta(item)}</p>
+                  </li>
+                ))}
+              </ul>
+            </fieldset>
+            {nextCursor ? (
+              <div className={manageStyles.submitRow}>
+                <Button type="button" variant="secondary" disabled={loading || sending} onClick={loadMore}>
+                  {loading ? "読み込み中…" : "さらに表示"}
+                </Button>
+                <p className={manageStyles.selectedCount}>{items.length}人を表示中</p>
+              </div>
+            ) : null}
+            {loadError ? <FieldError role="alert">{loadError}</FieldError> : null}
+            {error ? <FieldError id={`${id}-error`} role="alert">{error}</FieldError> : null}
+            <div className={manageStyles.submitRow}>
+              <Button type="submit" disabled={sending}>{sending ? "変更中…" : "選択した人を卒業生に変更する"}</Button>
+              <p id={`${id}-count`} className={manageStyles.selectedCount} role="status">{selected.length}人を選択中</p>
             </div>
-          ) : null}
-          <fieldset
-            className={styles.candidates}
-            aria-describedby={[error ? `${id}-error` : "", `${id}-count`].filter(Boolean).join(" ")}
-          >
-            <FieldLegend>変更する人</FieldLegend>
-            <label className={styles.checkbox}>
-              <input
-                type="checkbox" checked={allSelected} disabled={sending}
-                onChange={(event) => toggle(items, event.target.checked)}
-              />
-              表示中の{items.length}人をすべて選択
-            </label>
-            <ul className={admin.list}>
-              {items.map((item) => (
-                <li key={item.userId} className={styles.candidate}>
-                  <label className={styles.checkbox}>
-                    <input
-                      type="checkbox" checked={selectedKeys.has(keyOf(item))} disabled={sending}
-                      onChange={(event) => toggle([item], event.target.checked)}
-                      aria-describedby={`${id}-${item.userId}`}
-                    />
-                    {nameLabel(item.displayName)}
-                  </label>
-                  <span id={`${id}-${item.userId}`} className={admin.meta}>
-                    {item.department ?? "学科未設定"}・卒業年度：{item.graduationYear ?? "未設定"}・ID：{item.userId}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </fieldset>
-          {nextCursor ? (
-            <div className={admin.actions}>
-              <button type="button" className={buttonClassName({ variant: "secondary", wide: true })} disabled={loading || sending} onClick={loadMore}>
-                {loading ? "読み込み中…" : "さらに表示"}
-              </button>
-              <p className={admin.text}>{items.length}人を表示中</p>
-            </div>
-          ) : null}
-          {loadError ? <FieldError role="alert">{loadError}</FieldError> : null}
-          {error ? <FieldError id={`${id}-error`} role="alert">{error}</FieldError> : null}
-          <div className={admin.actions}>
-            <button type="submit" className={buttonClassName({ wide: true })} disabled={sending}>
-              {sending ? "変更中…" : "選択した人を卒業生に変更する"}
-            </button>
-            <p id={`${id}-count`} className={admin.text} role="status">{selected.length}人を選択中</p>
-          </div>
-        </form>
-      )}
+          </form>
+        )}
+      </div>
 
       <ConfirmDialog
         open={confirming}
@@ -248,7 +234,7 @@ export function GraduatePanel({ items: initialItems, nextCursor: initialCursor, 
         onClose={() => setConfirming(false)}
       >
         <p>所属を「在校生（卒業予定）」から「卒業生」に変更します。投稿・プロフィール・管理権限はそのままです。</p>
-        <ul className={styles.targets} tabIndex={0} aria-label="変更する人">
+        <ul className={manageStyles.targets} tabIndex={0} aria-label="変更する人">
           {confirmed.map((item) => <li key={item.userId}>{candidateLabel(item)}</li>)}
         </ul>
       </ConfirmDialog>

@@ -10,3 +10,10 @@ export function stateLabel({ baseRole, isGraduating }: GraduationState): string 
 export function nameLabel(displayName: string | null): string {
   return displayName ?? "非表示のプロフィール";
 }
+
+/** 候補の名前の下に添える学科・卒業年度・ユーザーID。同じ表示名の人を見分けられるようにする。 */
+export function candidateMeta({ department, graduationYear, userId }: {
+  department: string | null; graduationYear: number | null; userId: string;
+}): string {
+  return `${department ?? "学科未設定"}・卒業年度：${graduationYear ?? "未設定"}・ID：${userId}`;
+}

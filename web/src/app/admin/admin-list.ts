@@ -31,6 +31,24 @@ export function readAdminListUrl(path: string, params: ScreenSearchParams) {
   };
 }
 
+/**
+ * 詳細から一覧へ戻る URL。一覧の絞り込みとページの位置を保つ。
+ * 条件の形式が誤っているとき（URL を書き換えたとき）は `fallback` に戻す。
+ */
+export function adminListHref(path: string, params: ScreenSearchParams, fallback = path): string {
+  try {
+    return readAdminListUrl(path, params).hrefs(null).currentHref;
+  } catch (error) {
+    if (error instanceof ApiError) return fallback;
+    throw error;
+  }
+}
+
+/** 一覧の URL に、詳細を選ぶ値を加える。 */
+export function detailHref(listHref: string, name: string, value: string): string {
+  return `${listHref}${listHref.includes("?") ? "&" : "?"}${name}=${encodeURIComponent(value)}`;
+}
+
 export type AdminListUrl = ReturnType<typeof readAdminListUrl>;
 
 /** 絞り込みの選択肢のうち、URL の値に当たるもの。当たらなければ既定値。結果を出せないときも絞り込みを使えるようにする。 */

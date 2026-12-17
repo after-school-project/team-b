@@ -4,6 +4,7 @@ import {
   createAnswer, createProfileReportCase, createQuestions, removeProfileReportCase, removeQuestionReports, removeQuestions, reportCaseIdOf,
   userIdOf,
 } from "./database";
+import { openWithEnter } from "./dialog";
 import { canonicalOrigin, signIn } from "./session";
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
@@ -256,9 +257,9 @@ test("Issue #16 通報案件からプロフィールを非表示にすると、�
 
     await page.goto(`/admin/reports/${caseId}`);
     await page.getByRole("link", { name: "対象者の管理を開く" }).press("Enter");
-    await page.getByRole("textbox", { name: /非表示の理由/ }).fill("プロフィールへの通報を確認しました。");
-    await page.getByRole("button", { name: "プロフィールを非表示にする" }).press("Enter");
-    const dialog = page.getByRole("dialog", { name: "プロフィールを非表示にしますか？" });
+    const dialog = page.getByRole("dialog", { name: "プロフィールを非表示にする" });
+    await openWithEnter(page.getByRole("button", { name: "プロフィールを非表示にする" }), dialog);
+    await dialog.getByRole("textbox", { name: /非表示の理由/ }).fill("プロフィールへの通報を確認しました。");
     await dialog.getByRole("button", { name: "非表示にする" }).press("Enter");
     await expect(page.getByRole("status").filter({ hasText: "プロフィールを非表示にしました。" })).toBeFocused();
     await page.getByRole("link", { name: "通報案件へ" }).press("Enter");

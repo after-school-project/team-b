@@ -71,7 +71,7 @@ function toSummary(row: SummaryRow): ProfileReviewSummary {
 }
 
 /** 画面の一覧に表示する申請。API では `review`（ProfileReviewSummary）だけを返す。 */
-export type ProfileReviewListItem = { review: ProfileReviewSummary; displayName: string };
+export type ProfileReviewListItem = { review: ProfileReviewSummary; userId: string; displayName: string };
 
 const cursorPosition = z.tuple([z.string(), z.string()]);
 
@@ -100,6 +100,7 @@ export async function listProfileReviews(reader: AccessReader, viewer: Viewer, q
     limit,
     rows: (where, take) => reader.select({
       ...summaryColumns,
+      userId: profileReviews.userId,
       displayName: profileRevisions.displayName,
       cursorAt: cursorTimestamp(profileReviews.submittedAt),
     }).from(profileReviews)
@@ -114,7 +115,7 @@ export async function listProfileReviews(reader: AccessReader, viewer: Viewer, q
       return total;
     },
     cursorFor: (row) => codec.encode([row.cursorAt, row.id]),
-    toItem: (row): ProfileReviewListItem => ({ review: toSummary(row), displayName: row.displayName }),
+    toItem: (row): ProfileReviewListItem => ({ review: toSummary(row), userId: row.userId, displayName: row.displayName }),
   });
 }
 
