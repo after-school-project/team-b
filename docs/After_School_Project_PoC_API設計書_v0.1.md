@@ -2,6 +2,8 @@
 
 作成日 2026-11-12
 
+更新日 2026-12-18。[#130](https://github.com/after-school-project/team-b/issues/130)の決定により、チャンネルのAPI（19節）と、通報対象・通知の種類・画面対応の追加を反映。
+
 ## 1. 適用範囲・決定記録
 
 本書はPoCの画面・操作を支えるHTTP APIの設計。根拠は[画面一覧](./After_School_Project_PoC_画面一覧設計書_v0.2.md)、[画面遷移・状態遷移](./After_School_Project_PoC_画面遷移・状態遷移設計書_v0.1.md)、[共通認可条件](./After_School_Project_PoC_共通認可条件表_v0.1.md)、[DB・ER設計](./After_School_Project_PoC_DB・ER設計書_v0.1.md)、[技術決定書](./After_School_Project_PoC_技術構成・認証方式決定書_v0.1.md)。機能要件IDは[MVP機能要件定義書](./After_School_Project_MVP機能要件定義書_v1.1.md)を参照する。
@@ -14,6 +16,7 @@
 | API-DEC-04 | 卒業区分の誤変更は学校管理者が在校生／卒業生と卒業予定状態を指定して修正する | 企画者回答 |
 | API-DEC-05 | 引継ぎ待ち案件の完了時は、完了操作をした学校管理者を担当者へ設定し、引継ぎ待ち解除と完了を同時に確定する | 企画者回答 |
 | API-DEC-06 | URL、共通JSON形式、カーソルページング、版番号、再送キー、本文サイズと補助項目の上限を本書で定める | 実装契約を具体化する設計判断 |
+| API-DEC-07 | チャンネルのAPIを19節に追加する。チャンネル名20文字・説明100文字・コメント500文字を上限とし、API-DEC-02の上限とは別に定める | #130の決定（2026-12-12・12-13・12-18） |
 
 HTTP APIを選ぶ理由は、URL・入力・返却値・認可条件を明示し、画面を介さずに受入確認できること。Server Actionsにもサーバー側での認証・認可が必要で、両方式の保護は実装と検証で成立させる。HTTP APIではCookie・Origin・入力検証・共通認可を各入口へ適用する。[Next.jsの認証・認可](https://nextjs.org/docs/app/guides/authentication)、[データセキュリティ](https://nextjs.org/docs/app/guides/data-security)
 
@@ -353,9 +356,9 @@ EventContent.titleはTitle、descriptionはLongText。formatはin_person／onlin
 
 通知のGETは既読を更新しない。取り下げ済みお知らせの管理者向け通知はwithdrawnという状態案内だけを返す。管理権限解除等で現在の対象を見る資格がない場合はnot_availableとpath=nullを返し、対象の本文や具体的な状態を返さない。対象画面での再認可も行う。
 
-通知kindはqa_answer_created、qa_comment_created、qa_reply_created、notice_review_requested、notice_review_decided、event_review_requested、event_review_decided、profile_review_decided、qa_hidden、profile_hiddenを使用する。各kindの宛先と発生条件はDB・ER設計書の通知生成規則に従う。public_messageには対象本文を保存せず、汎用メッセージと本人向け理由を用途に応じて設定する。
+通知kindはqa_answer_created、qa_comment_created、qa_reply_created、notice_review_requested、notice_review_decided、event_review_requested、event_review_decided、profile_review_decided、qa_hidden、profile_hidden、channel_hidden（2026-12-18追加）を使用する。各kindの宛先と発生条件はDB・ER設計書の通知生成規則に従う。public_messageには対象本文を保存せず、汎用メッセージと本人向け理由を用途に応じて設定する。
 
-ReportInputは次の形。プロフィール・アカウントのidはuserId、質問・レスポンスはUUID。reasonはharassment／personal_information／spam／suspicious_url／inappropriate_recruitment／other。detailは省略・null可、最大500文字、otherだけ空白以外の詳細必須。confirmed=true必須。
+ReportInputは次の形。プロフィール・アカウントのidはuserId、質問・レスポンス・チャンネル・チャンネルのコメントはUUID。reasonはharassment／personal_information／spam／suspicious_url／inappropriate_recruitment／other。detailは省略・null可、最大500文字、otherだけ空白以外の詳細必須。confirmed=true必須。
 
 ```json
 {
@@ -366,7 +369,7 @@ ReportInputは次の形。プロフィール・アカウントのidはuserId、�
 }
 ```
 
-target.typeはquestion／response／profile／account。学校管理者、お知らせ・イベント、取得できない削除済み対象への新規通報は受け付けない。プロフィール非表示中の本人による通報は共通認可条件に従って許可する。一般利用者へ返すのは受付完了だけで、caseId・担当者・優先度・対応状態・対応結果・通報履歴URLを返さない。
+target.typeはquestion／response／channel／channel_comment／profile／account（チャンネルの2種は2026-12-18追加）。学校管理者、既定のチャンネル本体、お知らせ・イベント、取得できない削除済み対象への新規通報は受け付けない。プロフィール非表示中の本人による通報は共通認可条件に従って許可する。一般利用者へ返すのは受付完了だけで、caseId・担当者・優先度・対応状態・対応結果・通報履歴URLを返さない。
 
 同じ対象の未終了案件があれば統合し、対応済み案件へ追加通報を統合しない。再送キーが同じなら同じ受付日時を返し、通報本文と通知を重複作成しない。
 
@@ -452,12 +455,12 @@ assigneeId=nullは利用者の入力として許可しない。担当者の停�
 | DTO | フィールド・返却条件 |
 |---|---|
 | ReportCaseSummary | id、target={type,id,subjectUserId,label/null,sourceState}、status、priority、assignee:PublicAuthor/null、handoffPending、schoolOnly、reportCount、version、createdAt、updatedAt、closedAt/null。labelは現在取得できる公開名・タイトルのみ |
-| ReportCase | ReportCaseSummaryの全フィールド、capabilities={canUpdate,canAssign,canAddNote,canViewEvidence,canViewIdentity}。通報本文・証拠本文は専用APIから取得 |
+| ReportCase | ReportCaseSummaryの全フィールド、anonymousWriter={alias,author:PublicAuthor}/null、capabilities={canUpdate,canAssign,canAddNote,canViewEvidence,canViewIdentity}。anonymousWriterは対象が匿名のチャンネル・コメントの場合だけ設定し、案件を閲覧できる管理者に記号と実際の書き手を示す。通報本文・証拠本文は専用APIから取得 |
 | ReportAction | id、actor:PublicAuthor/null、systemAction、actionType、beforeState、afterState、note/null、noteRedacted:boolean、createdAt。beforeState／afterStateは状態・優先度・担当等の許可した変更項目のみ |
 | ReportSubmission | id、reason、detail/null、detailRedacted:boolean、reporter:PublicAuthor、createdAt。学校管理者の本人確認情報はAPI-US-03で別取得 |
 | AssigneeCandidate | userId、displayName、roles、userVersion。案件を現在対応可能な有効管理者だけ |
 | EvidenceSummary | id、targetType、capturedAt、sourceDeleted:boolean、retentionExpiresAt/null。本文なし |
-| EvidenceSnapshot | EvidenceSummaryの全フィールド、content。questionはtitle・bodyMarkdown・authorLabel、responseはbodyMarkdown・authorLabel・kind・questionId・parentResponseId、profileは取得可能な公開プロフィール項目、accountは公開名・利用者ID・基本所属の情報だけ |
+| EvidenceSnapshot | EvidenceSummaryの全フィールド、content。questionはtitle・bodyMarkdown・authorLabel、responseはbodyMarkdown・authorLabel・kind・questionId・parentResponseId、profileは取得可能な公開プロフィール項目、accountは公開名・利用者ID・基本所属の情報だけ。channelはname・description・writerLabel、channel_commentはbody・writerLabel・channelId（writerLabelは匿名なら記号、それ以外は公開名） |
 
 アプリ管理者は閲覧可能な通常案件の通報者公開名・IDまで。本人確認情報を結合して返さない。対象が削除済みの場合は、アプリ管理者向けReportSubmission.detailとReportAction.noteをnullにし、それぞれのRedactedフラグをtrueとする。引用された削除済み本文から証拠閲覧を迂回させない。削除済み証拠の取得は担当者本人でも学校管理者だけ。
 
@@ -492,7 +495,7 @@ GraduationCorrectionは `{userId,expectedVersion,baseRole,isGraduating,confirmed
 
 ## 15. 画面とAPIの対応
 
-35管理単位の対応を示す。すべての認証後画面でAPI-COM-01による利用状態確認を共有し、ログアウトはAPI-AUTH-03を利用する。表のIDは本書のAPI ID。
+38管理単位の対応を示す。すべての認証後画面でAPI-COM-01による利用状態確認を共有し、ログアウトはAPI-AUTH-03を利用する。表のIDは本書のAPI ID。
 
 | 画面ID | 主なAPI |
 |---|---|
@@ -506,6 +509,9 @@ GraduationCorrectionは `{userId,expectedVersion,baseRole,isGraduating,confirmed
 | QA-01 | API-QA-01〜02 |
 | QA-02 | API-QA-04、API-QA-06〜12、API-MD-01、API-AQ-01〜02 |
 | QA-03 | API-QA-01、API-QA-03〜05 |
+| CH-01 | API-CH-01 |
+| CH-02 | API-CH-03〜09、API-MD-01、API-ACH-01〜03 |
+| CH-03 | API-CH-02 |
 | NO-01 | API-NO-02 |
 | NO-02 | API-NO-04 |
 | NO-03 | API-NO-01、API-NO-03、API-NO-05、API-NO-07、API-NO-09、API-NO-11 |
@@ -523,7 +529,7 @@ GraduationCorrectionは `{userId,expectedVersion,baseRole,isGraduating,confirmed
 | AD-06 | API-AE-01、API-AE-04 |
 | AD-07 | API-AE-02〜03、API-AE-05〜06 |
 | AD-08 | API-RP-01 |
-| AD-09 | API-RP-02〜09、API-RP-11、API-AQ-01〜02、API-US-04〜05 |
+| AD-09 | API-RP-02〜09、API-RP-11、API-AQ-01〜02、API-ACH-01〜02、API-US-04〜05 |
 | AD-10 | API-US-01 |
 | AD-11 | API-US-02〜06 |
 | AD-13 | API-GR-01〜04 |
@@ -648,9 +654,85 @@ MutationResult.versionはresourceが示す対象の版とする。複数の対�
 | 08 安全管理・監査 | RP・US・PR・AQの全条件と引継ぎ、学校専用取得、採用する場合はLOG |
 | 09 通知・ホーム | COM-02・NTを含め全導線を接続 |
 | 10 総合検証・実演 | 17節の条件を架空データとAPI・DBで検証し、実演手順を確認 |
+| チャンネル（#130、2026-12-18追加） | CH・ACH、MD-01・RP・NTのチャンネル対象。19節の受入確認を含む |
 
 Next.js・Better Auth等の正確な採用バージョンと生成モデルは基盤構築時に固定する。SDKの経路・戻り値・Cookie設定は固定版の公式仕様と照合する。差異があれば認証の接続部分を更新し、本書の業務認可を維持する。
 
 認証回数制限の閾値は技術決定書5節のとおり送信元IPごとに60秒あたり300回とし、最初の試行を起点とする固定の時間窓で数える。複数実行環境で同じ制限になるようDB保存を使用し、制限超過時の429・Retry-Afterとログイン失敗表示を確認する。
 
 OP-05等の学校協議事項とOP-08の正式カテゴリー名は原資料で管理する。PoCの架空データと仮カテゴリーで実装できる契約を本書に定義済み。実データを使う段階では学校側の決定を反映する。将来の外部クライアント、ファイル添付、公開登録、MFA等を必要とする場合は、PoCとは別にAPI契約を追加する。
+
+## 19. チャンネル（2026-12-18追加）
+
+[#130](https://github.com/after-school-project/team-b/issues/130)の決定によるチャンネル（画面ID CH-01〜03、要件ID CH-01〜13）のAPI。停止中の利用者は、本人削除を含めてすべてのチャンネルのAPIを利用できない（403 ACCOUNT_SUSPENDED）。以下のパスはすべて `/api/v1` 配下。認可は[共通認可条件表](./After_School_Project_PoC_共通認可条件表_v0.1.md)3.1節、保存は[DB・ER設計書](./After_School_Project_PoC_DB・ER設計書_v0.1.md)4.1節に従う。
+
+| API ID | メソッド・パス | 入力 | 成功data | 認可・関連画面 |
+|---|---|---|---|---|
+| API-CH-01 | GET `/channels` | activity=active/inactive（既定active）、limit、cursor | `List<ChannelListItem>` | 非停止の承認済み利用者。公開中のチャンネルだけ。CH-01 |
+| API-CH-02 | POST `/channels` | `{name,description?,anonymous}` | 201 MutationResult、state=public | 全所属・プロフィール公開中。CH-03 |
+| API-CH-03 | GET `/channels/{channelId}` | channelId | ChannelView | 公開中は全員。非表示は作成者・管理できる管理者だけ中身を返し、それ以外と削除済みは状態案内。CH-02 |
+| API-CH-04 | POST `/channels/{channelId}/deletion` | `{expectedVersion,confirmed:true}` | MutationResult、state=deleted | 作成者本人・既定以外・未削除。プロフィール非表示中も可。CH-02 |
+| API-CH-05 | GET `/channels/{channelId}/comments` | limit、cursor、anchorCommentId? | `List<ChannelCommentView>` | 親のチャンネルの中身を取得できること。CH-02 |
+| API-CH-06 | POST `/channels/{channelId}/comments` | `{body,anonymous}` | 201 MutationResult、state=public | 全所属・プロフィール公開中、チャンネルが公開中。CH-02 |
+| API-CH-07 | POST `/channel-comments/{commentId}/deletion` | `{expectedVersion,confirmed:true}` | MutationResult、state=deleted | 書き手本人・未削除。プロフィール非表示中も可。親チャンネルの中身を取得できること（親が非表示の間、作成者以外は404）。CH-02 |
+| API-CH-08 | GET `/channel-comments/{commentId}` | commentId | ChannelCommentView | 通知・通報案件から示すコメント。親のチャンネルの中身を取得できること。CH-02 |
+| API-CH-09 | POST `/channels/{channelId}/anonymous-alias` | `{}` | MutationResult、state=reserved（初回・確保済みとも200） | 全所属・プロフィール公開中、チャンネルが公開中。学校管理者は不可。匿名のスイッチをオンにしたときに、送信前に本人の記号を表示するために使う。CH-02 |
+| API-ACH-01 | POST `/admin/channels/{channelId}/visibility` | VisibilityChange | MutationResult、state=hidden/public | 有効な両管理者。作成者がアプリ管理者なら学校のみ。既定・削除済みは不可。CH-02／AD-09 |
+| API-ACH-02 | POST `/admin/channel-comments/{commentId}/visibility` | VisibilityChange | MutationResult、state=hidden/public | 有効な両管理者。書き手がアプリ管理者なら学校のみ。削除済みは不可。CH-02／AD-09 |
+| API-ACH-03 | GET `/admin/channels/{channelId}/anonymous-writers/{alias}` | channelId、alias | AnonymousWriter | 学校管理者のみ。匿名で作成・書き込みに使われた記号だけ（確保しただけの記号は404）。監査ログに記録しない（OP-11）。CH-02 |
+
+### 入力
+
+- name：前後空白を除いて1〜20文字、改行なし。削除済みでない他のチャンネルと、NFKC正規化・英字の小文字化をした名前が一致すれば422（fieldsのcodeは `duplicate`）。
+- description：省略・null・空文字列可、最大100文字、改行なし。空文字列はnullへ正規化する。
+- body：空白のみを拒否、最大500文字のプレーンテキスト。改行はLFへ正規化する。HTTP／HTTPSのURLは表示時にリンクにし、外部サイトの情報の取得はしない。
+- anonymous：boolean必須。文字列から変換しない。学校管理者がtrueを送った場合は403 FORBIDDENとし、作成・書き込みを確定しない（API-CH-09も同じ）。画面は学校管理者に匿名のスイッチ・チェックボックスを出さない。
+- VisibilityChangeは11節と同じ。チャンネル・コメントのhiddenは本人向け通知の理由を必須とし、publicへの復元理由は任意。sourceCaseIdは案件の対象そのもののチャンネル・コメントに限る。
+- 文字数の数え方・NULと単独のサロゲートの拒否は3節の共通型と同じ。
+
+### 一覧と並び
+
+- API-CH-01は `COALESCE(最後の書き込み日時, 作成日時)` の降順・ID降順。activity=activeはその日時がDBの現在時刻から30日以内、inactiveは30日を過ぎたもの。totalCountは同じ区分の公開中のチャンネル数。
+- API-CH-05は新しい順（createdAt降順・ID降順）にページングし、画面は古い順に並べ替えて表示する。anchorCommentIdを指定した場合は、そのコメントを含むページを返す（通報案件・通知から開いたとき）。削除・非表示のコメントも跡として同じ並びに含める。
+
+### DTO
+
+| DTO | フィールド・返却条件 |
+|---|---|
+| ChannelWriter | `{anonymous:false,author:PublicAuthor,isSelf}` または `{anonymous:true,alias,isSelf}`。匿名では利用者ID・表示名・所属を返さない。isSelfは閲覧者本人の書き込みならtrue |
+| ChannelListItem | id、name、builtin、lastActivityAt。説明・作成者・件数を含めない |
+| ChannelView | id、publicationState=public/hidden/deleted、builtin、name/null、description/null、creator:ChannelWriter/null、createdAt/null、lastActivityAt/null、version/null、myAlias/null、deletionImpact={otherWritersCommentCount}/null、capabilities={canComment,canDelete,canReport,canHide,canRestore,canRevealWriter}。中身を返さない状態案内では、id・publicationState・builtin以外をnullにする。既定のチャンネルのcreatorはnull。myAliasは閲覧者本人がこのチャンネルで確保済みの記号で、未確保ならnull（GETでは記号を作らない）。deletionImpactはcanDelete=trueのときだけ返し、同じ応答のversionの時点の件数とする |
+| ChannelCommentView | id、channelId、publicationState=public/hidden/deleted、writer:ChannelWriter/null、body/null、createdAt、version/null、capabilities={canDelete,canReport,canHide,canRestore,canRevealWriter}。削除済みと、本文を見られない非表示はwriter・body・versionをnullにする |
+| AnonymousWriter | channelId、alias、userId、displayName/null、baseRole。表示名はプロフィール非表示中ならnull。本人確認情報を含めない |
+
+匿名の書き込みでも、canDelete・canHide等の判定はDB上の実際の書き手で行う。一般利用者向けのDTOに書き手の利用者IDを含めず、本人の判定結果だけをisSelfとcapabilitiesで返す。
+
+### 状態と副作用
+
+- 匿名の記号は、作成・書き込みで匿名を選んだとき、またはAPI-CH-09を呼んだときに、そのチャンネルで初めてなら生成し、以後は同じ記号を使う。同じ人の別のチャンネルの記号とは重ならない。画面は、匿名のスイッチをオンにしたときにChannelView.myAliasがnullならAPI-CH-09を呼び、成功したらAPI-CH-03を取得し直してmyAliasを入力欄の下に表示する。記号の確保だけでは書き込み・通知・last_commented_atの更新は起きない。作成・書き込みのMutationResult.resourceはchannelまたはchannel_comment。
+- API-CH-09は他の業務POSTと同じくIdempotency-Keyを必須とし、MutationResultを返す。resourceは `{type:"channel_alias",id:channelId}`、versionはnull、stateはreserved。記号の値は応答に含めず、ChannelView.myAliasから取得する。初回の確保も確保済みの再呼出しも200とし、確保済みなら記号を作り直さない。記号の保存後に応答が失われた場合、同じキーの再送は最初のMutationResultと200をmeta.replayed=trueで返し、新しいキーで呼び直しても確保済みとして200を返す。どちらの場合も記号は1つのまま。
+- 匿名の書き手の確認（API-ACH-03）の対象は、そのチャンネルで実際に匿名で使われた記号に限る。具体的には、匿名で作成したチャンネルの作成者の記号か、匿名のコメントが1件以上ある記号（本人削除・非表示のコメントを含む）。API-CH-09で確保しただけで匿名の作成・書き込みがない記号は404 NOT_FOUNDとし、記号が確保されていることも返さない。
+- コメントの書き込みは親チャンネルのversionも増やす。API-CH-04のexpectedVersionが現在のversionと違えば409 VERSION_CONFLICTとし、画面はチャンネルを取得し直して、最新のdeletionImpactで確認を示し直す。確認していない書き込みを含めて削除しない。
+- チャンネルの本人削除では配下のコメントの状態を変えず、親の削除によって取得できなくする。配下のコメントは、親チャンネルが削除済みなら削除済みとして扱い、証拠のsourceDeleted、アプリ管理者向けのReportSubmission.detail・ReportAction.noteの伏せ字、削除済み証拠を学校管理者だけに返す判定に含める（13節）。
+- 本人削除の対象（チャンネルの削除では配下のコメントを含む）が通報されていれば、同じトランザクションで証拠を保全し、担当アプリ管理者の未終了案件を引継ぎ待ちへ移す（10節・13節）。管理者の非表示は削除ではないため、Q&Aの非表示と同じく案件の引継ぎをしない。
+- 非表示では作成者・書き手へchannel_hiddenの通知を作る。復元と、作成・書き込み・本人削除では通知を作らない。非表示・復元は監査ログに記録する。
+- API-ACH-03は取得だけで、監査ログ・通知・履歴を作らない。2026-12-12の決定による例外で、学校の個人情報の扱いとの整合はMVP要件OP-11で確認する。
+- 停止中は他の業務APIと同じく403 ACCOUNT_SUSPENDED。プロフィール非表示中の作成・書き込みは403 PROFILE_WRITE_RESTRICTED。非表示・削除済みのチャンネルへの書き込みは409 STATE_CONFLICT。
+
+### 受入確認
+
+| 確認対象 | 期待結果 |
+|---|---|
+| 匿名 | 一般利用者向けの一覧・詳細・コメント・通知・エラーに、匿名の書き手の利用者ID・表示名・所属が含まれない。同じチャンネルで同じ記号、別チャンネルで別記号（同じ人の記号が重ならない） |
+| 記号の確保 | API-CH-09で送信前に記号を確保でき、その後の匿名の書き込みが同じ記号になる。GETでは記号が作られない。同じキー・新しいキーのどちらで再送しても200で記号は1つのまま。確保しただけの記号は匿名の書き手の確認で404になる |
+| 学校管理者の匿名 | 学校管理者の匿名での作成・書き込み・記号の確保が403になる。匿名の書き込み・チャンネルのcanReportは、書き手によって変わらない |
+| 削除の確認 | 確認の後に他の人が書き込んだら、チャンネルの削除が409になり、件数を示し直す |
+| 親の削除と通報 | 親チャンネルの削除後、配下のコメントの案件で、アプリ管理者に証拠・通報詳細・対応メモの本文が返らない |
+| 非表示の親とコメントの削除 | 親チャンネルが非表示の間、作成者以外の書き手のコメントの本人削除は404になり、復元後は削除できる |
+| 非表示と引継ぎ | アプリ管理者が担当案件のコメントを非表示にしても、案件は引継ぎ待ちにならず対応を続けられる |
+| 匿名の書き手の確認 | 学校管理者だけが取得でき、アプリ管理者・一般利用者は403。監査ログが増えない |
+| 既定のチャンネル | 削除・非表示・通報を拒否し、配下のコメントは通報・非表示できる |
+| 一覧 | 非表示・削除済みを一覧・件数・区分に含めない。30日の境界で区分が変わり、書き込みで通常の一覧へ戻る |
+| 削除・非表示 | 削除済みチャンネルの名前・コメントを返さない。非表示の本文は本人と管理できる管理者だけ。アプリ管理者本人の書き込みはアプリ管理者が非表示にできない |
+| 名前の重複 | 削除済みでない名前との重複を422。並行作成でも重複が確定しない |
+| 再送 | 書き込み・作成の再送で二重に作成しない |

@@ -4,6 +4,8 @@
 
 更新日 2026-11-20。API設計時の企画者回答と、通知のevent_key形式（2026-11-20のチーム決定）を反映。
 
+更新日 2026-12-18。[#130](https://github.com/after-school-project/team-b/issues/130)の決定により、チャンネル（4.1節）と、通報対象・通知の種類の追加を反映。
+
 ## 1. 設計の前提
 
 [技術決定書](./After_School_Project_PoC_技術構成・認証方式決定書_v0.1.md)に従い、Neon PostgreSQL・Drizzle ORM・pgを使用する。本書は論理テーブルと主要な列・制約・トランザクションの設計。認証テーブルは基盤構築で採用版から生成し、実際のマイグレーションで列名・型・既定値を照合する。[画面遷移](./After_School_Project_PoC_画面遷移・状態遷移設計書_v0.1.md)と[共通認可](./After_School_Project_PoC_共通認可条件表_v0.1.md)を取得・更新の契約とする。
@@ -106,6 +108,35 @@ qa_responsesは `(parent_response_id, question_id)` を `(id, question_id)` に�
 
 公開本体の有効終了時刻に達したらpending編集申請を自動取り下げし、未承認の将来日時で開催を延長しない。新規未公開申請は申請版の日付を用いて要開催日修正を判定する。企画者回答により中止後の本文・日時を含む通常編集を拒否する。強制非表示・復元でcancelled_atとcancellation_reasonを変更しない。
 
+## 4.1 チャンネル（2026-12-18追加）
+
+```mermaid
+erDiagram
+  COMMUNITY_USER ||--o{ CHANNEL : creates
+  CHANNEL ||--o{ CHANNEL_COMMENT : contains
+  COMMUNITY_USER ||--o{ CHANNEL_COMMENT : writes
+  CHANNEL ||--o{ CHANNEL_ALIAS : assigns
+  COMMUNITY_USER ||--o{ CHANNEL_ALIAS : uses
+```
+
+| 論理テーブル | 主な列 | 制約・扱い |
+|---|---|---|
+| channels | id、builtin_code UNIQUE nullable、creator_id FK nullable、creator_anonymous、name、name_key、description nullable、last_commented_at nullable、forced_hidden_at、deleted_at、version、created_at、updated_at | builtin_codeは既定の4チャンネル（chat／articles／certifications／job_hunting）だけに設定し、creator_idはnull・creator_anonymous=false。それ以外はcreator_id必須。nameは前後空白を除いて1〜20文字・改行なし、descriptionは100文字以内。既定のチャンネルは非表示・削除しない（CHECKとサーバー判定） |
+| channel_comments | id、channel_id FK、author_id FK、anonymous、body、forced_hidden_at、deleted_at、version、created_at | bodyは空白のみ不可・500文字以内のプレーンテキスト。編集・返信がないためupdated_atと親参照を持たない。本人削除・非表示は本文を残したまま状態で制御し、取得時に本文を返さない |
+| channel_aliases | channel_id FK、user_id FK、alias、created_at | PRIMARY KEY(channel_id, user_id)、UNIQUE(channel_id, alias)、UNIQUE(user_id, alias)。aliasは英小文字の16進4桁。利用者がそのチャンネルで初めて匿名の記号を必要としたとき（匿名での作成、匿名のスイッチをオンにしたときの記号の確保、匿名の書き込み）に、暗号論的な乱数で生成する。同じチャンネルの他の人の記号、または同じ人の別のチャンネルの記号と重複したら生成し直す |
+
+既定の4チャンネル（雑談・記事共有・資格関連・就活情報）は、Q&Aカテゴリーと同じくマイグレーションで投入する。名前の重複は、`name_key`（NFKC正規化・前後空白除去・英字の小文字化をした名前）について `deleted_at IS NULL` の部分UNIQUEで判定する設計判断とする。削除済みのチャンネルの名前は再利用でき、非表示中のチャンネルの名前は再利用できない。
+
+匿名の記号は利用者IDや時刻から計算せず、乱数で作って保存する。利用者IDは公開プロフィールのURLなどで他の利用者にも見えるため、計算で作ると書き手を割り出せるからである。aliasesの行は匿名の書き込みがすべて削除されても残し、同じチャンネルで同じ人に同じ記号を使い続ける。行があることは匿名で書いたことを意味しない（送信前の確保だけの場合がある）。学校管理者による匿名の書き手の確認では、匿名で作成したチャンネル（creator_anonymous）か匿名のコメント（anonymous）が実際にある記号だけを対象にする。匿名の書き込み・チャンネルの実際の書き手は author_id・creator_id に保存し、一般利用者向けの取得では返さない。
+
+一覧の並びは `COALESCE(last_commented_at, created_at)` の降順・ID降順。last_commented_atは書き込みと同じトランザクションで更新し、コメントの削除・非表示では戻さない。30日の区分は保存せず、取得時にDBの現在時刻で算出する。
+
+チャンネルの本人削除は論理削除（deleted_at）とし、配下のコメントの状態は変えない。削除済みチャンネルのコメントは、親の状態によって一般・本人・通常管理のいずれの取得からも除外する。通報の対象になっている場合は、削除前に証拠を保全する（5節）。
+
+コメントが削除済みかどうかは、コメント自身のdeleted_atか、親チャンネルのdeleted_atのどちらかが設定されているかで判定する。この判定を、一般・本人の取得だけでなく、通報案件の証拠のsourceDeleted、アプリ管理者向けの通報明細・対応メモの伏せ字、削除済み証拠を学校管理者だけに返す判定、削除に伴う引継ぎにも同じように使う。親チャンネルの削除後に、アプリ管理者がコメントの証拠や通報詳細を閲覧できないようにするためである。
+
+コメントの書き込みでは、親チャンネルのversionも増やす。作成者がチャンネルを削除するときは、確認画面で表示したversionと照合し、確認の後に書き込みがあれば409として、件数を示し直してから削除させる。
+
 ## 5. 通報・証拠・通知・監査
 
 ```mermaid
@@ -124,13 +155,13 @@ erDiagram
 
 | 論理テーブル | 主な列 | 制約・扱い |
 |---|---|---|
-| report_targets | id、kind、subject_user_id nullable FK、question_id nullable FK、response_id nullable FK | kindはaccount／profile／question／response。種別に対応した参照を1つだけ設定。プロフィールとアカウントはkindとuser_idの組で識別。お知らせ・イベントを表す種別なし |
+| report_targets | id、kind、subject_user_id nullable FK、question_id nullable FK、response_id nullable FK、channel_id nullable FK、channel_comment_id nullable FK | kindはaccount／profile／question／response／channel／channel_comment（チャンネルの2種は2026-12-18追加）。種別に対応した参照を1つだけ設定。プロフィールとアカウントはkindとuser_idの組で識別。お知らせ・イベントを表す種別なし。既定のチャンネル本体は通報対象にしない（サーバー判定） |
 | report_cases | id、target_id FK、status、priority、assignee_id nullable FK、handoff_pending、school_only、version、created_at、updated_at、closed_at nullable | statusはunhandled／in_progress／closed、priorityはunset／normal／high。原則担当1人。引継ぎ待ちのときだけ担当NULL。対象ごとの未終了案件は最大1件 |
 | reports | id、case_id FK、reporter_id FK、reason_code、detail nullable、created_at | 6理由をCHECK、detailは500文字以内。otherは空白以外の詳細必須。送信後の本人編集・削除なし |
 | report_actions | id、case_id FK、actor_id FK、action_type、before_state、after_state、note、created_at | 状態・優先度・担当・引継ぎ・措置の追記履歴。自動引継ぎにも契機を記録 |
-| evidence_snapshots | id、target_id FK、source_revision、snapshot JSONB、captured_at | 通報対象の必要な表示内容を別保全。通報受領時と証拠に関係する更新・削除前に保存。本人確認情報を公開内容のスナップショットへ混ぜない |
+| evidence_snapshots | id、target_id FK、source_revision、snapshot JSONB、captured_at | 通報対象の必要な表示内容を別保全。通報受領時と証拠に関係する更新・削除前に保存。本人確認情報を公開内容のスナップショットへ混ぜない。チャンネルは名前・説明・作成者の表示、コメントは本文・書き手の表示・チャンネルIDを保存し、匿名の場合は記号と実際の書き手の利用者IDを分けて保存する |
 | report_case_evidence | case_id FK、evidence_id FK、PRIMARY KEY(case_id, evidence_id) | 同じ証拠と複数案件の関係を保持。関連する最後の案件の終了時刻から保存期限を算出 |
-| notifications | id、recipient_id FK、kind、qa_question_id／qa_response_id／notice_request_id／event_request_id／profile_review_id／profile_user_idの各nullable FK、event_key、public_message、read_at nullable、created_at | kindに対応する対象参照を1つだけ設定。event_keyは `<kind>:<対象ID>:<契機ID>`（`<kind>` はこの表のkindの値、契機IDは回答・審査など通知のきっかけになったレコードのID）とし、同じ対象への再通知を区別する。この形式は#47の通知記録の共通処理から適用し、既存の開発用seedの2要素のキーも#47で共通処理に合わせて更新する。UNIQUE(recipient_id, event_key)。送信者ではなく受信者が既読更新。未読件数も最新の認可を適用 |
+| notifications | id、recipient_id FK、kind、qa_question_id／qa_response_id／notice_request_id／event_request_id／profile_review_id／profile_user_id／channel_id／channel_comment_idの各nullable FK（チャンネルの2列は2026-12-18追加）、event_key、public_message、read_at nullable、created_at | kindに対応する対象参照を1つだけ設定。event_keyは `<kind>:<対象ID>:<契機ID>`（`<kind>` はこの表のkindの値、契機IDは回答・審査など通知のきっかけになったレコードのID）とし、同じ対象への再通知を区別する。この形式は#47の通知記録の共通処理から適用し、既存の開発用seedの2要素のキーも#47で共通処理に合わせて更新する。UNIQUE(recipient_id, event_key)。送信者ではなく受信者が既読更新。未読件数も最新の認可を適用 |
 | audit_logs | id、actor_id nullable FK、system_action、action_type、target_type、target_id、before_state、after_state、public_reason、created_at | 操作と対象を記録。対象削除後も対象IDを保持するため、target_idは削除連鎖の対象にしない。秘密値・投稿本文・非公開本人確認情報をコピーしない |
 | operation_receipts | id、actor_id FK、request_key、request_hash、result_type、result_id、created_at | UNIQUE(actor_id, request_key)。同一キー・同一内容の再送は重複処理せず、結果参照を現在の権限で返す。異なる内容の同一キーは409相当 |
 
@@ -151,6 +182,7 @@ report_targetsは外部キーと種別・NULL条件を組み合わせて存在�
 - Q&Aの新しい回答は質問者、コメント・返信は直接の親投稿者へ通知する。自己通知は送らない設計判断。
 - お知らせ・イベントの審査依頼は審査可能な管理者へ、承認・却下は申請者へ通知する。自己審査依頼、取り下げ・終了・中止の追加一斉通知は生成しない。
 - プロフィール再公開の結果は本人へ通知し、却下時は理由を含める。Q&A等の非表示理由通知は原要件に従う。
+- チャンネル・コメントの管理者による非表示は、作成者・書き手へ理由を通知する（kindはchannel_hidden、channel_idまたはchannel_comment_idのどちらかを設定）。匿名の書き込みでも実際の書き手へ送る。チャンネルへの書き込み・作成・削除と、復元の通知は生成しない。
 - 登録審査通知、お知らせ公開一斉通知、通報対応結果の本人通知、お知らせ・イベント強制非表示／復元の個別通知は生成しない。
 - 通知には現在の権限で取得できない対象のタイトルや本文を残さず、表示時に必要な情報を再取得する。既読の保存と対象閲覧の権限を別々に確認する。
 
@@ -169,6 +201,8 @@ report_targetsは外部キーと種別・NULL条件を組み合わせて存在�
 | 通報案件 | target_idについてstatusが未対応／対応中の部分UNIQUE。handoff_pendingと担当NULLの組合せをCHECK |
 | 一覧 | Q&Aのcategory_id・created_at・id、各公開一覧の日時・id、本人一覧のauthor_id・日時・id |
 | 通知 | recipient_id・created_at・id、未読に絞ったrecipient_idの索引、recipient_id・event_keyのUNIQUE |
+| チャンネル | builtin_codeのUNIQUE、`deleted_at IS NULL` のname_keyの部分UNIQUE、builtin_codeとcreator_id・creator_anonymousの組合せのCHECK、`COALESCE(last_commented_at, created_at)`・idの一覧索引 |
+| チャンネルのコメント | channel_id・created_at・idの索引、author_idの索引。匿名の記号はUNIQUE(channel_id, alias)、UNIQUE(user_id, alias)とPRIMARY KEY(channel_id, user_id) |
 | 外部キー | 所有者・受信者・申請者・担当者・親・本体参照に、取得条件に合う索引を設ける。複合索引は先頭列を確認して重複を避ける |
 
 現在時刻や別行の状態に依存する条件をCHECKや部分索引へ埋め込まない。外部キー・一意制約で保証する条件と、トランザクション内で判定する条件を分ける。[PostgreSQLの制約](https://www.postgresql.org/docs/current/ddl-constraints.html)、[部分索引](https://www.postgresql.org/docs/current/indexes-partial.html)
@@ -186,6 +220,11 @@ report_targetsは外部キーと種別・NULL条件を組み合わせて存在�
 | 通報受付 | 対象と通報資格の確認、案件の作成または統合、担当、通報本文、証拠と関連付け、再送キー |
 | 案件完了 | 未終了・表示版・権限の確認、closed_at設定、引継ぎ待ちなら実行した学校管理者を担当に設定、引継ぎ待ち解除、版更新・履歴・監査 |
 | 卒業区分変更 | 変更対象と変更前versionの照合、所属・卒業予定状態の更新、変更履歴・監査。PoCの一括操作は全対象を原子的に確定 |
+| チャンネル作成 | 作成者の利用者行の確認、名前の重複判定、チャンネル作成、匿名なら記号の取得または生成、再送キー |
+| 匿名の記号の確保 | 利用者行とチャンネル行のロック、書き込みの資格とチャンネルの公開状態の確認、記号の取得または生成、再送キー |
+| チャンネルへの書き込み | 書き手の利用者行とチャンネル行のロック、チャンネルの公開状態の確認、匿名なら記号の取得または生成、コメント作成、last_commented_atとチャンネルのversionの更新、再送キー |
+| チャンネル・コメントの本人削除 | 所有者・状態・versionの照合（チャンネルは削除確認で表示したversion）、deleted_atの設定、通報対象なら証拠保全と担当アプリ管理者の案件の引継ぎ（チャンネルの削除では配下のコメントの案件も含む）、履歴 |
+| チャンネル・コメントの非表示・復元 | 管理者・書き手の利用者行のロック、権限とversionの照合、forced_hidden_atの更新、非表示なら理由通知、監査、案件からの措置なら対応履歴。削除ではないため、案件の引継ぎはしない（Q&Aの非表示と同じ） |
 
 ロック順序・再送キー・競合時の扱いは共通認可条件表5節に従う。認証ライブラリのユーザー作成とアプリ側の発行準備が分かれる場合、community_users.provisioning_statusがreadyになるまでログイン後の利用を拒否する。
 
@@ -200,7 +239,7 @@ report_targetsは外部キーと種別・NULL条件を組み合わせて存在�
 
 通報案件・証拠・操作ログも、期限到来後は通常の取得から除外するPoC設計とする。定期消去は後続で実装し、その間の物理保存と閲覧期限を分ける。削除済みお知らせの本体期限で、別保全証拠・監査ログを連鎖消去しない。
 
-アプリ用DBロールは必要なテーブルの読取・更新を許可し、履歴・証拠・監査を扱う共通サーバー処理で利用者別の認可を適用する。操作ログのUPDATE・DELETE権限はアプリ用ロールに与えない。マイグレーション・将来の期限消去は別の管理用ロールで行う。RLSを追加する場合も既存の共通認可を維持し、ポリシーと接続ロールをDB実装時に確認する。
+アプリ用DBロールは必要なテーブルの読取・更新を許可し、履歴・証拠・監査を扱う共通サーバー処理で利用者別の認可を適用する。操作ログのUPDATE・DELETE権限はアプリ用ロールに与えない。チャンネルの3テーブルは論理削除のため、アプリ用ロールにはSELECT・INSERT・UPDATEを与え、DELETEを与えない設計とする。学校管理者による匿名の書き手の確認は、2026-12-12の決定により監査ログに記録しない（MVP要件OP-11）。マイグレーション・将来の期限消去は別の管理用ロールで行う。RLSを追加する場合も既存の共通認可を維持し、ポリシーと接続ロールをDB実装時に確認する。
 
 ## 8. 最初の実装と後続の詳細化
 
