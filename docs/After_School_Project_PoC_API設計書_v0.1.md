@@ -676,10 +676,10 @@ OP-05等の学校協議事項とOP-08の正式カテゴリー名は原資料で�
 | API-CH-06 | POST `/channels/{channelId}/comments` | `{body,anonymous}` | 201 MutationResult、state=public | 全所属・プロフィール公開中、チャンネルが公開中。CH-02 |
 | API-CH-07 | POST `/channel-comments/{commentId}/deletion` | `{expectedVersion,confirmed:true}` | MutationResult、state=deleted | 書き手本人・未削除。プロフィール非表示中も可。CH-02 |
 | API-CH-08 | GET `/channel-comments/{commentId}` | commentId | ChannelCommentView | 通知・通報案件から示すコメント。親のチャンネルの中身を取得できること。CH-02 |
-| API-CH-09 | POST `/channels/{channelId}/anonymous-alias` | `{}` | `{alias}`。初回の確保は201、確保済みは200 | 全所属・プロフィール公開中、チャンネルが公開中。匿名のスイッチをオンにしたときに、送信前に本人の記号を表示するために使う。CH-02 |
+| API-CH-09 | POST `/channels/{channelId}/anonymous-alias` | `{}` | MutationResult、state=reserved（初回・確保済みとも200） | 全所属・プロフィール公開中、チャンネルが公開中。学校管理者は不可。匿名のスイッチをオンにしたときに、送信前に本人の記号を表示するために使う。CH-02 |
 | API-ACH-01 | POST `/admin/channels/{channelId}/visibility` | VisibilityChange | MutationResult、state=hidden/public | 有効な両管理者。作成者がアプリ管理者なら学校のみ。既定・削除済みは不可。CH-02／AD-09 |
 | API-ACH-02 | POST `/admin/channel-comments/{commentId}/visibility` | VisibilityChange | MutationResult、state=hidden/public | 有効な両管理者。書き手がアプリ管理者なら学校のみ。削除済みは不可。CH-02／AD-09 |
-| API-ACH-03 | GET `/admin/channels/{channelId}/anonymous-writers/{alias}` | channelId、alias | AnonymousWriter | 学校管理者のみ。監査ログに記録しない（OP-11）。CH-02 |
+| API-ACH-03 | GET `/admin/channels/{channelId}/anonymous-writers/{alias}` | channelId、alias | AnonymousWriter | 学校管理者のみ。匿名で作成・書き込みに使われた記号だけ（確保しただけの記号は404）。監査ログに記録しない（OP-11）。CH-02 |
 
 ### 入力
 
@@ -709,7 +709,9 @@ OP-05等の学校協議事項とOP-08の正式カテゴリー名は原資料で�
 
 ### 状態と副作用
 
-- 匿名の記号は、作成・書き込みで匿名を選んだとき、またはAPI-CH-09を呼んだときに、そのチャンネルで初めてなら生成し、以後は同じ記号を使う。同じ人の別のチャンネルの記号とは重ならない。画面は、匿名のスイッチをオンにしたときにChannelView.myAliasがnullならAPI-CH-09を呼び、返った記号を入力欄の下に表示する。記号の確保だけでは書き込み・通知・last_commented_atの更新は起きない。MutationResult.resourceはchannelまたはchannel_comment。
+- 匿名の記号は、作成・書き込みで匿名を選んだとき、またはAPI-CH-09を呼んだときに、そのチャンネルで初めてなら生成し、以後は同じ記号を使う。同じ人の別のチャンネルの記号とは重ならない。画面は、匿名のスイッチをオンにしたときにChannelView.myAliasがnullならAPI-CH-09を呼び、成功したらAPI-CH-03を取得し直してmyAliasを入力欄の下に表示する。記号の確保だけでは書き込み・通知・last_commented_atの更新は起きない。作成・書き込みのMutationResult.resourceはchannelまたはchannel_comment。
+- API-CH-09は他の業務POSTと同じくIdempotency-Keyを必須とし、MutationResultを返す。resourceは `{type:"channel_alias",id:channelId}`、versionはnull、stateはreserved。記号の値は応答に含めず、ChannelView.myAliasから取得する。初回の確保も確保済みの再呼出しも200とし、確保済みなら記号を作り直さない。記号の保存後に応答が失われた場合、同じキーの再送は最初のMutationResultと200をmeta.replayed=trueで返し、新しいキーで呼び直しても確保済みとして200を返す。どちらの場合も記号は1つのまま。
+- 匿名の書き手の確認（API-ACH-03）の対象は、そのチャンネルで実際に匿名で使われた記号に限る。具体的には、匿名で作成したチャンネルの作成者の記号か、匿名のコメントが1件以上ある記号（本人削除・非表示のコメントを含む）。API-CH-09で確保しただけで匿名の作成・書き込みがない記号は404 NOT_FOUNDとし、記号が確保されていることも返さない。
 - コメントの書き込みは親チャンネルのversionも増やす。API-CH-04のexpectedVersionが現在のversionと違えば409 VERSION_CONFLICTとし、画面はチャンネルを取得し直して、最新のdeletionImpactで確認を示し直す。確認していない書き込みを含めて削除しない。
 - チャンネルの本人削除では配下のコメントの状態を変えず、親の削除によって取得できなくする。配下のコメントは、親チャンネルが削除済みなら削除済みとして扱い、証拠のsourceDeleted、アプリ管理者向けのReportSubmission.detail・ReportAction.noteの伏せ字、削除済み証拠を学校管理者だけに返す判定に含める（13節）。
 - 本人削除の対象（チャンネルの削除では配下のコメントを含む）が通報されていれば、同じトランザクションで証拠を保全し、担当アプリ管理者の未終了案件を引継ぎ待ちへ移す（10節・13節）。管理者の非表示は削除ではないため、Q&Aの非表示と同じく案件の引継ぎをしない。
@@ -722,7 +724,7 @@ OP-05等の学校協議事項とOP-08の正式カテゴリー名は原資料で�
 | 確認対象 | 期待結果 |
 |---|---|
 | 匿名 | 一般利用者向けの一覧・詳細・コメント・通知・エラーに、匿名の書き手の利用者ID・表示名・所属が含まれない。同じチャンネルで同じ記号、別チャンネルで別記号（同じ人の記号が重ならない） |
-| 記号の確保 | API-CH-09で送信前に記号を取得でき、その後の匿名の書き込みが同じ記号になる。GETでは記号が作られない |
+| 記号の確保 | API-CH-09で送信前に記号を確保でき、その後の匿名の書き込みが同じ記号になる。GETでは記号が作られない。同じキー・新しいキーのどちらで再送しても200で記号は1つのまま。確保しただけの記号は匿名の書き手の確認で404になる |
 | 学校管理者の匿名 | 学校管理者の匿名での作成・書き込み・記号の確保が403になる。匿名の書き込み・チャンネルのcanReportは、書き手によって変わらない |
 | 削除の確認 | 確認の後に他の人が書き込んだら、チャンネルの削除が409になり、件数を示し直す |
 | 親の削除と通報 | 親チャンネルの削除後、配下のコメントの案件で、アプリ管理者に証拠・通報詳細・対応メモの本文が返らない |
