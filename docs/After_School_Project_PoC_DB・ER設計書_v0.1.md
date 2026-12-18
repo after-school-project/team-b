@@ -123,7 +123,7 @@ erDiagram
 |---|---|---|
 | channels | id、builtin_code UNIQUE nullable、creator_id FK nullable、creator_anonymous、name、name_key、description nullable、last_commented_at nullable、forced_hidden_at、deleted_at、version、created_at、updated_at | builtin_codeは既定の4チャンネル（chat／articles／certifications／job_hunting）だけに設定し、creator_idはnull・creator_anonymous=false。それ以外はcreator_id必須。nameは前後空白を除いて1〜20文字・改行なし、descriptionは100文字以内。既定のチャンネルは非表示・削除しない（CHECKとサーバー判定） |
 | channel_comments | id、channel_id FK、author_id FK、anonymous、body、forced_hidden_at、deleted_at、version、created_at | bodyは空白のみ不可・500文字以内のプレーンテキスト。編集・返信がないためupdated_atと親参照を持たない。本人削除・非表示は本文を残したまま状態で制御し、取得時に本文を返さない |
-| channel_aliases | channel_id FK、user_id FK、alias、created_at | PRIMARY KEY(channel_id, user_id)、UNIQUE(channel_id, alias)。aliasは英小文字の16進4桁。利用者がそのチャンネルで初めて匿名を選んだとき（匿名での作成を含む）に、暗号論的な乱数で生成し、重複したら生成し直す |
+| channel_aliases | channel_id FK、user_id FK、alias、created_at | PRIMARY KEY(channel_id, user_id)、UNIQUE(channel_id, alias)、UNIQUE(user_id, alias)。aliasは英小文字の16進4桁。利用者がそのチャンネルで初めて匿名の記号を必要としたとき（匿名での作成、匿名のスイッチをオンにしたときの記号の確保、匿名の書き込み）に、暗号論的な乱数で生成する。同じチャンネルの他の人の記号、または同じ人の別のチャンネルの記号と重複したら生成し直す |
 
 既定の4チャンネル（雑談・記事共有・資格関連・就活情報）は、Q&Aカテゴリーと同じくマイグレーションで投入する。名前の重複は、`name_key`（NFKC正規化・前後空白除去・英字の小文字化をした名前）について `deleted_at IS NULL` の部分UNIQUEで判定する設計判断とする。削除済みのチャンネルの名前は再利用でき、非表示中のチャンネルの名前は再利用できない。
 
@@ -132,6 +132,10 @@ erDiagram
 一覧の並びは `COALESCE(last_commented_at, created_at)` の降順・ID降順。last_commented_atは書き込みと同じトランザクションで更新し、コメントの削除・非表示では戻さない。30日の区分は保存せず、取得時にDBの現在時刻で算出する。
 
 チャンネルの本人削除は論理削除（deleted_at）とし、配下のコメントの状態は変えない。削除済みチャンネルのコメントは、親の状態によって一般・本人・通常管理のいずれの取得からも除外する。通報の対象になっている場合は、削除前に証拠を保全する（5節）。
+
+コメントが削除済みかどうかは、コメント自身のdeleted_atか、親チャンネルのdeleted_atのどちらかが設定されているかで判定する。この判定を、一般・本人の取得だけでなく、通報案件の証拠のsourceDeleted、アプリ管理者向けの通報明細・対応メモの伏せ字、削除済み証拠を学校管理者だけに返す判定、削除に伴う引継ぎにも同じように使う。親チャンネルの削除後に、アプリ管理者がコメントの証拠や通報詳細を閲覧できないようにするためである。
+
+コメントの書き込みでは、親チャンネルのversionも増やす。作成者がチャンネルを削除するときは、確認画面で表示したversionと照合し、確認の後に書き込みがあれば409として、件数を示し直してから削除させる。
 
 ## 5. 通報・証拠・通知・監査
 
@@ -198,7 +202,7 @@ report_targetsは外部キーと種別・NULL条件を組み合わせて存在�
 | 一覧 | Q&Aのcategory_id・created_at・id、各公開一覧の日時・id、本人一覧のauthor_id・日時・id |
 | 通知 | recipient_id・created_at・id、未読に絞ったrecipient_idの索引、recipient_id・event_keyのUNIQUE |
 | チャンネル | builtin_codeのUNIQUE、`deleted_at IS NULL` のname_keyの部分UNIQUE、builtin_codeとcreator_id・creator_anonymousの組合せのCHECK、`COALESCE(last_commented_at, created_at)`・idの一覧索引 |
-| チャンネルのコメント | channel_id・created_at・idの索引、author_idの索引。匿名の記号はUNIQUE(channel_id, alias)とPRIMARY KEY(channel_id, user_id) |
+| チャンネルのコメント | channel_id・created_at・idの索引、author_idの索引。匿名の記号はUNIQUE(channel_id, alias)、UNIQUE(user_id, alias)とPRIMARY KEY(channel_id, user_id) |
 | 外部キー | 所有者・受信者・申請者・担当者・親・本体参照に、取得条件に合う索引を設ける。複合索引は先頭列を確認して重複を避ける |
 
 現在時刻や別行の状態に依存する条件をCHECKや部分索引へ埋め込まない。外部キー・一意制約で保証する条件と、トランザクション内で判定する条件を分ける。[PostgreSQLの制約](https://www.postgresql.org/docs/current/ddl-constraints.html)、[部分索引](https://www.postgresql.org/docs/current/indexes-partial.html)
@@ -217,9 +221,10 @@ report_targetsは外部キーと種別・NULL条件を組み合わせて存在�
 | 案件完了 | 未終了・表示版・権限の確認、closed_at設定、引継ぎ待ちなら実行した学校管理者を担当に設定、引継ぎ待ち解除、版更新・履歴・監査 |
 | 卒業区分変更 | 変更対象と変更前versionの照合、所属・卒業予定状態の更新、変更履歴・監査。PoCの一括操作は全対象を原子的に確定 |
 | チャンネル作成 | 作成者の利用者行の確認、名前の重複判定、チャンネル作成、匿名なら記号の取得または生成、再送キー |
-| チャンネルへの書き込み | 書き手の利用者行とチャンネル行のロック、チャンネルの公開状態の確認、匿名なら記号の取得または生成、コメント作成、last_commented_atの更新、再送キー |
-| チャンネル・コメントの本人削除 | 所有者・状態・versionの照合、deleted_atの設定、通報対象なら証拠保全と担当アプリ管理者の案件の引継ぎ（チャンネルの削除では配下のコメントの案件も含む）、履歴 |
-| チャンネル・コメントの非表示・復元 | 管理者・書き手の利用者行のロック、権限とversionの照合、forced_hidden_atの更新、非表示なら理由通知、監査、案件からの措置なら対応履歴 |
+| 匿名の記号の確保 | 利用者行とチャンネル行のロック、書き込みの資格とチャンネルの公開状態の確認、記号の取得または生成、再送キー |
+| チャンネルへの書き込み | 書き手の利用者行とチャンネル行のロック、チャンネルの公開状態の確認、匿名なら記号の取得または生成、コメント作成、last_commented_atとチャンネルのversionの更新、再送キー |
+| チャンネル・コメントの本人削除 | 所有者・状態・versionの照合（チャンネルは削除確認で表示したversion）、deleted_atの設定、通報対象なら証拠保全と担当アプリ管理者の案件の引継ぎ（チャンネルの削除では配下のコメントの案件も含む）、履歴 |
+| チャンネル・コメントの非表示・復元 | 管理者・書き手の利用者行のロック、権限とversionの照合、forced_hidden_atの更新、非表示なら理由通知、監査、案件からの措置なら対応履歴。削除ではないため、案件の引継ぎはしない（Q&Aの非表示と同じ） |
 
 ロック順序・再送キー・競合時の扱いは共通認可条件表5節に従う。認証ライブラリのユーザー作成とアプリ側の発行準備が分かれる場合、community_users.provisioning_statusがreadyになるまでログイン後の利用を拒否する。
 
