@@ -956,7 +956,7 @@ Q&A詳細（質問・回答・コメント・返信）とユーザープロフ�
 
 ### 9.22 チャンネル（CH-01〜03）
 
-[#130](https://github.com/after-school-project/team-b/issues/130) で承認者が追加を決めた、話題ごとの場で書き込みが時系列に流れる掲示板である。既存の設計資料にない機能のため、画面 ID（CH-01 一覧、CH-02 チャンネル、CH-03 作成のダイアログ）と URL（`/channels`、`/channels/（ID）`）は仮である。機能・権限は #130 の決定（本文と[コメント](https://github.com/after-school-project/team-b/issues/130#issuecomment-7654542352)）に従う。
+[#130](https://github.com/after-school-project/team-b/issues/130) で承認者が追加を決めた、話題ごとの場で書き込みが時系列に流れる掲示板である。画面 ID（CH-01 一覧、CH-02 チャンネル、CH-03 作成のダイアログ）と URL（`/channels`、`/channels/（ID）`）は[画面一覧設計書](./After_School_Project_PoC_画面一覧設計書_v0.2.md)と[画面遷移・状態遷移設計書](./After_School_Project_PoC_画面遷移・状態遷移設計書_v0.1.md)に定めた（2026-12-18）。機能・権限は[MVP機能要件定義書](./After_School_Project_MVP機能要件定義書_v1.1.md)4.1節（要件ID CH-01〜13）と[共通認可条件表](./After_School_Project_PoC_共通認可条件表_v0.1.md)3.1節に従う。
 
 Q&A（質問と回答を残す場）と見た目を分けるため、ページの見出しの帯（§8.6）を使わない。会話の画面として、チャット型のサービスでよく見る並べ方（一覧とチャンネルの2列、書き込みの時系列、画面の下の入力欄）にする。特定のサービスの見た目は真似しない。
 
