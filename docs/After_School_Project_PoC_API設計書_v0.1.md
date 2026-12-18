@@ -674,7 +674,7 @@ OP-05等の学校協議事項とOP-08の正式カテゴリー名は原資料で�
 | API-CH-04 | POST `/channels/{channelId}/deletion` | `{expectedVersion,confirmed:true}` | MutationResult、state=deleted | 作成者本人・既定以外・未削除。プロフィール非表示中も可。CH-02 |
 | API-CH-05 | GET `/channels/{channelId}/comments` | limit、cursor、anchorCommentId? | `List<ChannelCommentView>` | 親のチャンネルの中身を取得できること。CH-02 |
 | API-CH-06 | POST `/channels/{channelId}/comments` | `{body,anonymous}` | 201 MutationResult、state=public | 全所属・プロフィール公開中、チャンネルが公開中。CH-02 |
-| API-CH-07 | POST `/channel-comments/{commentId}/deletion` | `{expectedVersion,confirmed:true}` | MutationResult、state=deleted | 書き手本人・未削除。プロフィール非表示中も可。CH-02 |
+| API-CH-07 | POST `/channel-comments/{commentId}/deletion` | `{expectedVersion,confirmed:true}` | MutationResult、state=deleted | 書き手本人・未削除。プロフィール非表示中も可。親チャンネルの中身を取得できること（親が非表示の間、作成者以外は404）。CH-02 |
 | API-CH-08 | GET `/channel-comments/{commentId}` | commentId | ChannelCommentView | 通知・通報案件から示すコメント。親のチャンネルの中身を取得できること。CH-02 |
 | API-CH-09 | POST `/channels/{channelId}/anonymous-alias` | `{}` | MutationResult、state=reserved（初回・確保済みとも200） | 全所属・プロフィール公開中、チャンネルが公開中。学校管理者は不可。匿名のスイッチをオンにしたときに、送信前に本人の記号を表示するために使う。CH-02 |
 | API-ACH-01 | POST `/admin/channels/{channelId}/visibility` | VisibilityChange | MutationResult、state=hidden/public | 有効な両管理者。作成者がアプリ管理者なら学校のみ。既定・削除済みは不可。CH-02／AD-09 |
@@ -728,6 +728,7 @@ OP-05等の学校協議事項とOP-08の正式カテゴリー名は原資料で�
 | 学校管理者の匿名 | 学校管理者の匿名での作成・書き込み・記号の確保が403になる。匿名の書き込み・チャンネルのcanReportは、書き手によって変わらない |
 | 削除の確認 | 確認の後に他の人が書き込んだら、チャンネルの削除が409になり、件数を示し直す |
 | 親の削除と通報 | 親チャンネルの削除後、配下のコメントの案件で、アプリ管理者に証拠・通報詳細・対応メモの本文が返らない |
+| 非表示の親とコメントの削除 | 親チャンネルが非表示の間、作成者以外の書き手のコメントの本人削除は404になり、復元後は削除できる |
 | 非表示と引継ぎ | アプリ管理者が担当案件のコメントを非表示にしても、案件は引継ぎ待ちにならず対応を続けられる |
 | 匿名の書き手の確認 | 学校管理者だけが取得でき、アプリ管理者・一般利用者は403。監査ログが増えない |
 | 既定のチャンネル | 削除・非表示・通報を拒否し、配下のコメントは通報・非表示できる |
