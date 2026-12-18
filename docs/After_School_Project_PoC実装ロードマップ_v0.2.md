@@ -1,6 +1,6 @@
 # After School Project PoC実装ロードマップ v0.2
 
-更新日：2026年11月20日。実装の依存関係と各段階の完了条件を示す。週ごとの工程と並行作業は[PoC開発マイルストーン](./milestones.md)を参照する。
+更新日：2026年11月20日。実装の依存関係と各段階の完了条件を示す。
 
 **開発基盤・DB接続・共通API（#2・#4・#5）の整備が完了し、ログイン・共通認可の段階に進む。** 採用技術は[技術決定書](./After_School_Project_PoC_技術構成・認証方式決定書_v0.1.md)、詳細設計は[画面遷移・状態遷移](./After_School_Project_PoC_画面遷移・状態遷移設計書_v0.1.md)・[共通認可](./After_School_Project_PoC_共通認可条件表_v0.1.md)・[DB・ER](./After_School_Project_PoC_DB・ER設計書_v0.1.md)・[API設計](./After_School_Project_PoC_API設計書_v0.1.md)を参照する。
 
