@@ -4,7 +4,7 @@ import { Client } from "pg";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { databaseConfig } from "../../src/db/config";
 import { requireApplicationRole } from "../../src/db/permissions";
-import { applicationTables, grantApplicationRole, migrateDatabase } from "../../scripts/lib/database-management";
+import { applicationTables, grantApplicationRole, migrateDatabase, noDeleteTables } from "../../scripts/lib/database-management";
 import { verifyApplicationRoundTrip } from "../../scripts/lib/poc-database";
 import { endPool, isolatedDatabase } from "./isolated-database";
 
@@ -42,7 +42,7 @@ afterAll(async () => {
   }
 });
 
-it("アプリ用ロールは全31テーブルを読み書きでき、監査は追記・参照だけできる", async () => {
+it("アプリ用ロールは全34テーブルを読み書きでき、監査は追記・参照だけ、チャンネルは物理削除できない", async () => {
   await expect(requireApplicationRole(app)).resolves.toBeUndefined();
   await expect(requireApplicationRole(target.client)).rejects.toThrow("専用アプリ用ロール");
   for (const table of applicationTables) {
@@ -52,7 +52,8 @@ it("アプリ用ロールは全31テーブルを読み書きでき、監査は�
         has_table_privilege(current_user, $1, 'UPDATE') AS update,
         has_table_privilege(current_user, $1, 'DELETE') AS delete,
         has_table_privilege(current_user, $1, 'TRUNCATE') AS truncate`, [`public."${table}"`]);
-    expect(result.rows[0], table).toEqual({ read: true, insert: true, update: table !== "audit_logs", delete: table !== "audit_logs", truncate: false });
+    const deletable = table !== "audit_logs" && !(noDeleteTables as readonly string[]).includes(table);
+    expect(result.rows[0], table).toEqual({ read: true, insert: true, update: table !== "audit_logs", delete: deletable, truncate: false });
   }
   await app.query("BEGIN");
   try {

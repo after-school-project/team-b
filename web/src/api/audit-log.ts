@@ -56,6 +56,11 @@ export const auditOperations = {
   "question.restored": { targetType: "question", fields: visibilityFields },
   "response.hidden": { targetType: "response", fields: visibilityFields },
   "response.restored": { targetType: "response", fields: visibilityFields },
+  /** チャンネル・コメントの強制非表示・復元（API-ACH-01・02）。匿名の書き手の確認（API-ACH-03）は記録しない（OP-11）。 */
+  "channel.hidden": { targetType: "channel", fields: visibilityFields },
+  "channel.restored": { targetType: "channel", fields: visibilityFields },
+  "channel_comment.hidden": { targetType: "channel_comment", fields: visibilityFields },
+  "channel_comment.restored": { targetType: "channel_comment", fields: visibilityFields },
   /** 卒業区分の一括変更（API-GR-02）。対象者ごとに1件記録する。 */
   "graduation.graduated": { targetType: "user", fields: graduationFields },
   /** 卒業区分の誤変更修正（API-GR-03）。 */

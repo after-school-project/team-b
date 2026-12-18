@@ -16,7 +16,9 @@ export type CaseMeasure =
   | { actionType: "account_suspended"; before: { accountStatus: "active" }; after: { accountStatus: "suspended" } }
   | { actionType: "account_resumed"; before: { accountStatus: "suspended" }; after: { accountStatus: "active" } }
   | { actionType: "qa_hidden"; before: { publicationState: "public" }; after: { publicationState: "hidden" } }
-  | { actionType: "qa_restored"; before: { publicationState: "hidden" }; after: { publicationState: "public" } };
+  | { actionType: "qa_restored"; before: { publicationState: "hidden" }; after: { publicationState: "public" } }
+  | { actionType: "channel_hidden"; before: { publicationState: "public" }; after: { publicationState: "hidden" } }
+  | { actionType: "channel_restored"; before: { publicationState: "hidden" }; after: { publicationState: "public" } };
 
 /**
  * 利用者のプロフィールを非表示にするときにロックする未終了案件のID。対象者への通報案件（証拠の保全）と、対象者が
@@ -56,6 +58,19 @@ export async function requireQaMeasureCase(
   const targetId = input.target.type === "question" ? row.questionId : row.responseId;
   if (targetId !== input.target.id) throw new ApiError("VALIDATION_FAILED", {
     fields: [{ path: "sourceCaseId", code: "case_target_mismatch", message: "この案件の対象投稿ではありません。" }],
+  });
+  if (!input.replay && row.status === "closed") throw new ApiError("CASE_CLOSED");
+}
+
+/** チャンネル・コメントの措置は、案件の対象のチャンネル・コメントそのものだけに記録する（API設計書 19節）。 */
+export async function requireChannelMeasureCase(
+  tx: CaseWriter,
+  input: CaseAccess & { target: { type: "channel" | "channel_comment"; id: string }; replay: boolean },
+): Promise<void> {
+  const row = await requireViewableMeasureCase(tx, input);
+  const targetId = input.target.type === "channel" ? row.channelId : row.channelCommentId;
+  if (targetId !== input.target.id) throw new ApiError("VALIDATION_FAILED", {
+    fields: [{ path: "sourceCaseId", code: "case_target_mismatch", message: "この案件の対象ではありません。" }],
   });
   if (!input.replay && row.status === "closed") throw new ApiError("CASE_CLOSED");
 }

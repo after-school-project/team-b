@@ -10,6 +10,9 @@ import * as moderation from "../../src/db/moderation-schema";
 export const applicationTables = Object.values({ ...auth, ...community, ...content, ...moderation })
   .filter((value) => is(value, Table)).map(getTableName).sort();
 
+/** 論理削除だけで扱うため、アプリ用ロールに DELETE を与えないテーブル（DB・ER設計書 §8、チャンネルは4.1節）。 */
+export const noDeleteTables = ["channel_aliases", "channel_comments", "channels"] as const;
+
 export async function requireManagementRole(client: Client) {
   const result = await client.query<{ allowed: boolean }>(
     "SELECT has_schema_privilege(current_user, 'public', 'CREATE') AS allowed",
@@ -57,6 +60,7 @@ export async function grantApplicationRole(client: Client, name: string) {
     await client.query(`REVOKE ALL ON ${tables} FROM PUBLIC, "${role}"`);
     await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON ${tables} TO "${role}"`);
     await client.query(`REVOKE UPDATE, DELETE ON public.audit_logs FROM "${role}"`);
+    await client.query(`REVOKE DELETE ON ${noDeleteTables.map((table) => `public."${table}"`).join(", ")} FROM "${role}"`);
     await client.query(`REVOKE ALL ON SCHEMA drizzle FROM PUBLIC, "${role}"`);
     await client.query(`REVOKE ALL ON ALL TABLES IN SCHEMA drizzle FROM PUBLIC, "${role}"`);
     await client.query("COMMIT");

@@ -46,7 +46,7 @@ function publicAuthor(id: string, displayName: string | null) {
 function toCaseSummary(row: Awaited<ReturnType<typeof requireViewableCase>>) {
   return {
     id: row.id,
-    target: { type: row.targetType, id: row.questionId ?? row.responseId ?? row.subjectUserId,
+    target: { type: row.targetType, id: row.questionId ?? row.responseId ?? row.channelId ?? row.channelCommentId ?? row.subjectUserId,
       subjectUserId: row.subjectUserId, label: row.label, sourceState: row.sourceState },
     status: row.status, priority: row.priority,
     assignee: row.assigneeId === null ? null : publicAuthor(row.assigneeId, row.assigneeName),
@@ -83,6 +83,9 @@ export async function loadCase(reader: AccessReader, viewer: Viewer, caseId: str
   const open = row.status !== "closed";
   return {
     ...toCaseSummary(row),
+    // 匿名のチャンネル・コメントだけ、記号と実際の書き手を、案件を閲覧できる管理者に示す（API設計書 §13 ReportCase）。
+    anonymousWriter: row.anonymousAlias === null ? null
+      : { alias: row.anonymousAlias, author: publicAuthor(row.subjectUserId, row.subjectName) },
     capabilities: { canUpdate: open, canAssign: open, canAddNote: open,
       canViewEvidence: row.sourceState !== "deleted" || viewer.roles.schoolManager, canViewIdentity: viewer.roles.schoolManager },
   };

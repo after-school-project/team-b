@@ -109,12 +109,16 @@ type CaseOptions = { status?: "unhandled" | "in_progress" | "closed"; assignee?:
 async function reportTargetId(caseTarget: EvidenceTarget): Promise<string> {
   const condition = caseTarget.kind === "question" ? eq(reportTargets.questionId, caseTarget.questionId)
     : caseTarget.kind === "response" ? eq(reportTargets.responseId, caseTarget.responseId)
-      : and(eq(reportTargets.kind, caseTarget.kind), eq(reportTargets.subjectUserId, caseTarget.userId));
+      : caseTarget.kind === "channel" ? eq(reportTargets.channelId, caseTarget.channelId)
+        : caseTarget.kind === "channel_comment" ? eq(reportTargets.channelCommentId, caseTarget.channelCommentId)
+          : and(eq(reportTargets.kind, caseTarget.kind), eq(reportTargets.subjectUserId, caseTarget.userId));
   const [existing] = await db.select({ id: reportTargets.id }).from(reportTargets).where(condition);
   if (existing) return existing.id;
   const values = caseTarget.kind === "question" ? { kind: caseTarget.kind, questionId: caseTarget.questionId }
     : caseTarget.kind === "response" ? { kind: caseTarget.kind, responseId: caseTarget.responseId }
-      : { kind: caseTarget.kind, subjectUserId: caseTarget.userId };
+      : caseTarget.kind === "channel" ? { kind: caseTarget.kind, channelId: caseTarget.channelId }
+        : caseTarget.kind === "channel_comment" ? { kind: caseTarget.kind, channelCommentId: caseTarget.channelCommentId }
+          : { kind: caseTarget.kind, subjectUserId: caseTarget.userId };
   const [row] = await db.insert(reportTargets).values(values).returning({ id: reportTargets.id });
   return row.id;
 }

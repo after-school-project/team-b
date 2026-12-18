@@ -33,6 +33,7 @@ const actionLabels: Record<string, string> = {
   case_closed: "案件を完了", case_updated: "状態・優先度を変更", assignee_changed: "担当者を変更", note_added: "メモを追加",
   handoff_started: "引継ぎ待ちに移行", handoff_resolved: "担当者を再割当", school_only_applied: "学校専用に変更",
   profile_hidden: "プロフィールを非表示", qa_hidden: "投稿を非表示", qa_restored: "投稿を復元",
+  channel_hidden: "チャンネル・コメントを非表示", channel_restored: "チャンネル・コメントを復元",
   account_suspended: "アカウントを停止", account_resumed: "アカウントの停止を解除",
 };
 const handoffLabels = {

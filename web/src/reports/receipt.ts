@@ -1,4 +1,4 @@
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { commitMutation } from "@/api/mutation";
 import { lockedCaseTime, preserveEvidence, type EvidenceTarget } from "@/api/report-evidence";
@@ -6,7 +6,7 @@ import { confirmed, optionalProfileText, requiredReason, userId, uuid, type Muta
 import { ApiError } from "@/api/response";
 import { loadAccessState, requireActive, type AccessReader } from "@/auth/access";
 import { visibleQuestion, visibleResponse } from "@/auth/visibility";
-import { qaQuestions, qaResponses } from "@/db/content-schema";
+import { channelComments, channels, qaQuestions, qaResponses } from "@/db/content-schema";
 import { reportCases, reports, reportTargets } from "@/db/moderation-schema";
 import { communityUsers } from "@/db/schema";
 import { eligibleManager } from "./case-access";
@@ -17,6 +17,8 @@ export const reportInputSchema = z.strictObject({
   target: z.discriminatedUnion("type", [
     z.strictObject({ type: z.literal("question"), id: uuid }),
     z.strictObject({ type: z.literal("response"), id: uuid }),
+    z.strictObject({ type: z.literal("channel"), id: uuid }),
+    z.strictObject({ type: z.literal("channel_comment"), id: uuid }),
     z.strictObject({ type: z.literal("profile"), id: userId }),
     z.strictObject({ type: z.literal("account"), id: userId }),
   ]),
@@ -36,10 +38,15 @@ export async function receiveReport(
   const { type, id } = input.target;
   const postTable = type === "question" ? qaQuestions : type === "response" ? qaResponses : null;
   const target: EvidenceTarget = type === "question" ? { kind: type, questionId: id }
-    : type === "response" ? { kind: type, responseId: id } : { kind: type, userId: id };
+    : type === "response" ? { kind: type, responseId: id }
+      : type === "channel" ? { kind: type, channelId: id }
+        : type === "channel_comment" ? { kind: type, channelCommentId: id } : { kind: type, userId: id };
   const targetCondition = type === "question" ? eq(reportTargets.questionId, id)
     : type === "response" ? eq(reportTargets.responseId, id)
-      : and(eq(reportTargets.kind, type), eq(reportTargets.subjectUserId, id));
+      : type === "channel" ? eq(reportTargets.channelId, id)
+        : type === "channel_comment" ? eq(reportTargets.channelCommentId, id)
+          : and(eq(reportTargets.kind, type), eq(reportTargets.subjectUserId, id));
+
 
   async function findSchoolAssignee(reader: AccessReader, subject?: string) {
     const [candidate] = await reader.select({ id: communityUsers.userId }).from(communityUsers)
@@ -49,6 +56,23 @@ export async function receiveReport(
   }
 
   async function subjectId(reader: AccessReader, publiclyVisible: boolean) {
+    if (type === "channel") {
+      // 既定のチャンネル本体は通報の対象外（作成者を持たない）。非表示・削除済みは一般の閲覧者が取得できない。
+      const [channel] = await reader.select({ creatorId: channels.creatorId }).from(channels).where(and(
+        eq(channels.id, id), isNull(channels.builtinCode),
+        publiclyVisible ? and(isNull(channels.forcedHiddenAt), isNull(channels.deletedAt)) : undefined,
+      ));
+      return channel?.creatorId ?? undefined;
+    }
+    if (type === "channel_comment") {
+      const [comment] = await reader.select({ authorId: channelComments.authorId }).from(channelComments)
+        .innerJoin(channels, eq(channels.id, channelComments.channelId)).where(and(
+          eq(channelComments.id, id),
+          publiclyVisible ? and(isNull(channelComments.forcedHiddenAt), isNull(channelComments.deletedAt),
+            isNull(channels.forcedHiddenAt), isNull(channels.deletedAt)) : undefined,
+        ));
+      return comment?.authorId;
+    }
     if (!postTable) return id;
     const [post] = await reader.select({ authorId: postTable.authorId }).from(postTable).where(and(
       eq(postTable.id, id), publiclyVisible ? (type === "question" ? visibleQuestion() : visibleResponse()) : undefined,
@@ -73,7 +97,17 @@ export async function receiveReport(
       const candidate = await findSchoolAssignee(tx, subject);
       return [subject, candidate?.id].filter((user): user is string => user !== undefined);
     },
-    async targets() {
+    async targets(tx) {
+      if (type === "channel") return [{ stage: "resource", table: channels, idColumn: channels.id, ids: [id] }];
+      if (type === "channel_comment") {
+        // コメントは親チャンネルの状態でも判定するため、親チャンネルも固定する。親は変わらないため、ロック前に読んでよい。
+        const [comment] = await tx.select({ channelId: channelComments.channelId }).from(channelComments)
+          .where(eq(channelComments.id, id));
+        return [
+          { stage: "resource", table: channelComments, idColumn: channelComments.id, ids: [id] },
+          { stage: "resource", table: channels, idColumn: channels.id, ids: comment ? [comment.channelId] : [] },
+        ];
+      }
       return postTable ? [{ stage: "resource", table: postTable, idColumn: postTable.id, ids: [id] }] : [];
     },
     async authorizeReplay(context) { await authorize(context); },
@@ -81,7 +115,9 @@ export async function receiveReport(
       const { tx, now, requireLockedUsers } = context;
       const user = await authorize(context);
       const reference = target.kind === "question" ? { questionId: target.questionId }
-        : target.kind === "response" ? { responseId: target.responseId } : { subjectUserId: target.userId };
+        : target.kind === "response" ? { responseId: target.responseId }
+          : target.kind === "channel" ? { channelId: target.channelId }
+            : target.kind === "channel_comment" ? { channelCommentId: target.channelCommentId } : { subjectUserId: target.userId };
       // 対象者行と投稿行のロックが、異なる通報者からの受付と対象の更新を直列化する。
       await tx.insert(reportTargets).values({ kind: type, ...reference }).onConflictDoNothing();
       const [registered] = await tx.select({ id: reportTargets.id }).from(reportTargets).where(targetCondition);

@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, or } from "drizzle-orm";
-import { qaQuestions, qaResponses } from "../db/content-schema";
+import { channelComments, channels, qaQuestions, qaResponses } from "../db/content-schema";
 import { reportActions, reportCases, reportTargets } from "../db/moderation-schema";
 import { communityUsers } from "../db/schema";
 import { lockedCaseTime, type CaseWriter } from "./report-evidence";
@@ -88,11 +88,22 @@ export async function handoffCasesAssignedTo(context: LockedCaseContext, input: 
  * 削除前の証拠は `preserveEvidence` で先に保全する。戻り値は引継ぎ待ちにした案件のID。
  */
 export async function handoffCasesOfDeletedTarget(context: LockedCaseContext, input: {
-  target: { kind: "question"; questionId: string } | { kind: "response"; responseId: string };
+  target: { kind: "question"; questionId: string } | { kind: "response"; responseId: string }
+    | { kind: "channel"; channelId: string } | { kind: "channel_comment"; channelCommentId: string };
 }): Promise<string[]> {
-  const condition = input.target.kind === "question"
-    ? and(eq(reportTargets.kind, "question"), eq(reportTargets.questionId, input.target.questionId))
-    : and(eq(reportTargets.kind, "response"), eq(reportTargets.responseId, input.target.responseId));
+  const { target } = input;
+  const condition = target.kind === "question"
+    ? and(eq(reportTargets.kind, "question"), eq(reportTargets.questionId, target.questionId))
+    : target.kind === "response"
+      ? and(eq(reportTargets.kind, "response"), eq(reportTargets.responseId, target.responseId))
+      : target.kind === "channel_comment"
+        ? and(eq(reportTargets.kind, "channel_comment"), eq(reportTargets.channelCommentId, target.channelCommentId))
+        // チャンネルの削除では、配下のコメントも削除済みとして扱う（DB・ER設計書 4.1節）。配下のコメントの案件も対象にする。
+        : or(
+          and(eq(reportTargets.kind, "channel"), eq(reportTargets.channelId, target.channelId)),
+          and(eq(reportTargets.kind, "channel_comment"), inArray(reportTargets.channelCommentId,
+            context.tx.select({ id: channelComments.id }).from(channelComments).where(eq(channelComments.channelId, target.channelId)))),
+        );
   const targets = await context.tx.select({ id: reportTargets.id }).from(reportTargets).where(condition);
   if (targets.length === 0) return [];
   const cases = await lockCases(context.tx, and(
@@ -103,7 +114,7 @@ export async function handoffCasesOfDeletedTarget(context: LockedCaseContext, in
 
 /**
  * 利用者がアプリ管理者になったとき、その利用者を対象者とする案件（プロフィール・アカウントへの通報と、その利用者が
- * 投稿した質問・回答等への通報）を学校専用にする。対応済みの案件も含め、学校専用は一度設定したら維持する。
+ * 投稿した質問・回答等・作成したチャンネル・書いたコメントへの通報）を学校専用にする。匿名の書き込みも含む。対応済みの案件も含め、学校専用は一度設定したら維持する。
  * 未終了の案件のうち、学校管理者でない管理者が担当する案件は引継ぎ待ちにする。
  * 対象者の利用者行をロックしていること。戻り値は学校専用にした案件と、引継ぎ待ちにした案件のID。
  */
@@ -112,13 +123,17 @@ export async function restrictCasesForNewAppManager(context: LockedCaseContext, 
 }): Promise<{ schoolOnly: string[]; handoff: string[] }> {
   context.requireLockedUsers(input.userId);
   const { tx } = context;
-  const [questions, responses] = await Promise.all([
+  const [questions, responses, createdChannels, comments] = await Promise.all([
     tx.select({ id: qaQuestions.id }).from(qaQuestions).where(eq(qaQuestions.authorId, input.userId)),
     tx.select({ id: qaResponses.id }).from(qaResponses).where(eq(qaResponses.authorId, input.userId)),
+    tx.select({ id: channels.id }).from(channels).where(eq(channels.creatorId, input.userId)),
+    tx.select({ id: channelComments.id }).from(channelComments).where(eq(channelComments.authorId, input.userId)),
   ]);
   const targetConditions = [eq(reportTargets.subjectUserId, input.userId)];
   if (questions.length) targetConditions.push(inArray(reportTargets.questionId, questions.map(({ id }) => id)));
   if (responses.length) targetConditions.push(inArray(reportTargets.responseId, responses.map(({ id }) => id)));
+  if (createdChannels.length) targetConditions.push(inArray(reportTargets.channelId, createdChannels.map(({ id }) => id)));
+  if (comments.length) targetConditions.push(inArray(reportTargets.channelCommentId, comments.map(({ id }) => id)));
   const targets = await tx.select({ id: reportTargets.id }).from(reportTargets).where(or(...targetConditions));
   if (targets.length === 0) return { schoolOnly: [], handoff: [] };
 

@@ -47,6 +47,7 @@ type RequiredReasonDecision = { decision: "approved" } | { decision: "rejected";
  * | event_review_decided | 同上 | 対象と同じ | 却下時は必須 |
  * | profile_review_decided | 再公開審査（profile_review_id） | 対象と同じ | 却下時は必須 |
  * | profile_hidden | 非表示にしたプロフィールの利用者（profile_user_id） | 非表示操作の監査ログID | 必須 |
+ * | channel_hidden | 非表示にしたチャンネル（channel_id）またはコメント（channel_comment_id） | 非表示操作の監査ログID | 必須 |
  *
  * 申請・審査は再申請ごとに別のレコードになるため、申請IDで再通知を区別できる。非表示は記録するレコードがほかに
  * ないため、同じトランザクションで記録した監査ログ（`recordAuditLog` の戻り値）のIDを契機にする。
@@ -62,14 +63,17 @@ export type NotificationSubject =
   | { kind: "event_review_requested"; eventRequestId: string }
   | ({ kind: "event_review_decided"; eventRequestId: string } & RequiredReasonDecision)
   | ({ kind: "profile_review_decided"; profileReviewId: string } & RequiredReasonDecision)
-  | { kind: "profile_hidden"; userId: string; auditLogId: string; publicReason: string };
+  | { kind: "profile_hidden"; userId: string; auditLogId: string; publicReason: string }
+  | { kind: "channel_hidden"; channelId: string; auditLogId: string; publicReason: string }
+  | { kind: "channel_hidden"; channelCommentId: string; auditLogId: string; publicReason: string };
 
 export type ReviewRequestSubject = Extract<NotificationSubject, {
   kind: "notice_review_requested" | "event_review_requested";
 }>;
 
 type Reference = Pick<typeof notifications.$inferInsert,
-  "qaQuestionId" | "qaResponseId" | "noticeRequestId" | "eventRequestId" | "profileReviewId" | "profileUserId">;
+  "qaQuestionId" | "qaResponseId" | "noticeRequestId" | "eventRequestId" | "profileReviewId" | "profileUserId"
+  | "channelId" | "channelCommentId">;
 type Reason = { required: boolean; value: unknown } | null;
 
 const fixedMessages = {
@@ -80,6 +84,7 @@ const fixedMessages = {
   notice_review_requested: "お知らせの審査依頼が届きました。",
   event_review_requested: "イベントの審査依頼が届きました。",
   profile_hidden: "プロフィールが管理者により非表示になりました。",
+  channel_hidden: "チャンネルの投稿が管理者により非表示になりました。",
 } as const satisfies Partial<Record<NotificationKind, string>>;
 
 const decisionMessages = {
@@ -136,6 +141,15 @@ function describe(subject: NotificationSubject): {
         targetId: subject.userId, triggerId: subject.auditLogId, message: fixedMessages.profile_hidden,
         reason: { required: true, value: subject.publicReason },
       };
+    case "channel_hidden": {
+      // 匿名の書き込みでも実際の書き手へ送る。文面にチャンネル名・本文を含めない（DB・ER設計書「通知の生成」）。
+      const targetId = "channelId" in subject ? subject.channelId : subject.channelCommentId;
+      return {
+        reference: "channelId" in subject ? { channelId: targetId } : { channelCommentId: targetId },
+        targetId, triggerId: subject.auditLogId, message: fixedMessages.channel_hidden,
+        reason: { required: true, value: subject.publicReason },
+      };
+    }
   }
 }
 

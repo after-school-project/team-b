@@ -14,6 +14,7 @@ export const kindLabels: Record<NotificationKind, string> = {
   event_review_decided: "イベント",
   profile_review_decided: "プロフィール",
   profile_hidden: "プロフィール",
+  channel_hidden: "チャンネル",
 };
 
 /**

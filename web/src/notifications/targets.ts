@@ -4,7 +4,7 @@ import type { NotificationKind } from "@/api/notifications";
 import { canEnterAdmin, type AccessReader, type Viewer } from "@/auth/access";
 import { hasAdminScope, scopeForTarget } from "@/auth/admin";
 import { deletedNoticeRetentionDays } from "@/auth/visibility";
-import { eventRequests, events, noticeRequests, notices, qaQuestions, qaResponses } from "@/db/content-schema";
+import { channelComments, channels, eventRequests, events, noticeRequests, notices, qaQuestions, qaResponses } from "@/db/content-schema";
 import { notifications } from "@/db/moderation-schema";
 import { communityUsers, profileReviews } from "@/db/schema";
 import { isTargetScreenImplemented } from "./target-screens";
@@ -44,6 +44,9 @@ export const stateOnlyMessages: Partial<Record<TargetState, string>> = {
 const questionTarget = alias(qaQuestions, "target_question");
 const responseTarget = alias(qaResponses, "target_response");
 const responseAuthor = alias(communityUsers, "target_response_author");
+const channelTarget = alias(channels, "target_channel");
+const commentTarget = alias(channelComments, "target_channel_comment");
+const commentChannel = alias(channels, "target_channel_comment_channel");
 
 /**
  * 通知と、対象の判定に使う列。対象の参照先を左結合して、通知1件につき1行で読む。
@@ -78,6 +81,16 @@ const notificationTargetColumns = {
   eventAuthorId: events.authorId,
   profileReviewUserId: profileReviews.userId,
   profileUserId: notifications.profileUserId,
+  channelId: channelTarget.id,
+  channelCreatorId: channelTarget.creatorId,
+  channelDeletedAt: channelTarget.deletedAt,
+  channelCommentId: commentTarget.id,
+  channelCommentAuthorId: commentTarget.authorId,
+  channelCommentDeletedAt: commentTarget.deletedAt,
+  commentChannelId: commentChannel.id,
+  commentChannelCreatorId: commentChannel.creatorId,
+  commentChannelHiddenAt: commentChannel.forcedHiddenAt,
+  commentChannelDeletedAt: commentChannel.deletedAt,
 };
 
 /** 通知を、対象の判定に必要な参照先と一緒に読むクエリー。条件・並び順は呼び出し側で付ける。 */
@@ -90,7 +103,10 @@ export function selectNotificationsWithTargets<T extends SelectedFields>(reader:
     .leftJoin(notices, eq(notices.id, noticeRequests.noticeId))
     .leftJoin(eventRequests, eq(eventRequests.id, notifications.eventRequestId))
     .leftJoin(events, eq(events.id, eventRequests.eventId))
-    .leftJoin(profileReviews, eq(profileReviews.id, notifications.profileReviewId));
+    .leftJoin(profileReviews, eq(profileReviews.id, notifications.profileReviewId))
+    .leftJoin(channelTarget, eq(channelTarget.id, notifications.channelId))
+    .leftJoin(commentTarget, eq(commentTarget.id, notifications.channelCommentId))
+    .leftJoin(commentChannel, eq(commentChannel.id, commentTarget.channelId));
 }
 
 /** `resolveNotificationTarget` が使う行。`selectNotificationsWithTargets` の結果を渡す。 */
@@ -118,6 +134,16 @@ export type NotificationTargetRow = {
   eventAuthorId: string | null;
   profileReviewUserId: string | null;
   profileUserId: string | null;
+  channelId: string | null;
+  channelCreatorId: string | null;
+  channelDeletedAt: Date | null;
+  channelCommentId: string | null;
+  channelCommentAuthorId: string | null;
+  channelCommentDeletedAt: Date | null;
+  commentChannelId: string | null;
+  commentChannelCreatorId: string | null;
+  commentChannelHiddenAt: Date | null;
+  commentChannelDeletedAt: Date | null;
 };
 
 const notAvailable: NavigationTarget = { state: "not_available", path: null };
@@ -145,6 +171,9 @@ const segment = encodeURIComponent;
  * - お知らせ・イベントの審査結果（宛先は申請者）：本人の申請履歴（NO-05／EV-05）。
  *   削除済みのお知らせは、保存期間内なら deleted、期限後は expired。
  * - プロフィールの審査結果・非表示（宛先は本人）：GE-02。
+ * - チャンネル・コメントの非表示（宛先は作成者・書き手本人）：CH-02。作成者は非表示中も自分のチャンネルを見られる。
+ *   コメントは、コメント自身か親チャンネルが削除済みなら deleted。親チャンネルが非表示で、書き手がその作成者でなければ
+ *   中身を見られないため hidden。
  *
  * 受信者と対象の所有者が一致しないなど、想定外の組み合わせは not_available とし、対象の状態を返さない。
  */
@@ -204,6 +233,18 @@ export function resolveNotificationTarget(viewer: Viewer, row: NotificationTarge
       return row.profileReviewUserId === viewer.userId ? available("/me/profile") : notAvailable;
     case "profile_hidden":
       return row.profileUserId === viewer.userId ? available("/me/profile") : notAvailable;
+    case "channel_hidden": {
+      if (row.channelId !== null) {
+        if (row.channelCreatorId !== viewer.userId) return notAvailable;
+        if (row.channelDeletedAt !== null) return stateOnly("deleted");
+        return available(`/channels/${segment(row.channelId)}`);
+      }
+      if (row.channelCommentId === null || row.commentChannelId === null) return notAvailable;
+      if (row.channelCommentAuthorId !== viewer.userId) return notAvailable;
+      if (row.channelCommentDeletedAt !== null || row.commentChannelDeletedAt !== null) return stateOnly("deleted");
+      if (row.commentChannelHiddenAt !== null && row.commentChannelCreatorId !== viewer.userId) return stateOnly("hidden");
+      return available(`/channels/${segment(row.commentChannelId)}?comment=${segment(row.channelCommentId)}`);
+    }
   }
 }
 

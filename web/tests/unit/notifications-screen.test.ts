@@ -65,7 +65,7 @@ describe("通知の文面", () => {
 
   it("すべての種類にラベルがある", () => {
     expect(Object.keys(kindLabels).sort()).toEqual([
-      "event_review_decided", "event_review_requested", "notice_review_decided", "notice_review_requested",
+      "channel_hidden", "event_review_decided", "event_review_requested", "notice_review_decided", "notice_review_requested",
       "profile_hidden", "profile_review_decided", "qa_answer_created", "qa_comment_created", "qa_hidden",
       "qa_reply_created",
     ]);
