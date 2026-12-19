@@ -6,7 +6,9 @@ import { uuid } from "@/api/request";
 import { ApiError, type PageInfo } from "@/api/response";
 import { htmlDateTime } from "@/app/html-date-time";
 import detailStyles from "@/app/me/notices/my-notices.module.css";
+import type { AccessReader, Viewer } from "@/auth/access";
 import type { ScreenSearchParams } from "@/auth/screen";
+import { loadCaseComment, readChannel } from "@/channels/reads";
 import { AdminAccessDenied } from "@/components/app-shell/AdminAccessDenied";
 import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAdminScreen } from "@/components/app-shell/screen";
@@ -41,6 +43,41 @@ const handoffLabels = {
   target_deleted: "対象の投稿を削除", subject_became_app_manager: "対象者にアプリ管理権限を付与",
 };
 
+/** 案件から非表示・復元できる対象の種類の、ボタンとダイアログでの名前（docs/DESIGN.md §9.15）。 */
+const postKinds = { question: "質問", response: "投稿", channel: "チャンネル", channel_comment: "コメント" } as const;
+
+/** 措置の可否と「対象を開く」のリンクに使う、閲覧者から見た対象の投稿。投稿でない対象と、削除済みの対象は null。 */
+async function loadPost(reader: AccessReader, viewer: Viewer, target: Awaited<ReturnType<typeof loadCase>>["target"]) {
+  if (target.sourceState === "deleted") return null;
+  switch (target.type) {
+    case "question": {
+      const post = await loadQuestion(reader, viewer, target.id);
+      return { type: target.type, path: `/questions/${target.id}`, version: post.version, capabilities: post.capabilities };
+    }
+    case "response": {
+      const post = await loadResponse(reader, viewer, target.id);
+      return {
+        type: target.type, path: `/questions/${post.questionId}#response-${post.id}`,
+        version: post.version, capabilities: post.capabilities,
+      };
+    }
+    case "channel": {
+      const post = await readChannel(reader, viewer, target.id);
+      return { type: target.type, path: `/channels/${target.id}`, version: post.version, capabilities: post.capabilities };
+    }
+    case "channel_comment": {
+      const post = await loadCaseComment(reader, viewer, target.id);
+      return {
+        // 親のチャンネルが非表示で、閲覧者がその中身を見られない（作成者がアプリ管理者）場合は、リンクだけを省く。
+        type: target.type, path: post.canOpen ? `/channels/${post.channelId}?comment=${post.id}` : null,
+        version: post.version, capabilities: post.capabilities,
+      };
+    }
+    default:
+      return null;
+  }
+}
+
 type History = Awaited<ReturnType<typeof listCaseActions>>["data"]["items"][number];
 type CursorField = "reportsCursor" | "actionsCursor" | "evidenceCursor" | "candidatesCursor";
 const sections: Record<CursorField, string> = {
@@ -69,6 +106,14 @@ function EvidenceContent({ evidence }: { evidence: Awaited<ReturnType<typeof loa
     );
   }
 
+  if (evidence.targetType === "channel" || evidence.targetType === "channel_comment") {
+    const writer = typeof content.writerLabel === "string" ? content.writerLabel : "表示名非公開";
+    const items = evidence.targetType === "channel"
+      ? [["チャンネル名", content.name], ["説明", content.description], ["作成者", writer]]
+      : [["書き手", writer], ["本文", content.body]];
+    return <EvidenceFacts items={items} />;
+  }
+
   const fields = content.fields && typeof content.fields === "object" ? content.fields as Record<string, unknown> : content;
   const role = content.baseRole === "student" || content.baseRole === "alumni" || content.baseRole === "staff"
     ? baseRoleLabels[content.baseRole] : null;
@@ -83,7 +128,11 @@ function EvidenceContent({ evidence }: { evidence: Awaited<ReturnType<typeof loa
       if (entry?.visibility === "members") values.push([label, entry.value]);
     }
   }
-  return <dl className={reportStyles.facts}>{values.map(([label, value]) => typeof label === "string" &&
+  return <EvidenceFacts items={values} />;
+}
+
+function EvidenceFacts({ items }: { items: unknown[][] }) {
+  return <dl className={reportStyles.facts}>{items.map(([label, value]) => typeof label === "string" &&
     (typeof value === "string" || typeof value === "number") ? (
       <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
     ) : null)}</dl>;
@@ -124,9 +173,7 @@ export default async function ReportCasePage({ params, searchParams }: {
           if (!(error instanceof ApiError) || error.code !== "NOT_FOUND") throw error;
         }
       }
-      const { target } = reportCase;
-      const post = target.sourceState !== "deleted" && target.type === "question" ? await loadQuestion(reader, current, target.id)
-        : target.sourceState !== "deleted" && target.type === "response" ? await loadResponse(reader, current, target.id) : null;
+      const post = await loadPost(reader, current, reportCase.target);
       return { reportCase, reports, actions, evidence, snapshot, candidates, post };
     }));
   } catch (error) {
@@ -158,16 +205,13 @@ export default async function ReportCasePage({ params, searchParams }: {
 
   const { reportCase, reports, actions, evidence, snapshot, candidates, post } = result;
   const { target } = reportCase;
-  const response = post && "questionId" in post ? post : null;
-  const targetPath = target.type === "question" ? `/questions/${target.id}`
-    : response ? `/questions/${response.questionId}#response-${response.id}`
-      : target.type === "profile" || target.type === "account" ? `/users/${encodeURIComponent(target.id)}` : null;
-  const canUseMeasure = reportCase.capabilities.canUpdate && post && post.version !== null
-    && (target.type === "question" || target.type === "response") && (post.capabilities.canHide || post.capabilities.canRestore);
+  const targetPath = post ? post.path
+    : target.type === "profile" || target.type === "account" ? `/users/${encodeURIComponent(target.id)}` : null;
+  const canUseMeasure = reportCase.capabilities.canUpdate && post && (post.capabilities.canHide || post.capabilities.canRestore);
   const listPath = view.get("tab") === "handoff" && viewer.roles.schoolManager ? "/admin/reports?tab=handoff" : "/admin/reports";
   const targetLinks = (
     <>
-      {targetPath && target.sourceState !== "deleted" ? <Link className={styles.itemLink} href={targetPath}>対象を開く</Link> : null}
+      {targetPath ? <Link className={styles.itemLink} href={targetPath}>対象を開く</Link> : null}
       {reportCase.capabilities.canUpdate ? (
         <Link className={styles.itemLink} href={`/admin/users/${encodeURIComponent(target.subjectUserId)}?sourceCaseId=${caseId}`}>
           対象者の管理を開く
@@ -192,14 +236,18 @@ export default async function ReportCasePage({ params, searchParams }: {
               {target.sourceState !== "public" ? <> <StatusBadge tone="warning">{target.sourceState === "deleted" ? "削除済み" : "非表示"}</StatusBadge></> : null}
             </dd></div>
             <div><dt>対象者ID</dt><dd>{target.subjectUserId}</dd></div>
+            {reportCase.anonymousWriter ? <div><dt>匿名の書き手</dt><dd>
+              {`匿名#${reportCase.anonymousWriter.alias} → ${reportCase.anonymousWriter.author.displayName}（${reportCase.anonymousWriter.author.userId}）`}
+              <span className={reportStyles.anonymousNote}>利用者には書き手を表示していません。</span>
+            </dd></div> : null}
             <div><dt>優先度</dt><dd>{casePriorityLabels[reportCase.priority]}</dd></div>
             <div><dt>担当者</dt><dd>{reportCase.assignee ? `${reportCase.assignee.displayName}（${reportCase.assignee.userId}）` : "未割当"}</dd></div>
             <div><dt>受付日時</dt><dd><time dateTime={htmlDateTime(reportCase.createdAt)}>{formatDateTime(reportCase.createdAt)}</time></dd></div>
             {reportCase.closedAt ? <div><dt>終了日時</dt><dd><time dateTime={htmlDateTime(reportCase.closedAt)}>{formatDateTime(reportCase.closedAt)}</time></dd></div> : null}
           </dl>
           <div className={reportStyles.targetActions}>
-            {canUseMeasure && post.version !== null && (target.type === "question" || target.type === "response") ? (
-              <VisibilityAction target={target.type} id={target.id} kind={target.type === "question" ? "質問" : "投稿"}
+            {canUseMeasure && post.version !== null ? (
+              <VisibilityAction target={post.type} id={target.id} kind={postKinds[post.type]}
                 version={post.version} visibility={post.capabilities.canHide ? "hidden" : "public"} sourceCaseId={caseId}>
                 {targetLinks}
               </VisibilityAction>

@@ -77,15 +77,18 @@ async function otherWritersCommentCount(reader: AccessReader, channelId: string,
  * myAlias は閲覧者本人の確保済みの記号で、ここでは記号を作らない。deletionImpact は同じスナップショットの件数。
  */
 export function loadChannel(database: Database, viewer: Viewer, channelId: string): Promise<ChannelView> {
-  return readSnapshot(database, async (reader) => {
-    const [row] = await selectChannels(reader).where(eq(channels.id, channelId));
-    if (!row) throw new ApiError("NOT_FOUND");
-    if (!canViewChannelContent(viewer, row)) return toChannelView(viewer, row, { myAlias: null, otherWritersCommentCount: null });
-    const own = row.creatorId !== null && row.creatorId === viewer.userId;
-    return toChannelView(viewer, row, {
-      myAlias: await findAlias(reader, channelId, viewer.userId),
-      otherWritersCommentCount: own ? await otherWritersCommentCount(reader, channelId, viewer.userId) : null,
-    });
+  return readSnapshot(database, (reader) => readChannel(reader, viewer, channelId));
+}
+
+/** `loadChannel` と同じ取得を、呼び出し側が始めた同じスナップショットの読み取りの中で行う（通報案件の詳細 AD-09）。 */
+export async function readChannel(reader: AccessReader, viewer: Viewer, channelId: string): Promise<ChannelView> {
+  const [row] = await selectChannels(reader).where(eq(channels.id, channelId));
+  if (!row) throw new ApiError("NOT_FOUND");
+  if (!canViewChannelContent(viewer, row)) return toChannelView(viewer, row, { myAlias: null, otherWritersCommentCount: null });
+  const own = row.creatorId !== null && row.creatorId === viewer.userId;
+  return toChannelView(viewer, row, {
+    myAlias: await findAlias(reader, channelId, viewer.userId),
+    otherWritersCommentCount: own ? await otherWritersCommentCount(reader, channelId, viewer.userId) : null,
   });
 }
 
@@ -157,6 +160,17 @@ export async function loadComment(reader: AccessReader, viewer: Viewer, commentI
   const [row] = await selectComments(reader).where(eq(channelComments.id, commentId));
   if (!row || !canViewParent(viewer, row)) throw new ApiError("NOT_FOUND");
   return toCommentView(viewer, row);
+}
+
+/**
+ * 通報案件の対象のコメント（AD-09）。案件を閲覧できることを確認した後に呼ぶ。非表示・復元の可否は、親のチャンネルの中身を
+ * 見られるかではなく、コメントの書き手で決まる（共通認可条件表 3.1節）。`canOpen` は、対象の画面（CH-02）で中身を見られるか。
+ */
+export async function loadCaseComment(reader: AccessReader, viewer: Viewer, commentId: string) {
+  const [row] = await selectComments(reader).where(eq(channelComments.id, commentId));
+  if (!row) throw new ApiError("NOT_FOUND");
+  const { id, channelId, version, capabilities } = toCommentView(viewer, row);
+  return { id, channelId, version, capabilities, canOpen: canViewParent(viewer, row) };
 }
 
 export const anonymousAliasParam = z.string().regex(/^[0-9a-f]{4}$/);
