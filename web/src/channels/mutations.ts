@@ -14,6 +14,7 @@ import { channelComments, channels } from "@/db/content-schema";
 import { reportCases } from "@/db/moderation-schema";
 import type { qaVisibilitySchema } from "@/qa/admin-mutations";
 import { ensureAlias } from "./aliases";
+import { canViewChannelContent, selectChannels } from "./views";
 import {
   channelNameKey, type aliasReservationSchema, type channelCommentCreateSchema, type channelCreateSchema,
   type channelDeletionSchema,
@@ -176,8 +177,10 @@ export function createComment(
       const [comment] = await tx.select({ channelId: channelComments.channelId, authorId: channelComments.authorId })
         .from(channelComments).where(eq(channelComments.id, resource.id));
       if (!comment || comment.channelId !== channelId || comment.authorId !== actorId) throw new ApiError("NOT_FOUND");
-      const [channel] = await readChannel(tx, channelId);
-      if (!channel || channel.deletedAt) throw new ApiError("NOT_FOUND");
+      // 再送でも現在の閲覧権限を確認する（API設計書 3節）。親チャンネルの中身を取得できなくなっていれば 404。
+      const viewer = requireActive(await loadAccessState(tx, actorId));
+      const [channel] = await selectChannels(tx).where(eq(channels.id, channelId));
+      if (!channel || !canViewChannelContent(viewer, channel)) throw new ApiError("NOT_FOUND");
     },
     async execute({ tx, now }) {
       const channel = await requireWritableChannel(tx, channelId);

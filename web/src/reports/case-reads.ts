@@ -182,7 +182,23 @@ export async function loadCaseEvidence(reader: AccessReader, viewer: Viewer, cas
     .where(and(authorized, eq(evidenceSnapshots.id, evidenceId)));
   if (!row) throw new ApiError("NOT_FOUND");
   return { id: row.id, capturedAt: row.capturedAt.toISOString(), targetType: row.targetType, sourceDeleted: parent.sourceDeleted,
-    retentionExpiresAt: row.expiresAt, content: row.content };
+    retentionExpiresAt: row.expiresAt, content: evidenceContent(row.targetType, row.content) };
+}
+
+/** EvidenceSnapshot.content として返す項目（API設計書 13節）。チャンネル・コメントは定義した項目だけを返す。 */
+const evidenceFields: Partial<Record<string, readonly string[]>> = {
+  channel: ["name", "description", "writerLabel"],
+  channel_comment: ["body", "writerLabel", "channelId"],
+};
+
+/**
+ * 保存した証拠から、応答に含める項目だけを取り出す。匿名の書き込みで保存した実際の書き手の利用者ID
+ * （anonymousWriterUserId）は返さない。実際の書き手は ReportCase.anonymousWriter で示す。
+ */
+function evidenceContent(targetType: string, content: Record<string, unknown>): Record<string, unknown> {
+  const fields = evidenceFields[targetType];
+  if (!fields) return content;
+  return Object.fromEntries(fields.filter((field) => Object.hasOwn(content, field)).map((field) => [field, content[field]]));
 }
 
 export async function listAssigneeCandidates(reader: AccessReader, viewer: Viewer, caseId: string, query: ItemQuery) {

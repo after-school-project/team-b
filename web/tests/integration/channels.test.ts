@@ -10,6 +10,11 @@ import { migrateDatabase } from "../../scripts/lib/database-management";
 import { POST as commentVisibilityRoute } from "../../src/app/api/v1/admin/channel-comments/[commentId]/visibility/route";
 import { GET as revealRoute } from "../../src/app/api/v1/admin/channels/[channelId]/anonymous-writers/[alias]/route";
 import { POST as channelVisibilityRoute } from "../../src/app/api/v1/admin/channels/[channelId]/visibility/route";
+import { GET as caseActionsRoute } from "../../src/app/api/v1/admin/report-cases/[caseId]/actions/route";
+import { GET as evidenceDetailRoute } from "../../src/app/api/v1/admin/report-cases/[caseId]/evidence/[evidenceId]/route";
+import { GET as evidenceListRoute } from "../../src/app/api/v1/admin/report-cases/[caseId]/evidence/route";
+import { POST as noteRoute } from "../../src/app/api/v1/admin/report-cases/[caseId]/notes/route";
+import { GET as submissionsRoute } from "../../src/app/api/v1/admin/report-cases/[caseId]/reports/route";
 import { GET as caseRoute } from "../../src/app/api/v1/admin/report-cases/[caseId]/route";
 import { POST as deleteCommentRoute } from "../../src/app/api/v1/channel-comments/[commentId]/deletion/route";
 import { GET as commentRoute } from "../../src/app/api/v1/channel-comments/[commentId]/route";
@@ -32,10 +37,13 @@ const origin = "https://school.example";
 const alice = "poc_s001";
 const bob = "poc_s002";
 const appManager = "poc_s_mgr";
+const otherAppManager = "poc_a_mgr";
 const school = "poc_school";
 const hiddenProfile = "poc_hidden";
 const reason = "利用者に公開できない内容を含むため";
-const users = [alice, bob, appManager, school, hiddenProfile];
+const users = [alice, bob, appManager, otherAppManager, school, hiddenProfile];
+const reportDetail = "通報の詳細（削除後はアプリ管理者に返さない）";
+const internalNote = "対応メモ（削除後はアプリ管理者に返さない）";
 
 let target: Awaited<ReturnType<typeof isolatedDatabase>>;
 let pool: Pool;
@@ -132,8 +140,41 @@ const api = {
     request(viewer, `/api/v1/admin/channels/${id}/anonymous-writers/${alias}`),
     { params: Promise.resolve({ channelId: id, alias }) })),
   report: async (viewer: string, type: string, id: string) => read(await reportRoute(
-    request(viewer, "/api/v1/reports", { target: { type, id }, reason: "harassment", confirmed: true }), {} as never)),
+    request(viewer, "/api/v1/reports", { target: { type, id }, reason: "harassment", detail: reportDetail, confirmed: true }),
+    {} as never)),
 };
+
+const caseParams = (caseId: string) => ({ params: Promise.resolve({ caseId }) });
+const casePath = (caseId: string, segment = "") => `/api/v1/admin/report-cases/${caseId}${segment}`;
+
+const cases = {
+  submissions: async (viewer: string, caseId: string) =>
+    read(await submissionsRoute(request(viewer, casePath(caseId, "/reports")), caseParams(caseId))),
+  actions: async (viewer: string, caseId: string) =>
+    read(await caseActionsRoute(request(viewer, casePath(caseId, "/actions")), caseParams(caseId))),
+  evidence: async (viewer: string, caseId: string) =>
+    read(await evidenceListRoute(request(viewer, casePath(caseId, "/evidence")), caseParams(caseId))),
+  evidenceDetail: async (viewer: string, caseId: string, evidenceId: string) => read(await evidenceDetailRoute(
+    request(viewer, casePath(caseId, `/evidence/${evidenceId}`)), { params: Promise.resolve({ caseId, evidenceId }) })),
+  note: async (viewer: string, caseId: string, expectedVersion: number) => read(await noteRoute(
+    request(viewer, casePath(caseId, "/notes"), { expectedVersion, note: internalNote }), caseParams(caseId))),
+};
+
+type CaseState = { id: string; version: number; assigneeId: string | null; handoffPending: boolean };
+
+/** 通報した対象の最新の案件。 */
+async function caseOf(column: "channel_id" | "channel_comment_id", targetId: string): Promise<CaseState> {
+  const { rows: [row] } = await target.client.query<CaseState>(`SELECT c.id, c.version, c.assignee_id AS "assigneeId",
+      c.handoff_pending AS "handoffPending" FROM report_cases c JOIN report_targets t ON t.id = c.target_id
+    WHERE t.${column} = $1 ORDER BY c.created_at DESC LIMIT 1`, [targetId]);
+  return row;
+}
+
+/** 案件を対応中にして、指定した管理者を担当にする。 */
+async function assignCase(caseId: string, username: string) {
+  await target.client.query("UPDATE report_cases SET status = 'in_progress', assignee_id = $2 WHERE id = $1",
+    [caseId, ids.get(username)]);
+}
 
 let sequence = 0;
 async function newChannel(viewer = alice, anonymous = false) {
@@ -432,5 +473,124 @@ describe("管理者の非表示・通報・通知", () => {
     expect(middle.body.data.items.map((item: { id: string }) => item.id)).toEqual([created[2], created[1]]);
     const both = await api.comments(alice, channelId, `?limit=2&anchorCommentId=${created[0]}&cursor=x`);
     expect(both.status).toBe(400);
+  });
+});
+
+describe("レビュー指摘の追加確認", () => {
+  it("書き込みの再送でも現在の閲覧権限を確認し、親が非表示になった後は 404", async () => {
+    const channelId = await newChannel(alice);
+    const key = randomUUID();
+    const body = { body: "非表示の前の書き込み", anonymous: false };
+    expect((await api.write(bob, channelId, body, key)).status).toBe(201);
+    const version = (await api.get(alice, channelId)).body.data.version;
+    expect((await api.hideChannel(school, channelId, { expectedVersion: version, visibility: "hidden", reason })).status).toBe(200);
+    const replayed = await api.write(bob, channelId, body, key);
+    expect(replayed.status).toBe(404);
+    expect(replayed.text).not.toContain(channelId);
+  });
+
+  it("親チャンネルの削除で、配下のコメントの案件は引継ぎ待ちになり、アプリ管理者に証拠・通報詳細・対応メモを返さない", async () => {
+    const channelId = await newChannel(alice);
+    const handed = await newComment(bob, channelId, false, "引継ぎの対象になるコメント");
+    const redacted = await newComment(bob, channelId, true, "削除後に伏せるコメント");
+    expect((await api.report(alice, "channel_comment", handed)).status).toBe(201);
+    expect((await api.report(alice, "channel_comment", redacted)).status).toBe(201);
+    const handedCase = await caseOf("channel_comment_id", handed);
+    await assignCase(handedCase.id, otherAppManager);
+    const redactedCase = await caseOf("channel_comment_id", redacted);
+    await assignCase(redactedCase.id, school);
+    expect((await cases.note(school, redactedCase.id, redactedCase.version)).status).toBe(200);
+    // 匿名の証拠に保存した実際の書き手の利用者IDは、証拠の応答に含めない（API設計書 13節 EvidenceSnapshot）。
+    const [evidence] = (await cases.evidence(school, redactedCase.id)).body.data.items;
+    const before = await cases.evidenceDetail(school, redactedCase.id, evidence.id);
+    expect(before.status).toBe(200);
+    expect(before.body.data.content).toEqual({
+      body: "削除後に伏せるコメント", writerLabel: expect.stringMatching(/^匿名#[0-9a-f]{4}$/), channelId,
+    });
+    expect(before.text).not.toContain(ids.get(bob));
+
+    const latest = (await api.get(alice, channelId)).body.data.version;
+    expect((await api.remove(alice, channelId, latest)).status).toBe(200);
+
+    expect(await caseOf("channel_comment_id", handed)).toMatchObject({ assigneeId: null, handoffPending: true });
+    const { rows: [handoff] } = await target.client.query<{ after_state: { trigger: string } }>(
+      "SELECT after_state FROM report_actions WHERE case_id = $1 AND action_type = 'handoff_started'", [handedCase.id]);
+    expect(handoff.after_state.trigger).toBe("target_deleted");
+    expect(await caseOf("channel_comment_id", redacted)).toMatchObject({ assigneeId: ids.get(school), handoffPending: false });
+
+    expect((await cases.evidenceDetail(school, redactedCase.id, evidence.id)).body.data).toMatchObject({ sourceDeleted: true });
+    expect((await cases.evidenceDetail(appManager, redactedCase.id, evidence.id)).status).toBe(404);
+    const submissions = await cases.submissions(appManager, redactedCase.id);
+    expect(submissions.status).toBe(200);
+    expect(submissions.body.data).toMatchObject({ items: [{ detail: null, detailRedacted: true }] });
+    expect(submissions.text).not.toContain(reportDetail);
+    const history = await cases.actions(appManager, redactedCase.id);
+    expect(history.body.data.items).toContainEqual(expect.objectContaining({ note: null, noteRedacted: true }));
+    expect(history.text).not.toContain(internalNote);
+  });
+
+  it("管理者の非表示では、アプリ管理者が担当する案件を引き継がない", async () => {
+    const channelId = await newChannel(alice);
+    const commentId = await newComment(bob, channelId);
+    expect((await api.report(alice, "channel_comment", commentId)).status).toBe(201);
+    const reported = await caseOf("channel_comment_id", commentId);
+    await assignCase(reported.id, otherAppManager);
+    const hidden = await api.hideComment(school, commentId,
+      { expectedVersion: 1, visibility: "hidden", reason, sourceCaseId: reported.id });
+    expect(hidden.status, hidden.text).toBe(200);
+    expect(await caseOf("channel_comment_id", commentId))
+      .toMatchObject({ assigneeId: ids.get(otherAppManager), handoffPending: false });
+    const { rows } = await target.client.query<{ action_type: string }>(
+      "SELECT action_type FROM report_actions WHERE case_id = $1 ORDER BY created_at", [reported.id]);
+    expect(rows.map((row) => row.action_type)).toContain("channel_hidden");
+    expect(rows.map((row) => row.action_type)).not.toContain("handoff_started");
+  });
+
+  it("既定のチャンネル本体は非表示にできず、配下のコメントは通報・非表示にできる", async () => {
+    const { rows: [builtin] } = await target.client.query<{ id: string; version: number }>(
+      "SELECT id, version FROM channels WHERE builtin_code = 'job_hunting'");
+    for (const manager of [school, appManager]) {
+      const refused = await api.hideChannel(manager, builtin.id, { expectedVersion: builtin.version, visibility: "hidden", reason });
+      expect(refused.status).toBe(404);
+    }
+    expect((await api.get(school, builtin.id)).body.data.capabilities).toMatchObject({ canHide: false, canReport: false });
+    const commentId = await newComment(bob, builtin.id);
+    expect((await api.report(alice, "channel_comment", commentId)).status).toBe(201);
+    expect((await api.hideComment(appManager, commentId, { expectedVersion: 1, visibility: "hidden", reason })).status).toBe(200);
+    expect((await api.comment(alice, commentId)).body.data.publicationState).toBe("hidden");
+  });
+
+  it("同じ名前の並行作成は、一方だけが成功し、他方は 422 duplicate", async () => {
+    const body = { name: `並行作成${randomUUID().slice(0, 8)}`, anonymous: false };
+    const results = await Promise.all([api.create(alice, body), api.create(bob, body)]);
+    expect(results.map((result) => result.status).sort()).toEqual([201, 422]);
+    const failed = results.find((result) => result.status === 422)!;
+    expect(failed.body.error?.fields).toEqual([expect.objectContaining({ path: "name", code: "duplicate" })]);
+    const { rows } = await target.client.query("SELECT 1 FROM channels WHERE name = $1", [body.name]);
+    expect(rows).toHaveLength(1);
+  });
+
+  it("一覧と件数から非表示・削除済みを除き、30日を過ぎたチャンネルも書き込めばアクティブに戻る", async () => {
+    const total = async () => (await api.list(bob, "?activity=active&limit=50")).body.meta?.page?.totalCount;
+    const before = await total();
+    const hidden = await newChannel(alice);
+    const deleted = await newChannel(alice);
+    expect(await total()).toBe(before! + 2);
+    expect((await api.hideChannel(school, hidden, { expectedVersion: 1, visibility: "hidden", reason })).status).toBe(200);
+    expect((await api.remove(alice, deleted, 1)).status).toBe(200);
+    expect(await total()).toBe(before);
+    const listed = (await api.list(bob, "?activity=active&limit=50")).body.data.items.map((item: { id: string }) => item.id);
+    expect(listed).not.toContain(hidden);
+    expect(listed).not.toContain(deleted);
+
+    const revived = await newChannel(alice);
+    await target.client.query("UPDATE channels SET created_at = now() - interval '40 days' WHERE id = $1", [revived]);
+    const inactive = async () => (await api.list(bob, "?activity=inactive&limit=50")).body.data.items
+      .map((item: { id: string }) => item.id);
+    expect(await inactive()).toContain(revived);
+    await newComment(bob, revived);
+    expect(await inactive()).not.toContain(revived);
+    const active = (await api.list(bob, "?activity=active&limit=50")).body.data.items.map((item: { id: string }) => item.id);
+    expect(active).toContain(revived);
   });
 });
