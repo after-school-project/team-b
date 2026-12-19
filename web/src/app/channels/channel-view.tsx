@@ -127,8 +127,9 @@ function Conversation({ channel, comments, past, targetId, now, canBeAnonymous, 
 
   async function posted(commentId: string, alias: string | null) {
     const message = alias ? `匿名#${alias} として書き込みました。` : "書き込みました。";
-    if (past) {
+    if (past || targetId) {
       // 過去のページを表示しているときは、間の書き込みが抜けるため、最新の書き込みを開き直す。
+      // 指定の書き込みが最新のページにあっても、書き込みが増えると取得し直したときに過去のページへ移るため、同じく開き直す。
       setFlash(message);
       router.push(`/channels/${channel.id}`);
       return;

@@ -179,6 +179,36 @@ test("過去の書き込みから匿名で書き込むと最新の表示へ移�
   await expect(toggle).not.toBeChecked();
 });
 
+test("指定した書き込みが最新のページから外れる境目で書き込んでも、間の書き込みが抜けない", async ({ page, baseURL }) => {
+  const { channelId, commentIds } = await createChannel(`${prefix}境目`, "poc_s001",
+    { comments: Array.from({ length: 50 }, (_, index) => ({ username: "poc_s001", body: `境目${index + 1}番` })) });
+  await signIn(page, baseURL!, "poc_s001");
+  await allowMutations(page, baseURL!);
+  await page.goto(`/channels/${channelId}?comment=${commentIds[0]}`);
+  await expect(page.locator(`#comment-${commentIds[0]}`)).toBeFocused();
+  await expect(page.getByRole("article")).toHaveCount(50);
+
+  // 開いている間に、ほかの利用者が51件目を書き込む。
+  const other = await page.context().browser()!.newContext({ baseURL });
+  const otherPage = await other.newPage();
+  await signIn(otherPage, baseURL!, "poc_a001");
+  const posted = await otherPage.request.post(`/api/v1/channels/${channelId}/comments`, {
+    headers: { Origin: canonicalOrigin ?? new URL(baseURL!).origin, "Idempotency-Key": randomUUID() },
+    data: { body: "ほかの人の51件目", anonymous: false },
+  });
+  expect(posted.ok()).toBe(true);
+  await other.close();
+
+  await page.getByRole("textbox", { name: /に書き込む$/ }).fill("自分の52件目");
+  await page.getByRole("button", { name: "送信" }).click();
+  await expect(page).toHaveURL(new RegExp(`/channels/${channelId}$`));
+  await expect(page.getByText("自分の52件目", { exact: true })).toBeInViewport();
+  await expect(page.getByText("ほかの人の51件目", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "以前の書き込みを表示" }).click();
+  await expect(page.getByRole("article")).toHaveCount(52);
+  await expect(page.getByText("境目1番", { exact: true })).toBeVisible();
+});
+
 test("匿名の書き手が誰かは、ほかの利用者の画面にも応答にも出ない", async ({ page, baseURL }) => {
   const writerId = await userIdOf("poc_s001");
   const { channelId, commentIds, aliasOf } = await createChannel(`${prefix}秘匿`, "poc_s001",
