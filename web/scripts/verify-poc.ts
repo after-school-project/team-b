@@ -34,7 +34,7 @@ async function main() {
     const tables = await client.query<{ count: number }>(
       "SELECT count(*)::int AS count FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'",
     );
-    if (tables.rows[0].count !== 31) throw new Error("schema_mismatch");
+    if (tables.rows[0].count !== 34) throw new Error("schema_mismatch");
     if (databaseOnly) {
       phase = "migrations";
       const migrations = await client.query<{ count: number }>("SELECT count(*)::int AS count FROM drizzle.__drizzle_migrations");
@@ -51,7 +51,7 @@ async function main() {
       phase = "round-trip";
       await verifyApplicationRoundTrip(client);
     }
-    console.info("PoC DB確認成功: TLS有効、31テーブル、書き込み・読み取り・後片付け成功。");
+    console.info("PoC DB確認成功: TLS有効、34テーブル、書き込み・読み取り・後片付け成功。");
     if (databaseOnly) console.info("ローカルから管理用接続を確認しました。Vercel上のアプリ用接続・認証設定は別途確認が必要です。");
   } catch {
     // ドライバー例外には接続先・SQL・秘密値が含まれる可能性がある。
