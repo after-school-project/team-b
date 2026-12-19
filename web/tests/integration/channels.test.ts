@@ -529,20 +529,23 @@ describe("レビュー指摘の追加確認", () => {
     expect(history.text).not.toContain(internalNote);
   });
 
-  it("管理者の非表示では、アプリ管理者が担当する案件を引き継がない", async () => {
+  it("担当のアプリ管理者が非表示にしても案件を引き継がず、その後も同じ担当者が対応を続けられる", async () => {
     const channelId = await newChannel(alice);
     const commentId = await newComment(bob, channelId);
     expect((await api.report(alice, "channel_comment", commentId)).status).toBe(201);
     const reported = await caseOf("channel_comment_id", commentId);
     await assignCase(reported.id, otherAppManager);
-    const hidden = await api.hideComment(school, commentId,
+    const hidden = await api.hideComment(otherAppManager, commentId,
       { expectedVersion: 1, visibility: "hidden", reason, sourceCaseId: reported.id });
     expect(hidden.status, hidden.text).toBe(200);
-    expect(await caseOf("channel_comment_id", commentId))
-      .toMatchObject({ assigneeId: ids.get(otherAppManager), handoffPending: false });
+    const after = await caseOf("channel_comment_id", commentId);
+    expect(after).toMatchObject({ assigneeId: ids.get(otherAppManager), handoffPending: false });
+    // 非表示の後も、同じ担当者が対応メモを追加できる。
+    const noted = await cases.note(otherAppManager, reported.id, after.version);
+    expect(noted.status, noted.text).toBe(200);
     const { rows } = await target.client.query<{ action_type: string }>(
       "SELECT action_type FROM report_actions WHERE case_id = $1 ORDER BY created_at", [reported.id]);
-    expect(rows.map((row) => row.action_type)).toContain("channel_hidden");
+    expect(rows.map((row) => row.action_type)).toEqual(expect.arrayContaining(["channel_hidden", "note_added"]));
     expect(rows.map((row) => row.action_type)).not.toContain("handoff_started");
   });
 
