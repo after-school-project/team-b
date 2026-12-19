@@ -43,6 +43,12 @@ async function submitReport(page: Page, heading: string, subject: string) {
   await expect(dialog).toHaveCount(0);
 }
 
+/** チャンネルの「…」から項目を選ぶ。 */
+async function select(page: Page, item: string) {
+  await page.getByRole("button", { name: "チャンネルのその他の操作" }).click();
+  await page.getByRole("button", { name: item, exact: true }).click();
+}
+
 /** 案件概要の非表示・復元のダイアログに理由を入れて確定する。 */
 async function changeVisibility(page: Page, button: string, confirm: "非表示にする" | "復元する", done: string) {
   await page.getByRole("button", { name: button, exact: true }).press("Enter");
@@ -177,7 +183,7 @@ test("匿名で作られたチャンネルを通報でき、案件から非表�
   for (const page of [reporter, admin]) await page.context().close();
 });
 
-test("ほかのアプリ管理者の非表示のチャンネルにあるコメントでも、アプリ管理者が案件を開ける", async ({ browser, baseURL }) => {
+test("ほかのアプリ管理者の非表示のチャンネルにあるコメントでも、アプリ管理者が案件から非表示・復元できる", async ({ browser, baseURL }) => {
   const { channelId, commentIds: [commentId] } = await createChannel(`${prefix}親非表示`, "poc_a_mgr",
     { comments: [{ username: "poc_s001", body: "親が非表示になる書き込み" }] });
   const reporter = await openAs(browser, baseURL!, "poc_a001");
@@ -189,8 +195,7 @@ test("ほかのアプリ管理者の非表示のチャンネルにあるコメ�
   const casePath = `/admin/reports/${await reportCaseIdOf(commentId, "channel_comment")}`;
   const school = await openAs(browser, baseURL!, "poc_school");
   await school.goto(`/channels/${channelId}`);
-  await school.getByRole("button", { name: "チャンネルのその他の操作" }).click();
-  await school.getByRole("button", { name: "チャンネルを非表示にする" }).click();
+  await select(school, "チャンネルを非表示にする");
   await school.getByRole("dialog").getByRole("textbox").fill("E2Eの確認用の理由");
   await school.getByRole("dialog").getByRole("button", { name: "非表示にする", exact: true }).click();
   await expect(school.getByText("このチャンネルには書き込めません。")).toBeVisible();
@@ -201,11 +206,44 @@ test("ほかのアプリ管理者の非表示のチャンネルにあるコメ�
   await expect(overview).toContainText("非表示");
   // 匿名でない対象には、匿名の書き手の行を出さない。
   await expect(overview.getByText("匿名の書き手")).toHaveCount(0);
+  // チャンネルの中身は見られないためリンクは出さないが、措置の可否は書き手で決まるため、親の復元の前に非表示にできる。
   await expect(overview.getByRole("link", { name: "対象を開く" })).toHaveCount(0);
-  await expect(overview.getByRole("button")).toHaveCount(0);
-  await expect(admin.getByRole("button", { name: "対応メモを追加" })).toBeVisible();
-  // チャンネルの中身を見られる学校管理者には、対象へのリンクを出す。
+  await changeVisibility(admin, "コメントを非表示にする", "非表示にする", "非表示にしました。");
+  await expect(admin.getByRole("region", { name: /^対応履歴/ })).toContainText("チャンネル・コメントを非表示");
+  await expect(overview.getByRole("button", { name: "コメントを復元する" })).toBeVisible();
+  await select(school, "チャンネルを復元する");
+  await school.getByRole("dialog").getByRole("button", { name: "復元する", exact: true }).click();
+  await expect(school.getByText("このチャンネルには書き込めません。")).toHaveCount(0);
+  await reporter.reload();
+  await expect(reporter.getByText("表示できないコメント")).toBeVisible();
+  await expect(reporter.getByText("親が非表示になる書き込み")).toHaveCount(0);
+  await admin.reload();
+  await expect(overview.getByRole("link", { name: "対象を開く" })).toBeVisible();
+  await changeVisibility(admin, "コメントを復元する", "復元する", "復元しました。");
+  await reporter.reload();
+  await expect(reporter.getByText("親が非表示になる書き込み")).toBeVisible();
   await school.goto(casePath);
   await expect(school.getByRole("link", { name: "対象を開く" })).toHaveAttribute("href", `/channels/${channelId}?comment=${commentId}`);
   for (const page of [reporter, school, admin]) await page.context().close();
+});
+
+test("プロフィールが非表示の書き手の公開中のコメントを、案件一覧で「非表示」と示さない", async ({ browser, baseURL }) => {
+  const { channelId, commentIds: [commentId] } = await createChannel(`${prefix}表示名`, "poc_s002",
+    { comments: [{ username: "poc_hidden", body: "公開中の書き込み" }] });
+  const reporter = await openAs(browser, baseURL!, "poc_a001");
+  await reporter.goto(`/channels/${channelId}`);
+  await reporter.getByRole("button", { name: /さんのコメントのその他の操作$/ }).click();
+  await reporter.getByRole("button", { name: "コメントを通報" }).click();
+  await submitReport(reporter, "コメントを通報", "公開中の書き込み");
+
+  const admin = await openAs(browser, baseURL!, "poc_s_mgr");
+  await admin.goto("/admin/reports?targetType=channel_comment");
+  const row = admin.locator(`a[href="/admin/reports/${await reportCaseIdOf(commentId, "channel_comment")}"]`);
+  await expect(row).toHaveText("表示名非公開");
+  await expect(row).toHaveAccessibleName("表示名非公開のチャンネルのコメント");
+  await row.click();
+  await changeVisibility(admin, "コメントを非表示にする", "非表示にする", "非表示にしました。");
+  await admin.goto("/admin/reports?targetType=channel_comment");
+  await expect(row).toHaveText("非表示");
+  for (const page of [reporter, admin]) await page.context().close();
 });

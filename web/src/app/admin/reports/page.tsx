@@ -123,8 +123,10 @@ export default async function ReportCasesPage({ searchParams }: { searchParams: 
                     const targetTypeLabel = reportTargetLabels[item.target.type];
                     const deleted = item.target.sourceState === "deleted";
                     const inChannel = item.target.type === "channel" || item.target.type === "channel_comment";
-                    // 非表示のチャンネル・コメントは、匿名の書き手の利用者IDを一覧に出さないよう、状態だけを示す（docs/DESIGN.md §9.15）。
-                    const title = item.target.label ?? (deleted ? "削除済み" : inChannel ? "非表示" : item.target.subjectUserId);
+                    // チャンネル・コメントは、匿名の書き手の利用者IDを一覧に出さないよう、IDの代わりに状態を示す（docs/DESIGN.md §9.15）。
+                    // 公開中で名前がないのは、書き手のプロフィールが非表示のとき。
+                    const title = item.target.label ?? (deleted ? "削除済み" : !inChannel ? item.target.subjectUserId
+                      : item.target.sourceState === "hidden" ? "非表示" : "表示名非公開");
                     return (
                       <AdminRow key={item.id} href={`${path}/${item.id}${handoffs ? "?tab=handoff" : ""}`} title={title}
                         linkLabel={deleted || (inChannel && !item.target.label) ? `${title}の${targetTypeLabel}` : undefined} badges={<>

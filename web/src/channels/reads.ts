@@ -162,6 +162,17 @@ export async function loadComment(reader: AccessReader, viewer: Viewer, commentI
   return toCommentView(viewer, row);
 }
 
+/**
+ * 通報案件の対象のコメント（AD-09）。案件を閲覧できることを確認した後に呼ぶ。非表示・復元の可否は、親のチャンネルの中身を
+ * 見られるかではなく、コメントの書き手で決まる（共通認可条件表 3.1節）。`canOpen` は、対象の画面（CH-02）で中身を見られるか。
+ */
+export async function loadCaseComment(reader: AccessReader, viewer: Viewer, commentId: string) {
+  const [row] = await selectComments(reader).where(eq(channelComments.id, commentId));
+  if (!row) throw new ApiError("NOT_FOUND");
+  const { id, channelId, version, capabilities } = toCommentView(viewer, row);
+  return { id, channelId, version, capabilities, canOpen: canViewParent(viewer, row) };
+}
+
 export const anonymousAliasParam = z.string().regex(/^[0-9a-f]{4}$/);
 
 export function parseRevealQuery(url: URL) {

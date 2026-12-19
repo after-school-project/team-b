@@ -8,7 +8,7 @@ import { htmlDateTime } from "@/app/html-date-time";
 import detailStyles from "@/app/me/notices/my-notices.module.css";
 import type { AccessReader, Viewer } from "@/auth/access";
 import type { ScreenSearchParams } from "@/auth/screen";
-import { loadComment, readChannel } from "@/channels/reads";
+import { loadCaseComment, readChannel } from "@/channels/reads";
 import { AdminAccessDenied } from "@/components/app-shell/AdminAccessDenied";
 import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAdminScreen } from "@/components/app-shell/screen";
@@ -46,7 +46,7 @@ const handoffLabels = {
 /** 案件から非表示・復元できる対象の種類の、ボタンとダイアログでの名前（docs/DESIGN.md §9.15）。 */
 const postKinds = { question: "質問", response: "投稿", channel: "チャンネル", channel_comment: "コメント" } as const;
 
-/** 措置の可否と「対象を開く」のリンクに使う、閲覧者から見た対象の投稿。投稿でない対象と、閲覧者が取得できない対象は null。 */
+/** 措置の可否と「対象を開く」のリンクに使う、閲覧者から見た対象の投稿。投稿でない対象と、削除済みの対象は null。 */
 async function loadPost(reader: AccessReader, viewer: Viewer, target: Awaited<ReturnType<typeof loadCase>>["target"]) {
   if (target.sourceState === "deleted") return null;
   switch (target.type) {
@@ -65,18 +65,14 @@ async function loadPost(reader: AccessReader, viewer: Viewer, target: Awaited<Re
       const post = await readChannel(reader, viewer, target.id);
       return { type: target.type, path: `/channels/${target.id}`, version: post.version, capabilities: post.capabilities };
     }
-    case "channel_comment":
-      try {
-        const post = await loadComment(reader, viewer, target.id);
-        return {
-          type: target.type, path: `/channels/${post.channelId}?comment=${post.id}`,
-          version: post.version, capabilities: post.capabilities,
-        };
-      } catch (error) {
-        // 親のチャンネルが非表示で、閲覧者がその中身を見られない（作成者がアプリ管理者）場合。案件そのものは閲覧・対応できる。
-        if (error instanceof ApiError && error.code === "NOT_FOUND") return null;
-        throw error;
-      }
+    case "channel_comment": {
+      const post = await loadCaseComment(reader, viewer, target.id);
+      return {
+        // 親のチャンネルが非表示で、閲覧者がその中身を見られない（作成者がアプリ管理者）場合は、リンクだけを省く。
+        type: target.type, path: post.canOpen ? `/channels/${post.channelId}?comment=${post.id}` : null,
+        version: post.version, capabilities: post.capabilities,
+      };
+    }
     default:
       return null;
   }
