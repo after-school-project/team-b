@@ -11,6 +11,11 @@ import {
 import { Button } from "@/components/ui";
 
 type Visibility = "hidden" | "public";
+/** 対象の種類（APIの resource.type）と、管理APIのパス。 */
+const targetPaths = {
+  question: "questions", response: "responses", channel: "channels", channel_comment: "channel-comments",
+} as const;
+type VisibilityTarget = keyof typeof targetPaths;
 type Reply = {
   data?: { resource: { type: string; id: string }; state: string; version: number };
   error?: { code: string; fields?: { path: string }[] };
@@ -21,9 +26,9 @@ export type VisibilityDialogProps = {
   onClose: () => void;
   /** 閉じた後のフォーカスの戻り先（「…」・ボタン）。 */
   returnFocus?: () => void;
-  target: "question" | "response";
+  target: VisibilityTarget;
   id: string;
-  /** 対象の種類の名前（質問・回答・コメント・返信・投稿）。 */
+  /** 対象の種類の名前（質問・回答・コメント・返信・投稿・チャンネル）。 */
   kind: string;
   version: number;
   /** 設定する公開状態。hidden は非表示にする、public は復元する。 */
@@ -37,7 +42,7 @@ export type VisibilityDialogProps = {
 };
 
 /**
- * 管理者による投稿の非表示・復元（QA-02・AD-09、API-AD-07・08。docs/DESIGN.md §9.4）。理由の入力欄を含むダイアログで確定する。
+ * 管理者による投稿の非表示・復元（QA-02・CH-02・AD-09、API-AD-07・08、API-ACH-01・02。docs/DESIGN.md §9.4）。理由の入力欄を含むダイアログで確定する。
  * 非表示は本人向け理由（必須。投稿者に通知する）、復元は復元理由（任意。監査ログに記録する）。
  * 変更の後は、画面の再取得（または `onChanged`）が終わるまで、古い版番号での送信を受け付けない。
  */
@@ -81,8 +86,7 @@ export function VisibilityDialog({
     const key = pending.current?.body === body ? pending.current.key : crypto.randomUUID();
     pending.current = { body, key };
     try {
-      const path = target === "question" ? "questions" : "responses";
-      const response = await fetch(`/api/v1/admin/${path}/${encodeURIComponent(id)}/visibility`, {
+      const response = await fetch(`/api/v1/admin/${targetPaths[target]}/${encodeURIComponent(id)}/visibility`, {
         method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": key }, body,
       });
       const result: Reply | null = await response.json().catch(() => null);
@@ -164,7 +168,7 @@ export function VisibilityDialog({
  * 非表示・復元のボタンとダイアログ。通報案件の詳細（AD-09）で使う。Q&A詳細は「その他の操作」（…）から `VisibilityDialog` を開く。
  */
 export function VisibilityAction({ target, id, kind, version, visibility, sourceCaseId, onChanged, children }: {
-  target: "question" | "response";
+  target: VisibilityTarget;
   id: string;
   kind: string;
   version: number;

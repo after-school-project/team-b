@@ -12,10 +12,11 @@ export type NavItem = {
   href: string;
 };
 
-/** 主要導線：ホーム／Q&A／お知らせ／イベント／卒業生検索（画面一覧設計書 §4）。 */
+/** 主要導線：ホーム／Q&A／チャンネル／お知らせ／イベント／卒業生検索（画面一覧設計書 §4、docs/DESIGN.md §7.3）。 */
 export const PRIMARY_NAV_ITEMS: readonly NavItem[] = [
   { screenId: "GE-01", label: "ホーム", href: "/" },
   { screenId: "QA-01", label: "Q&A", href: "/questions" },
+  { screenId: "CH-01", label: "チャンネル", href: "/channels" },
   { screenId: "NO-01", label: "お知らせ", href: "/notices" },
   { screenId: "EV-01", label: "イベント", href: "/events" },
   { screenId: "GE-04", label: "卒業生検索", href: "/alumni" },

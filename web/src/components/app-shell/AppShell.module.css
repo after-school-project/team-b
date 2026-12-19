@@ -520,6 +520,22 @@
   }
 }
 
+/* 主要メニューは6項目のため、幅960〜1199pxでは左右の余白を詰めて1行に収める（§7.3）。 */
+@media (min-width: 960px) and (max-width: 1199px) {
+  .navLink {
+    padding-inline: var(--space-2);
+  }
+
+  .navLink[aria-current]::after {
+    right: var(--space-2);
+    left: var(--space-2);
+  }
+
+  .primaryNav {
+    margin-right: var(--space-4);
+  }
+}
+
 /* ---------- 本文 ---------- */
 
 /*

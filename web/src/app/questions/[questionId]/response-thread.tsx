@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { flushSync } from "react-dom";
+import { excerpt } from "@/app/excerpt";
 import { htmlDateTime } from "@/app/html-date-time";
 import { noCapabilities } from "@/auth/capabilities";
 import { ChatIcon } from "@/components/icons/Icons";
@@ -74,13 +75,6 @@ function newer(shown: ResponseView, incoming: ResponseView): ResponseView {
   // 削除は元に戻せないため、削除済みと分かった投稿は、遅れて届いた削除前の応答で上書きしない。
   if (shown.publicationState === "deleted") return shown;
   return shown.version !== null && incoming.version !== null && shown.version > incoming.version ? shown : incoming;
-}
-
-/** 削除の確認・通報に示す本文の冒頭。改行をまとめ、長い本文は省略する。 */
-function excerpt(markdown: string): string {
-  const text = markdown.replace(/\s+/g, " ").trim();
-  const characters = [...text];
-  return characters.length > 60 ? `${characters.slice(0, 60).join("")}…` : text;
 }
 
 /** 要素へフォーカスを移す。画面を描き直した後に移すため、次の描画まで待つ。 */
