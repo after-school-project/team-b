@@ -1,0 +1,841 @@
+/*
+ * CH-01〜03 チャンネル（docs/DESIGN.md §9.22）。Q&A詳細（QA-02）と同じく白い面を画面の幅いっぱいに敷き、中身の端はヘッダーの端にそろえる。
+ * 書き込みを読む場所をできるだけ広く取るため、ページの見出しの帯（PageHeader）は使わない。
+ * - 幅960px以上：左に一覧（ヘッダーの下に固定し、長いときは一覧だけをスクロール）、右にチャンネル。
+ * - 狭い画面：/channels は一覧だけ、/channels/<id> はチャンネルだけを出す。
+ */
+
+.layout {
+  --page-gutter: var(--space-4);
+
+  min-height: calc(100dvh - var(--header-height));
+  padding: 0 max(var(--page-gutter), calc((100% - var(--layout-max-width)) / 2 + var(--page-gutter)));
+  background: var(--color-surface);
+}
+
+.list,
+.main {
+  min-width: 0;
+}
+
+.hasChannel .list {
+  display: none;
+}
+
+.noChannel .main {
+  padding-bottom: var(--space-16);
+}
+
+@media (min-width: 960px) {
+  .layout {
+    --page-gutter: var(--space-8);
+
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
+
+  .hasChannel .list {
+    display: block;
+  }
+
+  .list {
+    position: sticky;
+    top: var(--header-height);
+    align-self: start;
+    max-height: calc(100dvh - var(--header-height));
+    overflow-y: auto;
+    padding-right: var(--space-4);
+    border-right: 1px solid var(--color-border);
+    overscroll-behavior: contain;
+  }
+
+  .main {
+    padding-left: var(--space-8);
+  }
+
+  .noChannel .main {
+    padding-top: var(--space-8);
+  }
+}
+
+/* ---------- 一覧 ---------- */
+
+.listInner {
+  padding: var(--space-4) 0 var(--space-8);
+}
+
+.listHead {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.listTitle {
+  margin: 0;
+  color: var(--color-heading);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.rows {
+  display: grid;
+  /* 長い名前で列が広がると、右端の時刻が切れるため、一覧の幅に収める。 */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 一覧の行。名前と最後の書き込みの時刻の1行。押せる範囲は行全体。 */
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--control-min-size);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-control);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.row:hover {
+  background: var(--color-surface-subtle);
+}
+
+/*
+ * 開いているチャンネル。案内の背景に枠線（白に対して 5.92:1）を付け、見た目でも現在地が分かるようにする（2026-12-19 承認者の決定）。
+ * 枠線の分だけ余白を減らし、ほかの行と文字の位置をそろえる。
+ */
+.row[aria-current="page"] {
+  padding-inline: calc(var(--space-3) - 1px);
+  border: 1px solid var(--color-info);
+  background: var(--color-info-bg);
+}
+
+.rowHash {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.rowName {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--color-heading);
+  font-size: 15px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowTime {
+  flex: none;
+  margin-left: auto;
+  padding-left: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.inactive {
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+
+.inactiveSummary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-min-size);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-control);
+  color: var(--color-heading);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.inactiveSummary:hover {
+  background: var(--color-surface-subtle);
+}
+
+.count {
+  min-width: 24px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  color: var(--color-text-muted);
+  background: var(--color-neutral-bg);
+  font-size: 12px;
+  text-align: center;
+}
+
+.inactiveLead {
+  margin: var(--space-1) var(--space-3) 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+/* 幅960px以上でチャンネルを選んでいないときの案内。狭い画面では一覧だけを出すため隠す。 */
+.pickHint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+
+@media (max-width: 959px) {
+  .noChannel .main {
+    display: none;
+  }
+}
+
+/* ---------- チャンネル ---------- */
+
+.channel {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - var(--header-height));
+}
+
+.backBar {
+  margin: var(--space-2) 0 0;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-min-size);
+  color: var(--color-heading);
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.back:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+@media (min-width: 960px) {
+  .backBar {
+    display: none;
+  }
+}
+
+/* 見出し：名前と説明を1行に並べ、操作は右端のアイコン2つだけにする。狭い画面では説明を名前の下の1行にする。 */
+.channelHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+@media (min-width: 960px) {
+  .channelHead {
+    padding-top: var(--space-4);
+  }
+}
+
+.channelHeadText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+@media (min-width: 768px) {
+  .channelHeadText {
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--space-3);
+  }
+}
+
+.channelTitle {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  margin: 0;
+  color: var(--color-heading);
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.titleHash {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.channelDescription {
+  overflow: hidden;
+  min-width: 0;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.infoButton {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--control-min-size);
+  height: var(--control-min-size);
+  border: 0;
+  border-radius: 50%;
+  color: var(--color-text-muted);
+  background: transparent;
+  cursor: pointer;
+}
+
+.infoButton:hover,
+.infoButton[aria-expanded="true"] {
+  color: var(--color-heading);
+  background: var(--color-surface-subtle);
+}
+
+.channelInfo {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-subtle);
+  font-size: 14px;
+}
+
+.channelInfo div {
+  display: grid;
+  grid-template-columns: 3em minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.channelInfo dt {
+  color: var(--color-text-muted);
+  font-weight: 700;
+}
+
+.channelInfo dd {
+  margin: 0;
+  line-height: 1.7;
+}
+
+.hiddenNote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-card);
+  color: var(--color-text-muted);
+  background: var(--color-neutral-bg);
+  font-size: 13px;
+}
+
+.statusNote {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+  color: var(--color-success);
+  background: var(--color-success-bg);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.statusEmpty {
+  margin: 0;
+}
+
+.threadTitle {
+  margin: 0;
+}
+
+/* 「さらに表示」「以前の書き込みを表示」「最新の書き込みを表示」。 */
+.more {
+  margin: var(--space-3) 0;
+  text-align: center;
+}
+
+.loadError,
+.composerNotice {
+  margin: var(--space-3) 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-card);
+  color: var(--color-danger);
+  background: var(--color-danger-bg);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.composerNotice {
+  margin-top: 0;
+}
+
+.composerNotice p {
+  margin: 0 0 var(--space-2);
+}
+
+.empty {
+  flex: 1;
+  margin: 0;
+  padding: var(--space-12) 0;
+  color: var(--color-text-muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+/* 書き込みの一覧。日付が変わるところに区切りを入れる。 */
+.days {
+  flex: 1;
+  margin: 0;
+  padding: var(--space-2) 0 var(--space-4);
+  list-style: none;
+}
+
+.day {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-4) 0 var(--space-1);
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.day::before,
+.day::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--color-border);
+}
+
+/*
+ * 書き込み。同じ人の続きの書き込みは、名前・アイコン・時刻を省いて本文だけを詰めて並べる。
+ * 「…」は右上に重ね、本文の右に「…」の分の余白を取る。
+ */
+.comment {
+  position: relative;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: 1px 0;
+  border-radius: var(--radius-control);
+}
+
+.groupStart {
+  margin-top: var(--space-3);
+}
+
+.comment:focus {
+  outline: none;
+}
+
+.targeted {
+  background: var(--color-info-bg);
+  box-shadow: 0 0 0 var(--space-2) var(--color-info-bg);
+}
+
+.anonAvatar {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px dashed var(--color-control-border);
+  border-radius: 50%;
+  color: var(--color-text-muted);
+  background: var(--color-neutral-bg);
+}
+
+.commentMain {
+  min-width: 0;
+  padding-right: 36px;
+}
+
+.commentMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  min-width: 0;
+  margin: 0;
+}
+
+.writerLink {
+  color: var(--color-heading);
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.writerLink:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.anonName {
+  color: var(--color-heading);
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.you {
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.commentTime {
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+/* 続きの書き込みの時刻。アイコンの列に置き、マウスを乗せたとき・フォーカスしたときだけ出す。 */
+.gutterTime {
+  padding-top: 3px;
+  color: var(--color-text-muted);
+  font-size: 11px;
+  text-align: center;
+  opacity: 0;
+}
+
+.comment:hover .gutterTime,
+.comment:focus-within .gutterTime {
+  opacity: 1;
+}
+
+.commentBody {
+  font-size: 15px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+
+.commentBody p {
+  margin: 0;
+}
+
+.externalLink {
+  color: var(--color-link);
+  text-underline-offset: 3px;
+}
+
+.externalLink svg {
+  margin-left: 2px;
+  vertical-align: -2px;
+}
+
+/* 削除・非表示の跡。札や点線の丸は使わず、控えめな1行の文字にする。 */
+.gone {
+  grid-column: 2;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+/* 「…」。タッチの画面では常に出す（薄い色）。マウスのある画面では、乗せたとき・フォーカスしたときだけ出す。 */
+.commentMore {
+  position: absolute;
+  top: -10px;
+  right: -8px;
+  color: var(--color-text-muted);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .comment:hover {
+    background: var(--color-surface-subtle);
+    box-shadow: 0 0 0 var(--space-1) var(--color-surface-subtle);
+  }
+
+  .commentMore {
+    opacity: 0;
+  }
+
+  .comment:hover .commentMore,
+  .comment:focus-within .commentMore {
+    opacity: 1;
+  }
+}
+
+/* ---------- 入力欄（画面の下に固定。匿名の切り替え・1行から伸びる入力欄・送信を1列に並べる） ---------- */
+
+.composer {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin: 0 calc(var(--space-4) * -1);
+  padding: var(--space-2) var(--space-4) var(--space-3);
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+@media (min-width: 960px) {
+  .composer {
+    margin: 0;
+    padding-inline: 0;
+  }
+}
+
+.composerRow {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+/* 匿名のスイッチ。つまみの位置・色・「オン／オフ」の文字で状態を示す（色だけに頼らない）。 */
+.switch {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-min-size);
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--color-heading);
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.switchTrack {
+  position: relative;
+  width: 40px;
+  height: 24px;
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  transition: background-color var(--duration-fast) ease, border-color var(--duration-fast) ease;
+}
+
+.switchThumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--color-control-border);
+  transition: transform var(--duration-fast) ease, background-color var(--duration-fast) ease;
+}
+
+.switch[aria-checked="true"] .switchTrack {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+}
+
+.switch[aria-checked="true"] .switchThumb {
+  background: var(--color-on-primary);
+  transform: translateX(16px);
+}
+
+.switchState {
+  min-width: 2em;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.switch[aria-checked="true"] .switchState {
+  color: var(--color-heading);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switchTrack,
+  .switchThumb {
+    transition: none;
+  }
+}
+
+/* 匿名がオンのときは入力欄の枠も変える（エラーのときはエラーの枠を優先する）。 */
+.composerAnon .composerInput:not([aria-invalid="true"]) {
+  border-style: dashed;
+  border-color: var(--color-info);
+}
+
+/* 共通の入力欄の指定（高さ・余白・伸縮のつまみ）より優先させるため、行の中の指定にする。 */
+.composerRow .composerInput {
+  flex: 1;
+  min-height: var(--control-min-size);
+  max-height: 160px;
+  padding-block: 10px;
+  font-size: 16px;
+  line-height: 1.5;
+  resize: none;
+}
+
+.send {
+  flex: none;
+}
+
+.composerFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+  margin-top: var(--space-1);
+}
+
+.counter {
+  margin: 0 0 0 auto;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.counterOver {
+  color: var(--color-danger);
+  font-weight: 700;
+}
+
+.composerHint:empty {
+  display: none;
+}
+
+.composerHint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-min-size);
+  color: var(--color-heading);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.checkbox input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--color-primary);
+}
+
+.unavailable,
+.composerUnavailable {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+  color: var(--color-text-muted);
+  background: var(--color-neutral-bg);
+  font-size: 14px;
+}
+
+.composerUnavailable {
+  margin-bottom: var(--space-6);
+}
+
+/* ---------- 表示できないチャンネル ---------- */
+
+.withheldTitle {
+  margin: var(--space-4) 0 0;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+@media (min-width: 960px) {
+  .withheldTitle {
+    margin-top: var(--space-8);
+  }
+}
+
+.withheldChannel {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  padding: 20px;
+  border: 1px dashed var(--color-control-border);
+  border-radius: var(--radius-card);
+  color: var(--color-text-muted);
+  background: var(--color-neutral-bg);
+}
+
+.withheldChannel p {
+  margin: 0;
+}
+
+.listTitle:focus,
+.channelTitle:focus {
+  outline: none;
+}
+
+/* 折りたたみの開閉の印（summary を flex にすると標準の印が消えるため）。 */
+.inactiveSummary {
+  list-style: none;
+}
+
+.inactiveSummary::-webkit-details-marker {
+  display: none;
+}
+
+.inactiveChevron {
+  flex: none;
+  color: var(--color-text-muted);
+  transition: transform var(--duration-fast) ease;
+}
+
+.inactive[open] .inactiveChevron {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inactiveChevron {
+    transition: none;
+  }
+}
+
+/* キーボードで移動したとき、フォーカスした操作が下に固定した入力欄に隠れないようにする。 */
+.days :is(a, button) {
+  scroll-margin-bottom: 220px;
+}
+
+/* 匿名の書き手の確認（学校管理者だけ）。結果の項目。 */
+.reveal {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.revealFacts {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-subtle);
+  font-size: 15px;
+}
+
+.revealFacts div {
+  display: grid;
+  grid-template-columns: 6em minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.revealFacts dt {
+  color: var(--color-text-muted);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.revealFacts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

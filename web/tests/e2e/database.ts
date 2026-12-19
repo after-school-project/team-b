@@ -475,3 +475,53 @@ export async function makeNotificationsUnavailable(marker: string, otherUsername
 export async function removeNotifications(marker: string) {
   await withDatabase((client) => client.query("DELETE FROM notifications WHERE event_key LIKE $1", [`e2e-notification:${marker}:%`]));
 }
+
+type NewChannelComment = { username: string; body: string; anonymous?: boolean };
+
+/**
+ * 利用者が作ったチャンネルを、作成者を `username`、コメントを渡した順に古い順で作る。匿名の書き手には、チャンネル内の記号も確保する。
+ * チャンネルの表はアプリ用ロールで行を消せないため、終わったら `retireChannels` で削除済みにする。
+ */
+export async function createChannel(name: string, username: string, { anonymous = false, hidden = false, comments = [] }: {
+  anonymous?: boolean; hidden?: boolean; comments?: NewChannelComment[];
+} = {}): Promise<{ channelId: string; commentIds: string[]; aliasOf: (username: string) => string }> {
+  const userIds = new Map<string, string>();
+  for (const key of new Set([username, ...comments.map((comment) => comment.username)])) userIds.set(key, await userIdOf(key));
+  const anonymousUsers = new Set([...(anonymous ? [username] : []),
+    ...comments.filter((comment) => comment.anonymous).map((comment) => comment.username)]);
+  return withDatabase(async (client) => {
+    await client.query("BEGIN");
+    const channel = await client.query<{ id: string }>(
+      `INSERT INTO channels (creator_id, creator_anonymous, name, name_key, created_at, last_commented_at, forced_hidden_at)
+      VALUES ($1, $2, $3, lower($3), now() - interval '1 day', CASE WHEN $4 > 0 THEN now() END, CASE WHEN $5 THEN now() END) RETURNING id`,
+      [userIds.get(username), anonymous, name, comments.length, hidden]);
+    const channelId = channel.rows[0].id;
+    const aliases = new Map<string, string>();
+    for (const key of anonymousUsers) {
+      const { rows } = await client.query<{ alias: string }>(
+        `INSERT INTO channel_aliases (channel_id, user_id, alias)
+        VALUES ($1, $2, substr(md5(gen_random_uuid()::text), 1, 4)) RETURNING alias`, [channelId, userIds.get(key)]);
+      aliases.set(key, rows[0].alias);
+    }
+    const commentIds: string[] = [];
+    for (const [index, comment] of comments.entries()) {
+      const { rows } = await client.query<{ id: string }>(
+        `INSERT INTO channel_comments (channel_id, author_id, anonymous, body, created_at)
+        VALUES ($1, $2, $3, $4, now() - make_interval(secs => $5)) RETURNING id`,
+        [channelId, userIds.get(comment.username), comment.anonymous ?? false, comment.body, comments.length - index]);
+      commentIds.push(rows[0].id);
+    }
+    await client.query("COMMIT");
+    return { channelId, commentIds, aliasOf: (key: string) => aliases.get(key)! };
+  });
+}
+
+/** 名前が `prefix` で始まるチャンネルを削除済みにして一覧から外し、そのチャンネルの通知を消す。 */
+export async function retireChannels(prefix: string) {
+  await withDatabase(async (client) => {
+    const ids = "SELECT id FROM channels WHERE left(name, length($1)) = $1 AND builtin_code IS NULL";
+    await client.query(`DELETE FROM notifications WHERE channel_id IN (${ids})
+      OR channel_comment_id IN (SELECT id FROM channel_comments WHERE channel_id IN (${ids}))`, [prefix]);
+    await client.query(`UPDATE channels SET deleted_at = now() WHERE deleted_at IS NULL AND id IN (${ids})`, [prefix]);
+  });
+}

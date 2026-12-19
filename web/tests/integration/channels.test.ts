@@ -23,6 +23,7 @@ import { GET as commentsRoute, POST as writeRoute } from "../../src/app/api/v1/c
 import { POST as deleteChannelRoute } from "../../src/app/api/v1/channels/[channelId]/deletion/route";
 import { GET as channelRoute } from "../../src/app/api/v1/channels/[channelId]/route";
 import { GET as listRoute, POST as createRoute } from "../../src/app/api/v1/channels/route";
+import { GET as notificationTargetRoute } from "../../src/app/api/v1/notifications/[notificationId]/target/route";
 import { GET as notificationsRoute } from "../../src/app/api/v1/notifications/route";
 import { POST as reportRoute } from "../../src/app/api/v1/reports/route";
 import { endPool, isolatedDatabase } from "./isolated-database";
@@ -415,9 +416,12 @@ describe("管理者の非表示・通報・通知", () => {
     expect(await auditCount()).toBe(audits + 1);
     const notifications = await read(await notificationsRoute(request(bob, "/api/v1/notifications"), {} as never));
     const notice = notifications.body.data.items.find((item: { kind: string }) => item.kind === "channel_hidden");
-    // CH-02 の画面は Issue #157 の画面のPRで作るため、遷移先はまだ not_available。
-    expect(notice).toMatchObject({ targetState: "not_available" });
+    // 通知を開くと、CH-02 の対象のコメントへ移る。一覧の応答には、対象のIDを含めない。
+    expect(notice).toMatchObject({ targetState: "available" });
     expect(notifications.text).not.toContain(channelId);
+    const opened = await read(await notificationTargetRoute(request(bob, `/api/v1/notifications/${notice.id}/target`),
+      { params: Promise.resolve({ notificationId: notice.id }) }));
+    expect(opened.body.data).toEqual({ state: "available", path: `/channels/${channelId}?comment=${commentId}` });
     // 非表示のコメントは、一般利用者には本文を返さない。書き手本人は見られる。
     expect((await api.comment(alice, commentId)).body.data).toMatchObject({ publicationState: "hidden", body: null, writer: null });
     expect((await api.comment(bob, commentId)).body.data.body).not.toBeNull();

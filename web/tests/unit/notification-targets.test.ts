@@ -245,9 +245,9 @@ describe("遷移先の画面の実装状況", () => {
     }
   });
 
-  it("現時点で、遷移先の画面がないのはチャンネルの非表示だけ（CH-02 は Issue #157 の画面のPRで作る）", () => {
+  it("通知の遷移先の画面は、すべて実装済みである", () => {
     expect(Object.keys(targetScreenRoutes).filter((kind) => !isTargetScreenImplemented(kind as keyof typeof targetScreenRoutes)).sort())
-      .toEqual(["channel_hidden"]);
+      .toEqual([]);
   });
 
   it("遷移できない状態は、画面の実装状況にかかわらずそのまま返す", () => {

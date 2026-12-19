@@ -1,14 +1,11 @@
 import { z } from "zod";
 import { confirmed, expectedVersion, isBlank } from "@/api/request";
+import { channelCommentMaxLength, channelDescriptionMaxLength, channelNameMaxLength } from "./limits";
 
 /**
  * チャンネルの入力（API設計書 19節「入力」、API-DEC-07）。文字数はUnicodeのコードポイントで数え、
  * NUL・単独のサロゲートを拒否する（3節の共通型と同じ）。
  */
-
-export const channelNameMaxLength = 20;
-export const channelDescriptionMaxLength = 100;
-export const channelCommentMaxLength = 500;
 
 const storableText = z.string().refine((value) => value.isWellFormed() && !value.includes("\0"));
 const lineBreak = /[\r\n\u2028\u2029]/;
