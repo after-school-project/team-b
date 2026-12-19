@@ -417,7 +417,7 @@ describe("管理者の非表示・通報・通知", () => {
     const notifications = await read(await notificationsRoute(request(bob, "/api/v1/notifications"), {} as never));
     const notice = notifications.body.data.items.find((item: { kind: string }) => item.kind === "channel_hidden");
     // 通知を開くと、CH-02 の対象のコメントへ移る。一覧の応答には、対象のIDを含めない。
-    expect(notice).toMatchObject({ targetState: "available" });
+    expect(notice).toMatchObject({ targetState: "available", message: expect.stringContaining(reason) });
     expect(notifications.text).not.toContain(channelId);
     const opened = await read(await notificationTargetRoute(request(bob, `/api/v1/notifications/${notice.id}/target`),
       { params: Promise.resolve({ notificationId: notice.id }) }));
@@ -599,5 +599,176 @@ describe("レビュー指摘の追加確認", () => {
     expect(await inactive()).not.toContain(revived);
     const active = (await api.list(bob, "?activity=active&limit=50")).body.data.items.map((item: { id: string }) => item.id);
     expect(active).toContain(revived);
+  });
+});
+
+describe("受入条件の追加確認（Issue #157 AC-01〜AC-04）", () => {
+  /** 利用者の状態を変えて確認し、終わったら必ず元に戻す。 */
+  async function withUserState(
+    username: string, column: "account_status" | "profile_state", value: string, restore: string, check: () => Promise<void>,
+  ) {
+    const set = (state: string) =>
+      target.client.query(`UPDATE community_users SET ${column} = $2 WHERE user_id = $1`, [ids.get(username), state]);
+    await set(value);
+    try { await check(); } finally { await set(restore); }
+  }
+
+  it("停止中は本人削除・管理操作を含むすべてのチャンネルAPIと通報が 403 ACCOUNT_SUSPENDED で、何も変わらない", async () => {
+    const channelId = await newChannel(bob);
+    const commentId = await newComment(bob, channelId, true);
+    const alias = (await api.comment(alice, commentId)).body.data.writer.alias;
+    const version = (await api.get(bob, channelId)).body.data.version;
+    const hide = { expectedVersion: 1, visibility: "hidden", reason };
+    const expectSuspended = async (username: string, calls: Record<string, () => ReturnType<typeof api.get>>) =>
+      withUserState(username, "account_status", "suspended", "active", async () => {
+        for (const [name, call] of Object.entries(calls)) {
+          const response = await call();
+          expect([name, response.status, response.body.error?.code]).toEqual([name, 403, "ACCOUNT_SUSPENDED"]);
+        }
+      });
+    await expectSuspended(bob, {
+      "API-CH-01": () => api.list(bob),
+      "API-CH-02": () => api.create(bob, { name: "停止中の作成", anonymous: false }),
+      "API-CH-03": () => api.get(bob, channelId),
+      "API-CH-04": () => api.remove(bob, channelId, version),
+      "API-CH-05": () => api.comments(bob, channelId),
+      "API-CH-06": () => api.write(bob, channelId, { body: "停止中の書き込み", anonymous: false }),
+      "API-CH-07": () => api.removeComment(bob, commentId, 1),
+      "API-CH-08": () => api.comment(bob, commentId),
+      "API-CH-09": () => api.reserve(bob, channelId),
+    });
+    await expectSuspended(alice, { 通報: () => api.report(alice, "channel_comment", commentId) });
+    await expectSuspended(appManager, {
+      "API-ACH-01": () => api.hideChannel(appManager, channelId, { ...hide, expectedVersion: version }),
+      "API-ACH-02": () => api.hideComment(appManager, commentId, hide),
+    });
+    await expectSuspended(school, { "API-ACH-03": () => api.reveal(school, channelId, alias) });
+    expect((await api.get(bob, channelId)).body.data).toMatchObject({ publicationState: "public", version });
+    expect((await api.comments(bob, channelId)).body.data.items)
+      .toEqual([expect.objectContaining({ id: commentId, publicationState: "public", version: 1 })]);
+  });
+
+  it("プロフィール非表示中は作成・書き込み・記号の確保を拒否し、自分のコメントとチャンネルは削除できる", async () => {
+    const channelId = await newChannel(bob);
+    const commentId = await newComment(bob, channelId);
+    await withUserState(bob, "profile_state", "hidden", "public", async () => {
+      for (const response of [
+        await api.create(bob, { name: "非表示中の作成2", anonymous: false }),
+        await api.write(bob, channelId, { body: "非表示中の書き込み", anonymous: false }),
+        await api.reserve(bob, channelId),
+      ]) expect([response.status, response.body.error?.code]).toEqual([403, "PROFILE_WRITE_RESTRICTED"]);
+      expect((await api.removeComment(bob, commentId, 1)).status).toBe(200);
+      const version = (await api.get(bob, channelId)).body.data.version;
+      expect((await api.remove(bob, channelId, version)).status).toBe(200);
+    });
+    expect((await api.get(alice, channelId)).body.data.publicationState).toBe("deleted");
+  });
+
+  it("アプリ管理者のコメントは、匿名でも学校管理者だけが非表示・復元できる", async () => {
+    const channelId = await newChannel(alice);
+    for (const anonymous of [false, true]) {
+      const commentId = await newComment(otherAppManager, channelId, anonymous);
+      const hide = { expectedVersion: 1, visibility: "hidden", reason };
+      const restore = { expectedVersion: 2, visibility: "public" };
+      for (const manager of [appManager, otherAppManager]) {
+        expect((await api.hideComment(manager, commentId, hide)).status).toBe(403);
+      }
+      expect((await api.hideComment(school, commentId, hide)).status).toBe(200);
+      for (const manager of [appManager, otherAppManager]) {
+        expect((await api.hideComment(manager, commentId, restore)).status).toBe(403);
+      }
+      expect((await api.hideComment(school, commentId, restore)).status).toBe(200);
+    }
+  });
+
+  it("通知は管理者の非表示だけで作り、作成・書き込み・復元・本人削除では作らない", async () => {
+    const count = async () =>
+      (await target.client.query<{ n: number }>("SELECT count(*)::int AS n FROM notifications")).rows[0].n;
+    const before = await count();
+    const channelId = await newChannel(alice);
+    const commentId = await newComment(bob, channelId);
+    expect((await api.hideComment(alice, commentId, { expectedVersion: 1, visibility: "hidden", reason })).status).toBe(403);
+    expect(await count()).toBe(before);
+    expect((await api.hideComment(school, commentId, { expectedVersion: 1, visibility: "hidden", reason })).status).toBe(200);
+    expect(await count()).toBe(before + 1);
+    expect((await api.hideComment(school, commentId, { expectedVersion: 2, visibility: "public" })).status).toBe(200);
+    expect((await api.removeComment(bob, commentId, 3)).status).toBe(200);
+    const version = (await api.get(alice, channelId)).body.data.version;
+    expect((await api.remove(alice, channelId, version)).status).toBe(200);
+    expect(await count()).toBe(before + 1);
+  });
+
+  it("匿名の通報可否は書き手で変わらず、詳細・一覧・エラー・通知に書き手の利用者ID・表示名・所属が出ない", async () => {
+    // 在校生・アプリ管理者（在校生）・アプリ管理者（卒業生）の匿名の書き込みを、一般利用者の alice が見る。
+    for (const writer of [bob, appManager, otherAppManager]) {
+      const channelId = await newChannel(writer, true);
+      const commentId = await newComment(writer, channelId, true);
+      const view = await api.get(alice, channelId);
+      const comment = await api.comment(alice, commentId);
+      // 書き手の項目は記号と本人かどうかだけで、所属などの項目を持たない。
+      const anonymousWriter = { anonymous: true, alias: expect.stringMatching(/^[0-9a-f]{4}$/), isSelf: false };
+      expect(view.body.data.creator).toEqual(anonymousWriter);
+      expect(comment.body.data.writer).toEqual(anonymousWriter);
+      expect(view.body.data.capabilities.canReport).toBe(true);
+      expect(comment.body.data.capabilities.canReport).toBe(true);
+
+      const errors = [
+        await api.removeComment(alice, commentId, 1),
+        await api.remove(alice, channelId, view.body.data.version),
+        await api.reveal(alice, channelId, comment.body.data.writer.alias),
+        await api.hideComment(alice, commentId, { expectedVersion: 1, visibility: "hidden", reason }),
+      ];
+      expect(errors.map((response) => response.status)).toEqual([404, 404, 403, 403]);
+
+      // alice のチャンネルに匿名で書き込まれた後、そのチャンネルの非表示の通知が alice に届く。
+      const ownChannel = await newChannel(alice);
+      await newComment(writer, ownChannel, true);
+      const version = (await api.get(alice, ownChannel)).body.data.version;
+      const listNotifications = async () =>
+        read(await notificationsRoute(request(alice, "/api/v1/notifications?limit=50"), {} as never));
+      type Notice = { id: string; kind: string; message: string };
+      const known = new Set((await listNotifications()).body.data.items.map((item: Notice) => item.id));
+      expect((await api.hideChannel(school, ownChannel, { expectedVersion: version, visibility: "hidden", reason })).status).toBe(200);
+      const notifications = await listNotifications();
+      expect(notifications.status).toBe(200);
+      // 以前の通知と取り違えないよう、この非表示で増えた1件だけを調べる。
+      const added: Notice[] = notifications.body.data.items.filter((item: Notice) => !known.has(item.id));
+      expect(added).toEqual([expect.objectContaining({ kind: "channel_hidden", message: expect.stringContaining(reason) })]);
+      const opened = await read(await notificationTargetRoute(request(alice, `/api/v1/notifications/${added[0].id}/target`),
+        { params: Promise.resolve({ notificationId: added[0].id }) }));
+      expect(opened.body.data).toEqual({ state: "available", path: `/channels/${ownChannel}` });
+
+      // 取得の失敗や対象の欠落で「含まれない」が成り立たないよう、対象が載っていることを先に確かめる。
+      const comments = await api.comments(alice, channelId);
+      const list = await api.list(alice, "?limit=50");
+      for (const response of [view, comment, comments, list]) expect(response.status, response.text).toBe(200);
+      expect(comments.body.data.items).toContainEqual(expect.objectContaining({ id: commentId, writer: anonymousWriter }));
+      expect(list.body.data.items).toContainEqual(expect.objectContaining({ id: channelId }));
+
+      for (const response of [view, comment, comments, list, ...errors, notifications, opened]) {
+        expect(response.text).not.toContain(ids.get(writer));
+        expect(response.text).not.toContain(names.get(writer));
+        expect(response.text).not.toMatch(/"(baseRole|affiliation)"/);
+      }
+    }
+  });
+
+  it("30日の境目の直前はアクティブ、過ぎると非アクティブに区分する", async () => {
+    const channelId = await newChannel(alice);
+    const listedIn = async () => {
+      const found: string[] = [];
+      for (const activity of ["active", "inactive"]) {
+        const list = await api.list(bob, `?activity=${activity}&limit=50`);
+        if (list.body.data.items.some((item: { id: string }) => item.id === channelId)) found.push(activity);
+      }
+      return found;
+    };
+    const setAge = (offset: string) => target.client.query(
+      "UPDATE channels SET created_at = now() - interval '30 days' + $2::interval WHERE id = $1", [channelId, offset]);
+    // 区分は取得時のDBの時刻で決まるため、直前の側には処理時間の余裕を1分とる。
+    await setAge("1 minute");
+    expect(await listedIn()).toEqual(["active"]);
+    await setAge("-1 second");
+    expect(await listedIn()).toEqual(["inactive"]);
   });
 });
