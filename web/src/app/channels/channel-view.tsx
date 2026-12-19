@@ -84,7 +84,7 @@ function Conversation({ channel, comments, past, targetId, now, canBeAnonymous, 
   const [thread, setThread] = useState(() => threadOf(comments));
   const [status, setStatus] = useState(flash.spokenOnly ? "" : flash.text);
   // 書き込みの成功は、一覧に加わることで見て分かるため、画面には案内を出さず読み上げだけで伝える。
-  const [spoken, setSpoken] = useState(flash.spokenOnly ? flash.text : "");
+  const [spoken, setSpoken] = useState("");
   const [infoOpen, setInfoOpen] = useState(false);
   const [dialog, setDialog] = useState<OpenDialog>(null);
   const [loading, setLoading] = useState(false);
@@ -95,6 +95,13 @@ function Conversation({ channel, comments, past, targetId, now, canBeAnonymous, 
   if (thread.snapshot !== comments) setThread(refreshThread(thread, comments));
 
   const refresh = () => startRefresh(() => router.refresh());
+
+  useEffect(() => {
+    if (!flash.spokenOnly) return;
+    // 文字の入った領域を後から加えても読み上げられないことがあるため、空の領域を置いてから文字を入れる。
+    const timer = setTimeout(() => setSpoken(flash.text), 100);
+    return () => clearTimeout(timer);
+  }, [flash]);
 
   useEffect(() => {
     if (!targetId) {
