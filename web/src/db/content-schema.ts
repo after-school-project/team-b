@@ -1,6 +1,6 @@
 import { sql, type SQLWrapper } from "drizzle-orm";
 import {
-  check, foreignKey, index, integer, pgTable, text, timestamp, unique, uniqueIndex, uuid,
+  boolean, check, foreignKey, index, integer, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid,
   type PgTableExtraConfigValue,
 } from "drizzle-orm/pg-core";
 import { communityUsers, qaCategories } from "./schema";
@@ -204,4 +204,78 @@ export const eventRequests = pgTable("event_requests", {
     ${table.status} <> 'rejected' OR coalesce(btrim(${table.decisionReason}), '') <> ''
   `),
   ...requestConstraints("event_requests", table),
+]);
+
+/** 既定のチャンネルのコード（DB・ER設計書 4.1節）。マイグレーションで4件を投入する。 */
+export const builtinChannelCodes = ["chat", "articles", "certifications", "job_hunting"] as const;
+
+/**
+ * チャンネル（DB・ER設計書 4.1節）。既定のチャンネルは builtin_code を持ち、作成者を持たず、非表示・削除しない。
+ * 匿名で作成したチャンネルも、実際の作成者を creator_id に保存する（一般利用者向けの取得では返さない）。
+ */
+export const channels = pgTable("channels", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  builtinCode: text("builtin_code", { enum: builtinChannelCodes }),
+  creatorId: text("creator_id").references(() => communityUsers.userId),
+  creatorAnonymous: boolean("creator_anonymous").notNull().default(false),
+  name: text("name").notNull(),
+  nameKey: text("name_key").notNull(),
+  description: text("description"),
+  lastCommentedAt: timestampWithZone("last_commented_at"),
+  forcedHiddenAt: timestampWithZone("forced_hidden_at"),
+  deletedAt: timestampWithZone("deleted_at"),
+  version: integer("version").notNull().default(1),
+  ...recordDates(),
+}, (table) => [
+  unique("channels_builtin_code").on(table.builtinCode),
+  uniqueIndex("channels_active_name_key").on(table.nameKey).where(sql`${table.deletedAt} IS NULL`),
+  check("channels_builtin_code_value", sql`${table.builtinCode} IN ('chat', 'articles', 'certifications', 'job_hunting')`),
+  check("channels_creator", sql`
+    (${table.builtinCode} IS NOT NULL AND ${table.creatorId} IS NULL AND NOT ${table.creatorAnonymous}
+      AND ${table.forcedHiddenAt} IS NULL AND ${table.deletedAt} IS NULL)
+    OR (${table.builtinCode} IS NULL AND ${table.creatorId} IS NOT NULL)
+  `),
+  check("channels_name", sql`char_length(${table.name}) BETWEEN 1 AND 20 AND ${table.name} !~ '[\\r\\n]'`),
+  check("channels_name_key", sql`char_length(${table.nameKey}) > 0`),
+  check("channels_description", sql`
+    ${table.description} IS NULL OR (char_length(${table.description}) BETWEEN 1 AND 100 AND ${table.description} !~ '[\\r\\n]')
+  `),
+  check("channels_version", sql`${table.version} > 0`),
+  index("channels_public_activity").on(sql`coalesce(${table.lastCommentedAt}, ${table.createdAt})`, table.id)
+    .where(sql`${table.deletedAt} IS NULL AND ${table.forcedHiddenAt} IS NULL`),
+  index("channels_creator").on(table.creatorId),
+]);
+
+/** チャンネルのコメント。編集・返信がないため updated_at と親参照を持たない（DB・ER設計書 4.1節）。 */
+export const channelComments = pgTable("channel_comments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  channelId: uuid("channel_id").notNull().references(() => channels.id),
+  authorId: text("author_id").notNull().references(() => communityUsers.userId),
+  anonymous: boolean("anonymous").notNull().default(false),
+  body: text("body").notNull(),
+  forcedHiddenAt: timestampWithZone("forced_hidden_at"),
+  deletedAt: timestampWithZone("deleted_at"),
+  version: integer("version").notNull().default(1),
+  createdAt: timestampWithZone("created_at").notNull().defaultNow(),
+}, (table) => [
+  check("channel_comments_body", sql`char_length(${table.body}) <= 500 AND ${table.body} ~ '[^[:space:]]'`),
+  check("channel_comments_version", sql`${table.version} > 0`),
+  index("channel_comments_channel_date").on(table.channelId, table.createdAt, table.id),
+  index("channel_comments_author").on(table.authorId),
+]);
+
+/**
+ * 匿名の記号。チャンネルごと・人ごとに1つ。乱数で生成して保存し、利用者IDや時刻から計算しない（DB・ER設計書 4.1節）。
+ * 行があることは匿名で書いたことを意味しない（送信前の確保だけの場合がある）。
+ */
+export const channelAliases = pgTable("channel_aliases", {
+  channelId: uuid("channel_id").notNull().references(() => channels.id),
+  userId: text("user_id").notNull().references(() => communityUsers.userId),
+  alias: text("alias").notNull(),
+  createdAt: timestampWithZone("created_at").notNull().defaultNow(),
+}, (table) => [
+  primaryKey({ columns: [table.channelId, table.userId] }),
+  unique("channel_aliases_channel_alias").on(table.channelId, table.alias),
+  unique("channel_aliases_user_alias").on(table.userId, table.alias),
+  check("channel_aliases_alias", sql`${table.alias} ~ '^[0-9a-f]{4}$'`),
 ]);

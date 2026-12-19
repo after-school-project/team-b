@@ -40,6 +40,10 @@ const actions: Record<string, string> = {
   "question.restored": "質問を復元",
   "response.hidden": "投稿を非表示",
   "response.restored": "投稿を復元",
+  "channel.hidden": "チャンネルを非表示",
+  "channel.restored": "チャンネルを復元",
+  "channel_comment.hidden": "チャンネルのコメントを非表示",
+  "channel_comment.restored": "チャンネルのコメントを復元",
   "graduation.graduated": "卒業区分を更新",
   "graduation.corrected": "卒業区分を修正",
   "report_case.closed": "通報案件の対応を完了",
@@ -58,7 +62,7 @@ const valueLabels: Record<string, string> = {
 };
 const targets: Record<string, string> = {
   user: "利用者", profile_review: "プロフィール審査", notice: "お知らせ", event: "イベント",
-  question: "質問", response: "投稿", report_case: "通報案件",
+  question: "質問", response: "投稿", channel: "チャンネル", channel_comment: "チャンネルのコメント", report_case: "通報案件",
 };
 
 function label(labels: Record<string, string>, key: string) {

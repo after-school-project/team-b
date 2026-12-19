@@ -37,6 +37,9 @@ const empty: NotificationTargetRow = {
   noticeRetained: null,
   eventRequestId: null, eventRequestStatus: null, eventId: null, eventAuthorId: null,
   profileReviewUserId: null, profileUserId: null,
+  channelId: null, channelCreatorId: null, channelDeletedAt: null,
+  channelCommentId: null, channelCommentAuthorId: null, channelCommentDeletedAt: null,
+  commentChannelId: null, commentChannelCreatorId: null, commentChannelHiddenAt: null, commentChannelDeletedAt: null,
 };
 
 function responseRow(kind: NotificationTargetRow["kind"], values: Partial<NotificationTargetRow> = {}): NotificationTargetRow {
@@ -218,6 +221,7 @@ describe("遷移先の画面の実装状況", () => {
     [viewer(), eventRow("event_review_decided", { eventAuthorId: me })],
     [viewer(), { ...empty, kind: "profile_review_decided" as const, profileReviewUserId: me }],
     [viewer(), { ...empty, kind: "profile_hidden" as const, profileUserId: me }],
+    [viewer(), { ...empty, kind: "channel_hidden" as const, channelId: questionId, channelCreatorId: me }],
   ] as const;
 
   it("すべての種類で、組み立てたパスが種類ごとの画面のルートに一致する", () => {
@@ -241,9 +245,9 @@ describe("遷移先の画面の実装状況", () => {
     }
   });
 
-  it("現時点で、すべての種類の遷移先の画面がある", () => {
+  it("現時点で、遷移先の画面がないのはチャンネルの非表示だけ（CH-02 は Issue #157 の画面のPRで作る）", () => {
     expect(Object.keys(targetScreenRoutes).filter((kind) => !isTargetScreenImplemented(kind as keyof typeof targetScreenRoutes)).sort())
-      .toEqual([]);
+      .toEqual(["channel_hidden"]);
   });
 
   it("遷移できない状態は、画面の実装状況にかかわらずそのまま返す", () => {

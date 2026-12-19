@@ -3,7 +3,7 @@ import type { ExtractTablesWithRelations } from "drizzle-orm";
 import type { NodePgQueryResultHKT } from "drizzle-orm/node-postgres";
 import type { PgTransaction } from "drizzle-orm/pg-core";
 import { projectOptionalProfileFields } from "../auth/visibility";
-import { qaQuestions, qaResponses } from "../db/content-schema";
+import { channelAliases, channelComments, channels, qaQuestions, qaResponses } from "../db/content-schema";
 import { evidenceSnapshots, reportCaseEvidence, reportCases, reportTargets } from "../db/moderation-schema";
 import { communityUsers, profileRevisions, profiles } from "../db/schema";
 
@@ -48,10 +48,12 @@ export async function lockedCaseTime(tx: CaseWriter): Promise<SQL> {
   return sql`${time.at}::timestamptz`;
 }
 
-/** 通報対象。プロフィール・アカウントは利用者ID、質問・回答等はそのID。 */
+/** 通報対象。プロフィール・アカウントは利用者ID、質問・回答等・チャンネル・コメントはそのID。 */
 export type EvidenceTarget =
   | { kind: "question"; questionId: string }
   | { kind: "response"; responseId: string }
+  | { kind: "channel"; channelId: string }
+  | { kind: "channel_comment"; channelCommentId: string }
   | { kind: "profile"; userId: string }
   | { kind: "account"; userId: string };
 
@@ -66,6 +68,8 @@ function targetKey(target: EvidenceTarget): string {
   switch (target.kind) {
     case "question": return `question:${target.questionId.toLowerCase()}`;
     case "response": return `response:${target.responseId.toLowerCase()}`;
+    case "channel": return `channel:${target.channelId.toLowerCase()}`;
+    case "channel_comment": return `channel_comment:${target.channelCommentId.toLowerCase()}`;
     case "profile":
     case "account":
       return `${target.kind}:${target.userId}`;
@@ -77,29 +81,41 @@ function targetKey(target: EvidenceTarget): string {
  * 卒業区分の一括変更（最大100人のプロフィールとアカウント）でも、利用者行をロックしたまま対象ごとに往復しないため。
  */
 async function findReportTargets(tx: CaseWriter, targets: readonly EvidenceTarget[]): Promise<Map<string, string>> {
-  const ids = { question: new Set<string>(), response: new Set<string>(), profile: new Set<string>(), account: new Set<string>() };
+  const ids = {
+    question: new Set<string>(), response: new Set<string>(), channel: new Set<string>(), channelComment: new Set<string>(),
+    profile: new Set<string>(), account: new Set<string>(),
+  };
   for (const target of targets) {
     if (target.kind === "question") ids.question.add(target.questionId);
     else if (target.kind === "response") ids.response.add(target.responseId);
+    else if (target.kind === "channel") ids.channel.add(target.channelId);
+    else if (target.kind === "channel_comment") ids.channelComment.add(target.channelCommentId);
     else ids[target.kind].add(target.userId);
   }
   const conditions: SQL[] = [];
   if (ids.question.size) conditions.push(and(eq(reportTargets.kind, "question"), inArray(reportTargets.questionId, [...ids.question]))!);
   if (ids.response.size) conditions.push(and(eq(reportTargets.kind, "response"), inArray(reportTargets.responseId, [...ids.response]))!);
+  if (ids.channel.size) conditions.push(and(eq(reportTargets.kind, "channel"), inArray(reportTargets.channelId, [...ids.channel]))!);
+  if (ids.channelComment.size) {
+    conditions.push(and(eq(reportTargets.kind, "channel_comment"), inArray(reportTargets.channelCommentId, [...ids.channelComment]))!);
+  }
   for (const kind of ["profile", "account"] as const) {
     if (ids[kind].size) conditions.push(and(eq(reportTargets.kind, kind), inArray(reportTargets.subjectUserId, [...ids[kind]]))!);
   }
   if (conditions.length === 0) return new Map();
   const rows = await tx.select({
     id: reportTargets.id, kind: reportTargets.kind, questionId: reportTargets.questionId,
-    responseId: reportTargets.responseId, subjectUserId: reportTargets.subjectUserId,
+    responseId: reportTargets.responseId, channelId: reportTargets.channelId,
+    channelCommentId: reportTargets.channelCommentId, subjectUserId: reportTargets.subjectUserId,
   }).from(reportTargets).where(or(...conditions));
   const found = new Map<string, string>();
   for (const row of rows) {
     // 種類に対応する参照列は、report_targets_reference のCHECK制約で必ず設定されている。
     found.set(targetKey(row.kind === "question" ? { kind: "question", questionId: row.questionId! }
       : row.kind === "response" ? { kind: "response", responseId: row.responseId! }
-        : { kind: row.kind, userId: row.subjectUserId! }), row.id);
+        : row.kind === "channel" ? { kind: "channel", channelId: row.channelId! }
+          : row.kind === "channel_comment" ? { kind: "channel_comment", channelCommentId: row.channelCommentId! }
+            : { kind: row.kind, userId: row.subjectUserId! }), row.id);
   }
   return found;
 }
@@ -156,6 +172,35 @@ async function snapshotOf(tx: CaseWriter, target: EvidenceTarget): Promise<Snaps
       if (forcedHiddenAt || deletedAt) return null;
       return { sourceRevision: version, content };
     }
+    case "channel": {
+      const [row] = await tx.select({
+        version: channels.version, name: channels.name, description: channels.description,
+        creatorId: channels.creatorId, anonymous: channels.creatorAnonymous,
+        forcedHiddenAt: channels.forcedHiddenAt, deletedAt: channels.deletedAt,
+      }).from(channels).where(eq(channels.id, target.channelId));
+      if (!row) throw missing();
+      if (row.forcedHiddenAt || row.deletedAt || row.creatorId === null) return null;
+      return {
+        sourceRevision: row.version,
+        content: { name: row.name, description: row.description, ...await writerOf(tx, target.channelId, row.creatorId, row.anonymous) },
+      };
+    }
+    case "channel_comment": {
+      const [row] = await tx.select({
+        version: channelComments.version, body: channelComments.body, channelId: channelComments.channelId,
+        authorId: channelComments.authorId, anonymous: channelComments.anonymous,
+        forcedHiddenAt: channelComments.forcedHiddenAt, deletedAt: channelComments.deletedAt,
+        parentHiddenAt: channels.forcedHiddenAt, parentDeletedAt: channels.deletedAt,
+      }).from(channelComments).innerJoin(channels, eq(channels.id, channelComments.channelId))
+        .where(eq(channelComments.id, target.channelCommentId));
+      if (!row) throw missing();
+      // 親チャンネルが非表示・削除済みの間は、コメントも一般の閲覧者に公開されていない。
+      if (row.forcedHiddenAt || row.deletedAt || row.parentHiddenAt || row.parentDeletedAt) return null;
+      return {
+        sourceRevision: row.version,
+        content: { body: row.body, channelId: row.channelId, ...await writerOf(tx, row.channelId, row.authorId, row.anonymous) },
+      };
+    }
     case "profile": {
       const profile = await currentProfile(tx, target.userId);
       if (!profile) throw missing();
@@ -192,6 +237,25 @@ async function snapshotOf(tx: CaseWriter, target: EvidenceTarget): Promise<Snaps
       };
     }
   }
+}
+
+/**
+ * チャンネル・コメントの書き手の表示（API設計書 §13 EvidenceSnapshot の writerLabel）。匿名なら記号、それ以外は公開名。
+ * 匿名の場合は、記号と実際の書き手の利用者IDを分けて保存する（DB・ER設計書 §5 evidence_snapshots）。
+ */
+async function writerOf(tx: CaseWriter, channelId: string, userId: string, anonymous: boolean) {
+  if (anonymous) {
+    const [row] = await tx.select({ alias: channelAliases.alias }).from(channelAliases)
+      .where(and(eq(channelAliases.channelId, channelId), eq(channelAliases.userId, userId)));
+    if (!row) throw new Error("匿名の書き込みに記号がありません。");
+    return { writerLabel: `匿名#${row.alias}`, anonymousWriterUserId: userId };
+  }
+  const [row] = await tx.select({ displayName: profileRevisions.displayName }).from(communityUsers)
+    .innerJoin(profiles, eq(profiles.userId, communityUsers.userId))
+    .innerJoin(profileRevisions, eq(profileRevisions.id, profiles.currentRevisionId))
+    .where(and(eq(communityUsers.userId, userId), eq(communityUsers.profileState, "public")));
+  // 非表示中のプロフィールの現在版は未承認の可能性があるため、表示名を保存しない。
+  return { writerLabel: row?.displayName ?? null };
 }
 
 export type PreservedEvidence = { target: EvidenceTarget; evidenceId: string; caseIds: string[] };

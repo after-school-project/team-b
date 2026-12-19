@@ -2,29 +2,36 @@ import { sql } from "drizzle-orm";
 import {
   boolean, check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
-import { eventRequests, noticeRequests, qaQuestions, qaResponses } from "./content-schema";
+import { channelComments, channels, eventRequests, noticeRequests, qaQuestions, qaResponses } from "./content-schema";
 import { communityUsers, profileReviews } from "./schema";
 
 const timestampWithZone = (name: string) => timestamp(name, { withTimezone: true });
 
 export const reportTargets = pgTable("report_targets", {
   id: uuid("id").primaryKey().defaultRandom(),
-  kind: text("kind", { enum: ["account", "profile", "question", "response"] }).notNull(),
+  kind: text("kind", { enum: ["account", "profile", "question", "response", "channel", "channel_comment"] }).notNull(),
   subjectUserId: text("subject_user_id").references(() => communityUsers.userId),
   questionId: uuid("question_id").references(() => qaQuestions.id),
   responseId: uuid("response_id").references(() => qaResponses.id),
+  channelId: uuid("channel_id").references(() => channels.id),
+  channelCommentId: uuid("channel_comment_id").references(() => channelComments.id),
 }, (table) => [
   check("report_targets_reference", sql`
-    num_nonnulls(${table.subjectUserId}, ${table.questionId}, ${table.responseId}) = 1
+    num_nonnulls(${table.subjectUserId}, ${table.questionId}, ${table.responseId},
+      ${table.channelId}, ${table.channelCommentId}) = 1
     AND (
       (${table.kind} IN ('account', 'profile') AND ${table.subjectUserId} IS NOT NULL)
       OR (${table.kind} = 'question' AND ${table.questionId} IS NOT NULL)
       OR (${table.kind} = 'response' AND ${table.responseId} IS NOT NULL)
+      OR (${table.kind} = 'channel' AND ${table.channelId} IS NOT NULL)
+      OR (${table.kind} = 'channel_comment' AND ${table.channelCommentId} IS NOT NULL)
     )
   `),
   unique("report_targets_user_kind").on(table.subjectUserId, table.kind),
   unique("report_targets_question").on(table.questionId),
   unique("report_targets_response").on(table.responseId),
+  unique("report_targets_channel").on(table.channelId),
+  unique("report_targets_channel_comment").on(table.channelCommentId),
 ]);
 
 export const reportCases = pgTable("report_cases", {
@@ -117,7 +124,7 @@ export const notifications = pgTable("notifications", {
     enum: [
       "qa_answer_created", "qa_comment_created", "qa_reply_created", "qa_hidden",
       "notice_review_requested", "notice_review_decided", "event_review_requested", "event_review_decided",
-      "profile_review_decided", "profile_hidden",
+      "profile_review_decided", "profile_hidden", "channel_hidden",
     ],
   }).notNull(),
   qaQuestionId: uuid("qa_question_id").references(() => qaQuestions.id),
@@ -126,6 +133,8 @@ export const notifications = pgTable("notifications", {
   eventRequestId: uuid("event_request_id").references(() => eventRequests.id),
   profileReviewId: uuid("profile_review_id").references(() => profileReviews.id),
   profileUserId: text("profile_user_id").references(() => communityUsers.userId),
+  channelId: uuid("channel_id").references(() => channels.id),
+  channelCommentId: uuid("channel_comment_id").references(() => channelComments.id),
   eventKey: text("event_key").notNull(),
   publicMessage: text("public_message").notNull(),
   readAt: timestampWithZone("read_at"),
@@ -134,7 +143,8 @@ export const notifications = pgTable("notifications", {
   unique("notifications_recipient_event").on(table.recipientId, table.eventKey),
   check("notifications_reference", sql`
     num_nonnulls(${table.qaQuestionId}, ${table.qaResponseId}, ${table.noticeRequestId},
-      ${table.eventRequestId}, ${table.profileReviewId}, ${table.profileUserId}) = 1
+      ${table.eventRequestId}, ${table.profileReviewId}, ${table.profileUserId},
+      ${table.channelId}, ${table.channelCommentId}) = 1
     AND (
       (${table.kind} IN ('qa_answer_created', 'qa_comment_created', 'qa_reply_created') AND ${table.qaResponseId} IS NOT NULL)
       OR (${table.kind} = 'qa_hidden' AND (${table.qaQuestionId} IS NOT NULL OR ${table.qaResponseId} IS NOT NULL))
@@ -142,6 +152,7 @@ export const notifications = pgTable("notifications", {
       OR (${table.kind} IN ('event_review_requested', 'event_review_decided') AND ${table.eventRequestId} IS NOT NULL)
       OR (${table.kind} = 'profile_review_decided' AND ${table.profileReviewId} IS NOT NULL)
       OR (${table.kind} = 'profile_hidden' AND ${table.profileUserId} IS NOT NULL)
+      OR (${table.kind} = 'channel_hidden' AND (${table.channelId} IS NOT NULL OR ${table.channelCommentId} IS NOT NULL))
     )
   `),
   index("notifications_recipient_date").on(table.recipientId, table.createdAt, table.id),

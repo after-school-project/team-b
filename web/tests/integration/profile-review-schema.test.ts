@@ -81,7 +81,7 @@ describe("プロフィール審査のDB制約", () => {
     const tables = await client.query<{ count: number }>(
       "SELECT count(*)::int AS count FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'",
     );
-    expect(tables.rows[0].count).toBe(31);
+    expect(tables.rows[0].count).toBe(34);
     const indexes = await client.query<{ indexname: string }>(
       "SELECT indexname FROM pg_indexes WHERE schemaname='public' AND indexname = ANY($1::text[]) ORDER BY indexname",
       [["account_restrictions_user_date", "profile_reviews_status_date", "profile_reviews_user_date"]],

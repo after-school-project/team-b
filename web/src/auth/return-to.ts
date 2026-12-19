@@ -19,6 +19,7 @@ const routeParams: Readonly<Record<string, RegExp>> = {
   eventId: uuidSegment,
   noticeId: uuidSegment,
   caseId: uuidSegment,
+  channelId: uuidSegment,
   userId: userIdSegment,
 };
 

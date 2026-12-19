@@ -18,6 +18,7 @@ export const targetScreenRoutes = {
   event_review_decided: "/me/events",
   profile_review_decided: "/me/profile",
   profile_hidden: "/me/profile",
+  channel_hidden: "/channels/[channelId]",
 } as const satisfies Record<NotificationKind, string>;
 
 /** 通知の種類の遷移先の画面が実装済みか。 */

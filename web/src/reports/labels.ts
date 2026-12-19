@@ -11,9 +11,10 @@ export const reportReasonLabels = {
   other: "その他",
 } satisfies Record<(typeof reportReasons)[number], string>;
 
-export const reportTargetTypes = ["question", "response", "profile", "account"] as const;
+export const reportTargetTypes = ["question", "response", "channel", "channel_comment", "profile", "account"] as const;
 export const reportTargetLabels = {
-  question: "質問", response: "回答・コメント・返信", profile: "プロフィール", account: "アカウント",
+  question: "質問", response: "回答・コメント・返信", channel: "チャンネル", channel_comment: "チャンネルのコメント",
+  profile: "プロフィール", account: "アカウント",
 } satisfies Record<(typeof reportTargetTypes)[number], string>;
 
 export const caseStatuses = ["unhandled", "in_progress", "closed"] as const;

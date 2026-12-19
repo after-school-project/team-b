@@ -177,7 +177,7 @@ export function optionalProfileText(maxLength: number) {
  */
 const extraBlankCodes = new Set([0x1c, 0x1d, 0x1e, 0x1f, 0x85, 0x180e]);
 
-function isBlank(value: string): boolean {
+export function isBlank(value: string): boolean {
   return [...value].every((character) => character.trim() === "" || extraBlankCodes.has(character.codePointAt(0)!));
 }
 
