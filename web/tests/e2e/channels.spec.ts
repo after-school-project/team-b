@@ -38,6 +38,13 @@ async function select(scope: Locator | Page, menu: Locator, item: string) {
 
 const overflows = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
 
+/** 案内を読み上げ用の領域に置き、画面には見える大きさで出していないこと。 */
+async function expectSpokenOnly(page: Page, text: RegExp) {
+  const spoken = page.getByRole("status").filter({ hasText: text });
+  await expect(spoken).toHaveCount(1);
+  expect((await spoken.boundingBox())!.height).toBeLessThanOrEqual(1);
+}
+
 test("モバイルでキーボードを使って匿名のチャンネルを作り、匿名と名前で書き込み、削除できる", async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await signIn(page, baseURL!, "poc_s001");
@@ -84,6 +91,9 @@ test("モバイルでキーボードを使って匿名のチャンネルを作�
   const anonymous = page.getByRole("article", { name: /^匿名#[0-9a-f]{4}さんのコメント$/ });
   await expect(anonymous).toContainText("（あなた）");
   await expect(anonymous.getByText("2行目", { exact: true })).toBeVisible();
+  // 送信できたことは読み上げだけで伝え、画面に案内の面を出さない。作成の案内も残さない。
+  await expectSpokenOnly(page, /^匿名#[0-9a-f]{4} として書き込みました。$/);
+  await expect(page.getByText("チャンネルを匿名で作成しました。")).toHaveCount(0);
   await expect(field).toHaveValue("");
   await expect(field).toBeFocused();
   await expect(toggle).toBeChecked();
@@ -169,6 +179,7 @@ test("過去の書き込みから匿名で書き込むと最新の表示へ移�
   await send.click();
   await expect(page).toHaveURL(new RegExp(`/channels/${channelId}$`));
   await expect(commentWith(page, "過去から匿名")).toContainText("（あなた）");
+  await expectSpokenOnly(page, /^匿名#[0-9a-f]{4} として書き込みました。$/);
   await expect(toggle).toBeChecked();
   await field.fill("続けて匿名");
   await send.click();
