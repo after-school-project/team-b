@@ -86,7 +86,7 @@ export function ChannelList({ currentId, now, active, inactive, canCreate, canBe
   canBeAnonymous: boolean;
 }) {
   const [creating, setCreating] = useState(false);
-  const status = useFlash(currentId ? null : "channels-title");
+  const { text: status } = useFlash(currentId ? null : "channels-title");
   const Heading = currentId ? "h2" : "h1";
   return (
     <div className={styles.listInner}>

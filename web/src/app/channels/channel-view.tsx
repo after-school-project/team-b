@@ -82,7 +82,9 @@ function Conversation({ channel, comments, past, targetId, now, canBeAnonymous, 
   const section = useRef<HTMLElement>(null);
   const nextMove = useRef<NextMove | null>(null);
   const [thread, setThread] = useState(() => threadOf(comments));
-  const [status, setStatus] = useState(flash);
+  const [status, setStatus] = useState(flash.spokenOnly ? "" : flash.text);
+  // 書き込みの成功は、一覧に加わることで見て分かるため、画面には案内を出さず読み上げだけで伝える。
+  const [spoken, setSpoken] = useState("");
   const [infoOpen, setInfoOpen] = useState(false);
   const [dialog, setDialog] = useState<OpenDialog>(null);
   const [loading, setLoading] = useState(false);
@@ -93,6 +95,13 @@ function Conversation({ channel, comments, past, targetId, now, canBeAnonymous, 
   if (thread.snapshot !== comments) setThread(refreshThread(thread, comments));
 
   const refresh = () => startRefresh(() => router.refresh());
+
+  useEffect(() => {
+    if (!flash.spokenOnly) return;
+    // 文字の入った領域を後から加えても読み上げられないことがあるため、空の領域を置いてから文字を入れる。
+    const timer = setTimeout(() => setSpoken(flash.text), 100);
+    return () => clearTimeout(timer);
+  }, [flash]);
 
   useEffect(() => {
     if (!targetId) {
@@ -130,12 +139,15 @@ function Conversation({ channel, comments, past, targetId, now, canBeAnonymous, 
     if (past || targetId) {
       // 過去のページを表示しているときは、間の書き込みが抜けるため、最新の書き込みを開き直す。
       // 指定の書き込みが最新のページにあっても、書き込みが増えると取得し直したときに過去のページへ移るため、同じく開き直す。
-      setFlash(message);
+      setFlash(message, { spokenOnly: true });
       router.push(`/channels/${channel.id}`);
       return;
     }
-    setStatus(message);
+    setStatus("");
+    // 続けて書き込んでも読み上げるよう、いったん空にしてから入れ直す。
+    setSpoken("");
     await reload(commentId, { type: "end" });
+    setSpoken(message);
     refresh();
   }
 
@@ -235,6 +247,7 @@ function Conversation({ channel, comments, past, targetId, now, canBeAnonymous, 
         </p>
       ) : null}
       <StatusNote text={status} />
+      <VisuallyHidden role="status">{spoken}</VisuallyHidden>
 
       <h2 className={styles.threadTitle}><VisuallyHidden>書き込み</VisuallyHidden></h2>
       {loadError ? <p className={styles.loadError} role="alert">読み込めませんでした。もう一度お試しください。</p> : null}

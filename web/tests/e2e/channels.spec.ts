@@ -38,6 +38,29 @@ async function select(scope: Locator | Page, menu: Locator, item: string) {
 
 const overflows = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
 
+/** すでにある `role="status"` の中で変わった文字を記録する。文字の入った領域が後から加わっただけのもの（読み上げられないことがある）は記録しない。 */
+async function recordAnnouncements(page: Page) {
+  await page.evaluate(() => {
+    const announced: string[] = [];
+    Object.assign(window, { announced });
+    new MutationObserver((records) => {
+      for (const { target } of records) {
+        const region = (target instanceof Element ? target : target.parentElement)?.closest('[role="status"]');
+        if (region?.textContent) announced.push(region.textContent);
+      }
+    }).observe(document.body, { childList: true, characterData: true, subtree: true });
+  });
+}
+
+/** 案内を読み上げ用の領域で伝え、画面には見える大きさで出していないこと。先に recordAnnouncements を呼ぶ。 */
+async function expectSpokenOnly(page: Page, text: RegExp) {
+  const spoken = page.getByRole("status").filter({ hasText: text });
+  await expect(spoken).toHaveCount(1);
+  expect((await spoken.boundingBox())!.height).toBeLessThanOrEqual(1);
+  const announced = await page.evaluate(() => (window as unknown as { announced: string[] }).announced);
+  expect(announced).toContainEqual(expect.stringMatching(text));
+}
+
 test("モバイルでキーボードを使って匿名のチャンネルを作り、匿名と名前で書き込み、削除できる", async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await signIn(page, baseURL!, "poc_s001");
@@ -79,11 +102,15 @@ test("モバイルでキーボードを使って匿名のチャンネルを作�
   await field.fill("1行目");
   await field.press("Enter");
   await field.pressSequentially("2行目");
+  await recordAnnouncements(page);
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   const anonymous = page.getByRole("article", { name: /^匿名#[0-9a-f]{4}さんのコメント$/ });
   await expect(anonymous).toContainText("（あなた）");
   await expect(anonymous.getByText("2行目", { exact: true })).toBeVisible();
+  // 送信できたことは読み上げだけで伝え、画面に案内の面を出さない。作成の案内も残さない。
+  await expectSpokenOnly(page, /^匿名#[0-9a-f]{4} として書き込みました。$/);
+  await expect(page.getByText("チャンネルを匿名で作成しました。")).toHaveCount(0);
   await expect(field).toHaveValue("");
   await expect(field).toBeFocused();
   await expect(toggle).toBeChecked();
@@ -166,9 +193,11 @@ test("過去の書き込みから匿名で書き込むと最新の表示へ移�
   await toggle.click();
   await expect(page.getByText(/として書き込みます。/)).toBeVisible();
   await field.fill("過去から匿名");
+  await recordAnnouncements(page);
   await send.click();
   await expect(page).toHaveURL(new RegExp(`/channels/${channelId}$`));
   await expect(commentWith(page, "過去から匿名")).toContainText("（あなた）");
+  await expectSpokenOnly(page, /^匿名#[0-9a-f]{4} として書き込みました。$/);
   await expect(toggle).toBeChecked();
   await field.fill("続けて匿名");
   await send.click();
