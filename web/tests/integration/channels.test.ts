@@ -417,7 +417,7 @@ describe("管理者の非表示・通報・通知", () => {
     const notifications = await read(await notificationsRoute(request(bob, "/api/v1/notifications"), {} as never));
     const notice = notifications.body.data.items.find((item: { kind: string }) => item.kind === "channel_hidden");
     // 通知を開くと、CH-02 の対象のコメントへ移る。一覧の応答には、対象のIDを含めない。
-    expect(notice).toMatchObject({ targetState: "available" });
+    expect(notice).toMatchObject({ targetState: "available", message: expect.stringContaining(reason) });
     expect(notifications.text).not.toContain(channelId);
     const opened = await read(await notificationTargetRoute(request(bob, `/api/v1/notifications/${notice.id}/target`),
       { params: Promise.resolve({ notificationId: notice.id }) }));
@@ -724,12 +724,28 @@ describe("受入条件の追加確認（Issue #157 AC-01〜AC-04）", () => {
       const ownChannel = await newChannel(alice);
       await newComment(writer, ownChannel, true);
       const version = (await api.get(alice, ownChannel)).body.data.version;
+      const listNotifications = async () =>
+        read(await notificationsRoute(request(alice, "/api/v1/notifications?limit=50"), {} as never));
+      type Notice = { id: string; kind: string; message: string };
+      const known = new Set((await listNotifications()).body.data.items.map((item: Notice) => item.id));
       expect((await api.hideChannel(school, ownChannel, { expectedVersion: version, visibility: "hidden", reason })).status).toBe(200);
-      const notifications = await read(await notificationsRoute(request(alice, "/api/v1/notifications"), {} as never));
-      expect(notifications.body.data.items).toContainEqual(expect.objectContaining({ kind: "channel_hidden" }));
+      const notifications = await listNotifications();
+      expect(notifications.status).toBe(200);
+      // 以前の通知と取り違えないよう、この非表示で増えた1件だけを調べる。
+      const added: Notice[] = notifications.body.data.items.filter((item: Notice) => !known.has(item.id));
+      expect(added).toEqual([expect.objectContaining({ kind: "channel_hidden", message: expect.stringContaining(reason) })]);
+      const opened = await read(await notificationTargetRoute(request(alice, `/api/v1/notifications/${added[0].id}/target`),
+        { params: Promise.resolve({ notificationId: added[0].id }) }));
+      expect(opened.body.data).toEqual({ state: "available", path: `/channels/${ownChannel}` });
 
-      for (const response of [view, comment, await api.comments(alice, channelId), await api.list(alice, "?limit=50"),
-        ...errors, notifications]) {
+      // 取得の失敗や対象の欠落で「含まれない」が成り立たないよう、対象が載っていることを先に確かめる。
+      const comments = await api.comments(alice, channelId);
+      const list = await api.list(alice, "?limit=50");
+      for (const response of [view, comment, comments, list]) expect(response.status, response.text).toBe(200);
+      expect(comments.body.data.items).toContainEqual(expect.objectContaining({ id: commentId, writer: anonymousWriter }));
+      expect(list.body.data.items).toContainEqual(expect.objectContaining({ id: channelId }));
+
+      for (const response of [view, comment, comments, list, ...errors, notifications, opened]) {
         expect(response.text).not.toContain(ids.get(writer));
         expect(response.text).not.toContain(names.get(writer));
         expect(response.text).not.toMatch(/"(baseRole|affiliation)"/);
