@@ -183,7 +183,7 @@ export async function removeQuestions(marker: string, username?: string) {
 }
 
 /** テスト対象に紐づく案件と証拠を、呼び出し元のトランザクションで片付ける。 */
-async function removeReports(client: Client, column: "question_id" | "response_id" | "subject_user_id", id: string) {
+async function removeReports(client: Client, column: "question_id" | "response_id" | "subject_user_id" | "channel_id" | "channel_comment_id", id: string) {
   const targets = `SELECT id FROM report_targets WHERE ${column} = $1`;
   const cases = `SELECT id FROM report_cases WHERE target_id IN (${targets})`;
   for (const table of ["report_case_evidence", "report_actions", "reports"]) {
@@ -194,9 +194,11 @@ async function removeReports(client: Client, column: "question_id" | "response_i
   await client.query(`DELETE FROM report_targets WHERE ${column} = $1`, [id]);
 }
 
-/** 質問または回答等を対象とする最新の通報案件のIDを返す。 */
-export async function reportCaseIdOf(targetId: string, targetType: "question" | "response" = "question"): Promise<string> {
-  const column = targetType === "question" ? "question_id" : "response_id";
+/** 質問・回答等、またはチャンネル・コメントを対象とする最新の通報案件のIDを返す。 */
+export async function reportCaseIdOf(
+  targetId: string, targetType: "question" | "response" | "channel" | "channel_comment" = "question",
+): Promise<string> {
+  const column = `${targetType}_id`;
   return withDatabase(async (client) => {
     const { rows: [row] } = await client.query<{ id: string }>(`SELECT report_cases.id FROM report_cases
       JOIN report_targets ON report_targets.id = report_cases.target_id
@@ -516,12 +518,16 @@ export async function createChannel(name: string, username: string, { anonymous 
   });
 }
 
-/** 名前が `prefix` で始まるチャンネルを削除済みにして一覧から外し、そのチャンネルの通知を消す。 */
+/** 名前が `prefix` で始まるチャンネルを削除済みにして一覧から外し、そのチャンネルの通知・通報案件を消す。 */
 export async function retireChannels(prefix: string) {
   await withDatabase(async (client) => {
     const ids = "SELECT id FROM channels WHERE left(name, length($1)) = $1 AND builtin_code IS NULL";
     await client.query(`DELETE FROM notifications WHERE channel_id IN (${ids})
       OR channel_comment_id IN (SELECT id FROM channel_comments WHERE channel_id IN (${ids}))`, [prefix]);
+    const channels = await client.query<{ id: string }>(ids, [prefix]);
+    const comments = await client.query<{ id: string }>(`SELECT id FROM channel_comments WHERE channel_id IN (${ids})`, [prefix]);
+    for (const { id } of channels.rows) await removeReports(client, "channel_id", id);
+    for (const { id } of comments.rows) await removeReports(client, "channel_comment_id", id);
     await client.query(`UPDATE channels SET deleted_at = now() WHERE deleted_at IS NULL AND id IN (${ids})`, [prefix]);
   });
 }

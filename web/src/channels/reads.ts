@@ -77,15 +77,18 @@ async function otherWritersCommentCount(reader: AccessReader, channelId: string,
  * myAlias は閲覧者本人の確保済みの記号で、ここでは記号を作らない。deletionImpact は同じスナップショットの件数。
  */
 export function loadChannel(database: Database, viewer: Viewer, channelId: string): Promise<ChannelView> {
-  return readSnapshot(database, async (reader) => {
-    const [row] = await selectChannels(reader).where(eq(channels.id, channelId));
-    if (!row) throw new ApiError("NOT_FOUND");
-    if (!canViewChannelContent(viewer, row)) return toChannelView(viewer, row, { myAlias: null, otherWritersCommentCount: null });
-    const own = row.creatorId !== null && row.creatorId === viewer.userId;
-    return toChannelView(viewer, row, {
-      myAlias: await findAlias(reader, channelId, viewer.userId),
-      otherWritersCommentCount: own ? await otherWritersCommentCount(reader, channelId, viewer.userId) : null,
-    });
+  return readSnapshot(database, (reader) => readChannel(reader, viewer, channelId));
+}
+
+/** `loadChannel` と同じ取得を、呼び出し側が始めた同じスナップショットの読み取りの中で行う（通報案件の詳細 AD-09）。 */
+export async function readChannel(reader: AccessReader, viewer: Viewer, channelId: string): Promise<ChannelView> {
+  const [row] = await selectChannels(reader).where(eq(channels.id, channelId));
+  if (!row) throw new ApiError("NOT_FOUND");
+  if (!canViewChannelContent(viewer, row)) return toChannelView(viewer, row, { myAlias: null, otherWritersCommentCount: null });
+  const own = row.creatorId !== null && row.creatorId === viewer.userId;
+  return toChannelView(viewer, row, {
+    myAlias: await findAlias(reader, channelId, viewer.userId),
+    otherWritersCommentCount: own ? await otherWritersCommentCount(reader, channelId, viewer.userId) : null,
   });
 }
 

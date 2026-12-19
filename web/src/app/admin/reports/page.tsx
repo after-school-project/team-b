@@ -122,10 +122,12 @@ export default async function ReportCasesPage({ searchParams }: { searchParams: 
                     const date = handoffs ? item.createdAt : item.updatedAt;
                     const targetTypeLabel = reportTargetLabels[item.target.type];
                     const deleted = item.target.sourceState === "deleted";
-                    const title = item.target.label ?? (deleted ? "削除済み" : item.target.subjectUserId);
+                    const inChannel = item.target.type === "channel" || item.target.type === "channel_comment";
+                    // 非表示のチャンネル・コメントは、匿名の書き手の利用者IDを一覧に出さないよう、状態だけを示す（docs/DESIGN.md §9.15）。
+                    const title = item.target.label ?? (deleted ? "削除済み" : inChannel ? "非表示" : item.target.subjectUserId);
                     return (
                       <AdminRow key={item.id} href={`${path}/${item.id}${handoffs ? "?tab=handoff" : ""}`} title={title}
-                        linkLabel={deleted ? `${title}の${targetTypeLabel}` : undefined} badges={<>
+                        linkLabel={deleted || (inChannel && !item.target.label) ? `${title}の${targetTypeLabel}` : undefined} badges={<>
                         <CaseBadges status={item.status} priority={item.priority} handoffPending={item.handoffPending} schoolOnly={item.schoolOnly} />
                         <StatusBadge tone="neutral">{targetTypeLabel}</StatusBadge>
                       </>}>
