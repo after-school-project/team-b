@@ -126,6 +126,19 @@ describe("表示中の書き込みへの反映", () => {
   });
 });
 
+describe("書き込んだ直後の取得し直し", () => {
+  it("ほかの人の書き込みが1ページ分を超えて増えていたら、自分の書き込みと重なっても最新のページからやり直す", () => {
+    const at = (n: number) => new Date(Date.UTC(2026, 11, 19, 1, 0, n)).toISOString();
+    const all = Array.from({ length: 52 }, (_, index) => comment(String(index + 1), at(index + 1)));
+    const opened = threadOf({ items: [all[0]], nextCursor: null });
+    const posted = { ...opened, items: mergeComments(opened.items, [all[51]]) };
+    const refreshed = refreshThread(posted, { items: all.slice(2).reverse(), nextCursor: "older" });
+    expect(refreshed.items.map(({ id }) => id)).toEqual(all.slice(2).map(({ id }) => id));
+    // 1・2件目は「以前の書き込みを表示」で読み込める。
+    expect(refreshed.nextCursor).toBe("older");
+  });
+});
+
 type ViewProps = ComponentProps<typeof ChannelView>;
 
 function renderChannel(change: Partial<ViewProps["channel"]> = {}, items: ChannelCommentView[] = [], props: Partial<ViewProps> = {}) {

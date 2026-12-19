@@ -34,10 +34,11 @@ export function threadOf(page: CommentPage): Thread {
 
 /**
  * 画面の再取得で届いた最新のページを、表示中の書き込みに反映する。読み込み済みの古い書き込みは残す。
- * 届いたページと表示中の書き込みが1件も重ならず、届いたページに続きがあるときは、間が抜けているため最新のページからやり直す。
+ * 届いたページが前回の取得結果と1件も重ならず、続きがあるときは、間が抜けているため最新のページからやり直す。
+ * 表示中の書き込みとは比べない。書き込んだ直後に1件だけ加えた自分の書き込みと重なり、間の抜けを見落とすため。
  */
 export function refreshThread(thread: Thread, page: CommentPage): Thread {
-  const known = new Set(thread.items.map(({ id }) => id));
+  const known = new Set(thread.snapshot.items.map(({ id }) => id));
   if (page.nextCursor !== null && !page.items.some(({ id }) => known.has(id))) return threadOf(page);
   return { snapshot: page, items: mergeComments(thread.items, page.items), nextCursor: thread.nextCursor };
 }

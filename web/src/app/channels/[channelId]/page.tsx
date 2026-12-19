@@ -79,7 +79,7 @@ export default async function ChannelPage({ params, searchParams }: {
       {channel.name === null || comments === null ? (
         <WithheldChannel deleted={channel.publicationState === "deleted"} />
       ) : (
-        <ChannelView key={`${channel.id}:${commentId ?? ""}`} channel={{ ...channel, name: channel.name }} comments={comments}
+        <ChannelView key={channel.id} channel={{ ...channel, name: channel.name }} comments={comments}
           past={past} targetId={commentId} now={now} canBeAnonymous={!screen.viewer.roles.schoolManager} />
       )}
     </ChannelsScreen>

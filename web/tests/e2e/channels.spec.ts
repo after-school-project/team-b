@@ -111,6 +111,74 @@ test("モバイルでキーボードを使って匿名のチャンネルを作�
   await expect(page.getByRole("link", { name: new RegExp(`${prefix}匿名`) })).toBeVisible();
 });
 
+test("匿名の記号を確保できないときは、匿名のまま送信を止め、やり直すか自分でオフにするまで書き込まない", async ({ page, baseURL }) => {
+  const { channelId } = await createChannel(`${prefix}失敗`, "poc_a001");
+  await signIn(page, baseURL!, "poc_s001");
+  await allowMutations(page, baseURL!);
+  let failing = true;
+  const posts: unknown[] = [];
+  await page.context().route(/\/anonymous-alias$/, (route) => failing ? route.abort() : route.fallback());
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/comments")) posts.push(request.postDataJSON());
+  });
+  await page.goto(`/channels/${channelId}`);
+  const toggle = page.getByRole("switch");
+  const field = page.getByRole("textbox", { name: /に書き込む$/ });
+  const send = page.getByRole("button", { name: "送信" });
+  const retry = page.getByRole("button", { name: "もう一度確認する" });
+  await toggle.click();
+  await field.fill("名前を出したくない");
+  await expect(page.getByText("匿名の記号を確認できませんでした。")).toBeVisible();
+  await expect(toggle).toBeChecked();
+  await expect(send).toBeDisabled();
+  await retry.press("Enter");
+  await expect(retry).toBeVisible();
+  await expect(toggle).toBeChecked();
+
+  // 本人がオフにしたときだけ、名前で書き込める状態になる。
+  await toggle.click();
+  await expect(retry).toHaveCount(0);
+  await expect(send).toBeEnabled();
+  await toggle.click();
+  await expect(retry).toBeVisible();
+  expect(posts).toEqual([]);
+
+  failing = false;
+  await retry.press("Enter");
+  await expect(field).toBeFocused();
+  await expect(page.getByText(/「匿名#[0-9a-f]{4}」として書き込みます。/)).toBeVisible();
+  await send.click();
+  await expect(commentWith(page, "名前を出したくない")).toContainText(/匿名#[0-9a-f]{4}（あなた）/);
+  expect(posts).toEqual([{ body: "名前を出したくない", anonymous: true }]);
+});
+
+test("過去の書き込みから匿名で書き込むと最新の表示へ移り、匿名はオンのまま。別のチャンネルではオフから始まる", async ({ page, baseURL }) => {
+  const { channelId, commentIds } = await createChannel(`${prefix}過去`, "poc_a001",
+    { comments: Array.from({ length: 60 }, (_, index) => ({ username: "poc_a001", body: `過去${index + 1}番` })) });
+  await createChannel(`${prefix}別`, "poc_a001");
+  await signIn(page, baseURL!, "poc_s001");
+  await allowMutations(page, baseURL!);
+  await page.goto(`/channels/${channelId}?comment=${commentIds[4]}`);
+  await expect(page.getByRole("link", { name: "最新の書き込みを表示" })).toBeVisible();
+  const toggle = page.getByRole("switch");
+  const field = page.getByRole("textbox", { name: /に書き込む$/ });
+  const send = page.getByRole("button", { name: "送信" });
+  await toggle.click();
+  await expect(page.getByText(/として書き込みます。/)).toBeVisible();
+  await field.fill("過去から匿名");
+  await send.click();
+  await expect(page).toHaveURL(new RegExp(`/channels/${channelId}$`));
+  await expect(commentWith(page, "過去から匿名")).toContainText("（あなた）");
+  await expect(toggle).toBeChecked();
+  await field.fill("続けて匿名");
+  await send.click();
+  await expect(page.getByRole("article", { name: /^匿名#[0-9a-f]{4}さんのコメント$/ })).toHaveCount(2);
+
+  await page.getByRole("navigation", { name: "チャンネル一覧" }).getByRole("link", { name: new RegExp(`${prefix}別`) }).click();
+  await expect(page.getByRole("heading", { level: 1, name: `${prefix}別` })).toBeVisible();
+  await expect(toggle).not.toBeChecked();
+});
+
 test("匿名の書き手が誰かは、ほかの利用者の画面にも応答にも出ない", async ({ page, baseURL }) => {
   const writerId = await userIdOf("poc_s001");
   const { channelId, commentIds, aliasOf } = await createChannel(`${prefix}秘匿`, "poc_s001",

@@ -45,15 +45,7 @@ function groupByDay(comments: ChannelCommentView[]) {
 /** 次に書き込みの一覧を描き直した後の、移動・フォーカスの先。 */
 type NextMove = { type: "end" } | { type: "comment"; id: string; block: ScrollLogicalPosition };
 
-/**
- * 開いているチャンネル（CH-02。docs/DESIGN.md §9.22）。見出し・書き込みの一覧（古い順）・画面の下に固定した入力欄を並べる。
- *
- * - 開いたときは最新の書き込みまで移動する。`targetId` があれば、その書き込みへ移動してフォーカスを移す。
- * - 書き込み・削除の後は、その書き込みを画面に反映し、あわせて画面を取得し直す（一覧の並びと、チャンネルの版番号・
- *   削除の確認の件数を最新にするため）。読み込み済みの古い書き込みは残す。
- * - 版番号はほかの人の書き込みでも進むため、チャンネルの削除・非表示のダイアログを開くときに取得し直す。
- */
-export function ChannelView({ channel, comments, past, targetId, now, canBeAnonymous }: {
+type ChannelViewProps = {
   channel: ChannelData & { name: string };
   comments: CommentPage;
   /** `?comment=` の書き込みを含む、最新ではないページを表示しているか。 */
@@ -61,6 +53,29 @@ export function ChannelView({ channel, comments, past, targetId, now, canBeAnony
   targetId?: string;
   now: string;
   canBeAnonymous: boolean;
+};
+
+/**
+ * 開いているチャンネル（CH-02）。チャンネルごとに `key` を分けて使う。
+ * `?comment=` の指定が変わると会話は作り直すが、匿名の設定は同じチャンネルの中では保つ。
+ * 作り直しでオフに戻ると、続けて名前で書き込んでしまうため。
+ */
+export function ChannelView(props: ChannelViewProps) {
+  const [anonymous, setAnonymous] = useState(false);
+  return <Conversation key={props.targetId ?? ""} {...props} anonymous={anonymous} onAnonymousChange={setAnonymous} />;
+}
+
+/**
+ * チャンネルの会話（docs/DESIGN.md §9.22）。見出し・書き込みの一覧（古い順）・画面の下に固定した入力欄を並べる。
+ *
+ * - 開いたときは最新の書き込みまで移動する。`targetId` があれば、その書き込みへ移動してフォーカスを移す。
+ * - 書き込み・削除の後は、その書き込みを画面に反映し、あわせて画面を取得し直す（一覧の並びと、チャンネルの版番号・
+ *   削除の確認の件数を最新にするため）。読み込み済みの古い書き込みは残す。
+ * - 版番号はほかの人の書き込みでも進むため、チャンネルの削除・非表示のダイアログを開くときに取得し直す。
+ */
+function Conversation({ channel, comments, past, targetId, now, canBeAnonymous, anonymous, onAnonymousChange }: ChannelViewProps & {
+  anonymous: boolean;
+  onAnonymousChange: (anonymous: boolean) => void;
 }) {
   const router = useRouter();
   const flash = useFlash("channel-title");
@@ -138,10 +153,11 @@ export function ChannelView({ channel, comments, past, targetId, now, canBeAnony
   }
 
   async function loadOlder() {
-    if (!thread.nextCursor || loading) return;
+    const cursor = thread.nextCursor;
+    if (!cursor || loading) return;
     setLoading(true);
     setLoadError(false);
-    const query = new URLSearchParams({ limit: String(pageLimit), cursor: thread.nextCursor });
+    const query = new URLSearchParams({ limit: String(pageLimit), cursor });
     const result = await get<{ items: ChannelCommentView[] }>(`/api/v1/channels/${channel.id}/comments?${query}`);
     setLoading(false);
     if (!result) {
@@ -151,9 +167,10 @@ export function ChannelView({ channel, comments, past, targetId, now, canBeAnony
     // 上に加えた分だけ位置がずれるため、今まで先頭だった書き込みを画面の上に置き直す。
     const first = thread.items[0];
     if (first) nextMove.current = { type: "comment", id: first.id, block: "start" };
-    setThread((current) => ({
+    // 読み込みの間に最新のページからやり直していたら、間が抜けるため加えない。
+    setThread((current) => current.nextCursor !== cursor ? current : {
       ...current, items: mergeComments(current.items, result.data.items), nextCursor: result.nextCursor,
-    }));
+    });
   }
 
   const { builtin, capabilities, creator, description, name, version } = channel;
@@ -248,7 +265,7 @@ export function ChannelView({ channel, comments, past, targetId, now, canBeAnony
 
       {capabilities.canComment ? (
         <Composer channelId={channel.id} channelName={name} myAlias={channel.myAlias} canBeAnonymous={canBeAnonymous}
-          onPosted={posted} onClosed={refresh} />
+          anonymous={anonymous} onAnonymousChange={onAnonymousChange} onPosted={posted} onClosed={refresh} />
       ) : (
         <p className={styles.composerUnavailable}>
           {channel.publicationState === "public" ? profileHiddenNotice : "このチャンネルには書き込めません。"}
