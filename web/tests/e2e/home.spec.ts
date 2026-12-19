@@ -638,11 +638,11 @@ for (const viewport of [{ width: 375, height: 812 }, { width: 1280, height: 800 
     expect(box!.width).toBeGreaterThanOrEqual(44);
     expect(box!.height).toBeGreaterThanOrEqual(44);
 
-    // 「本文へ移動」から Tab で進み、ヘッダーの操作の後にヒーローのリンクへ届く。
+    // 「本文へ移動」から Tab で進み、ヘッダーの操作の後にヒーローのリンクへ届く（再試行の間隔は、ヘッダーの操作の数だけ押せるよう延ばさない）。
     await expect(async () => {
       await page.keyboard.press("Tab");
       await expect(link).toBeFocused({ timeout: 200 });
-    }).toPass({ timeout: 10000 });
+    }).toPass({ timeout: 10000, intervals: [100] });
     // 写真の上ではフォーカスの枠を白にする（§9.2・§11）。
     expect(await link.evaluate((element) => getComputedStyle(element).outlineColor)).toBe("rgb(255, 255, 255)");
 
