@@ -114,7 +114,7 @@ ProductionのDB接続・秘密値はPreview/DevelopmentやGitHub Actionsへコ�
 
 `web/vercel.json` のビルドコマンドは `npm run poc:verify && npm run build` です。
 
-Productionでは、接続URL・HTTPS正規URL・認証秘密値の設定、TLSの実接続、31テーブル、アプリロールの権限、専用カテゴリ行への読み書きとロールバックを確認します。アプリ用の `DATABASE_URL` を使用し、管理用接続で代用しません。どれかが失敗するとビルドへ進みません。URL・秘密値・DBの生例外・行データはログに出力しません。
+Productionでは、接続URL・HTTPS正規URL・認証秘密値の設定、TLSの実接続、全テーブルの存在、アプリロールの権限、専用カテゴリ行への読み書きとロールバックを確認します。アプリ用の `DATABASE_URL` を使用し、管理用接続で代用しません。どれかが失敗するとビルドへ進みません。URL・秘密値・DBの生例外・行データはログに出力しません。
 
 アプリ用の確認は `qa_categories` にUUIDで識別する専用行を作成し、INSERT / UPDATE / SELECT / DELETEの後に必ずrollbackします。既存行・認証セッションは変更せず、マイグレーション・seedは行いません。TEMP権限を含むDDL権限を持つロールや、監査ログを変更できるロールは拒否します。共通DBクライアントと権限分離の詳細は [DBガイド](./database.md) を参照してください。
 
@@ -131,7 +131,7 @@ docker compose -f compose.neon.yaml run --rm --no-deps migrate npm run poc:verif
 
 ## デプロイと受入確認
 
-1. PRの品質チェック2ジョブとPreviewの成功を確認します。CIの失敗を検証する場合は検証ブランチへ一時的なlint/型エラーを追加し、失敗したActions URLを記録してから変更を取り除きます。
+1. PRの品質チェック3ジョブとPreviewの成功を確認します。CIの失敗を検証する場合は検証ブランチへ一時的なlint/型エラーを追加し、失敗したActions URLを記録してから変更を取り除きます。
 2. 上記のProduction環境変数を確認してから、レビュー・承認を経てマージします。
 3. [Vercelデプロイ制御の手順](./vercel-deployment.md) に沿ってActionsの要求対象SHAとVercelのデプロイを照合します。品質チェックとデプロイ要求は独立したワークフローです。必須チェックの設定は #4 の対象外です。
 4. VercelのBuild Logsに `PoC DB確認成功` があり、ビルドと公開がReadyになったことを確認します。Actionsの要求成功だけではDB接続・ビルド成功と判断しません。
