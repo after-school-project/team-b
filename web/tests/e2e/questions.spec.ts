@@ -169,6 +169,25 @@ test("API がタイトルの誤りを返し、フォーカスがタイトルに�
   await expectErrorAnnouncedOnEnter(page, title, message);
 });
 
+test("検索の操作が縦に並ぶ幅でも、「検索する」と「条件をクリア」の押せる範囲は重ならない", async ({ page, baseURL }) => {
+  await signIn(page, baseURL!, "poc_s002");
+  // 幅320pxでは折り返して、Q&A一覧の幅960px以上では左の列で縦に並ぶ。
+  for (const [path, width] of [["/questions", 320], ["/questions", 1280], ["/alumni", 320], ["/events", 320]] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`${path}?q=e2e-no-match`);
+    const clear = page.getByText("条件をクリア", { exact: true });
+    await clear.scrollIntoViewIfNeeded();
+    const submit = page.getByRole("button", { name: "検索する" });
+    const [upper, lower] = [(await submit.boundingBox())!, (await clear.boundingBox())!];
+    expect(lower.y, `${path} ${width}px は縦に並ぶ`).toBeGreaterThanOrEqual(upper.y + upper.height);
+    const x = lower.x + lower.width / 2;
+    const hits = (element: Element, points: number[][]) => points.map(([px, py]) => document.elementFromPoint(px, py) === element);
+    expect(await submit.evaluate(hits, [[x, upper.y + upper.height - 1]]), `${path} ${width}px の検索の下端`).toEqual([true]);
+    const middle = lower.y + lower.height / 2;
+    expect(await clear.evaluate(hits, [[x, middle - 21], [x, middle + 21]]), `${path} ${width}px のクリア`).toEqual([true, true]);
+  }
+});
+
 test("高さの低いウィンドウでは検索条件を固定せず、Tab で進んだ操作部品を表示領域に入れる", async ({ page, baseURL }) => {
   await signIn(page, baseURL!, "poc_s002");
   await page.setViewportSize({ width: 1280, height: 480 });
