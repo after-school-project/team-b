@@ -48,6 +48,27 @@ test("イベント一覧をモバイル幅でキーボード操作できる", as
   await expect(page.getByText("条件に合うイベントはありません。")).toBeVisible();
 });
 
+test("広い画面でも検索のボタンの大きさは検索の前後で変わらず、「条件をクリア」の押せる高さは44pxある", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn(page, baseURL!, "poc_s002");
+  await page.goto("/events");
+  const submit = page.getByRole("button", { name: "検索する" });
+  const before = (await submit.boundingBox())!;
+  await page.getByRole("searchbox", { name: "キーワード" }).fill("交流会");
+  await submit.click();
+  const clear = page.getByRole("link", { name: "条件をクリア" });
+  await expect(clear).toBeVisible();
+  const after = (await submit.boundingBox())!;
+  expect([after.x, after.width]).toEqual([before.x, before.width]);
+  // 文字の上下（中心から21px）を押しても操作できる。
+  const box = (await clear.boundingBox())!;
+  for (const offset of [-21, 21]) {
+    const hit = await clear.evaluate((element, [x, y]) => document.elementFromPoint(x, y) === element,
+      [box.x + box.width / 2, box.y + box.height / 2 + offset]);
+    expect(hit).toBe(true);
+  }
+});
+
 test("未ログインの一覧アクセスは検索条件付きでログインへ戻す", async ({ page }) => {
   await page.goto("/events?state=ended");
   await expect(page).toHaveURL((url) => url.pathname === "/login" && url.searchParams.get("returnTo") === "/events?state=ended");
