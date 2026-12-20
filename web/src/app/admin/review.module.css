@@ -39,8 +39,9 @@
   gap: var(--space-4);
 }
 
-/* my-notices.module.css の .summaryList の余白より優先させるため、要素名を付ける（読み込み順に頼らない）。 */
-section.side > * {
+/* my-notices.module.css の .summaryList の余白より優先させるため、要素名を付ける（読み込み順に頼らない）。
+   ダイアログは、余白を0にすると画面の上端に張り付くため除く。優先度を変えないよう :where() で囲む。 */
+section.side > :where(:not(dialog)) {
   margin-block: 0;
 }
 
