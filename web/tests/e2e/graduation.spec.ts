@@ -174,6 +174,14 @@ test.describe("区分の変更と候補", () => {
       await page.keyboard.press("Enter");
       const dialog = page.getByRole("dialog", { name: "区分を修正しますか？" });
       await expect(dialog).toContainText("卒業生 → 在校生（卒業予定）");
+      // 右の面の余白の指定がダイアログに当たると、画面の上端に張り付く。上下・左右とも中央に出ることを確かめる。
+      const offset = await dialog.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        const { clientWidth, clientHeight } = document.documentElement;
+        return { x: Math.abs(box.left + box.right - clientWidth) / 2, y: Math.abs(box.top + box.bottom - clientHeight) / 2 };
+      });
+      expect(offset.x).toBeLessThanOrEqual(1);
+      expect(offset.y).toBeLessThanOrEqual(1);
       await dialog.getByRole("button", { name: "区分を修正する" }).click();
       await expect(page.getByRole("status").filter({ hasText: "区分を「在校生（卒業予定）」に修正しました。" })).toBeFocused();
       await expect(form.getByRole("radio", { name: "在校生（卒業予定）（現在の区分）" })).toBeDisabled();
