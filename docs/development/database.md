@@ -22,7 +22,7 @@ Next.jsサーバー起動時は接続とアプリ用ロールの権限を検査�
 | `DATABASE_URL` | アプリ専用ロールによる通常の読み書き |
 | `DATABASE_URL_DIRECT` | 所有者・管理ロールの直接接続。マイグレーション、権限設定、ローカルseed |
 | `npm run db:migrate` | 管理権限の検査後に全マイグレーションを適用 |
-| `npm run db:permissions` | `APP_DATABASE_ROLE` に既存31テーブルの権限を設定 |
+| `npm run db:permissions` | `APP_DATABASE_ROLE` に既存の全テーブルの権限を設定 |
 | `npm run db:setup` | ローカルのマイグレーション → ロール作成・権限設定 → seed |
 | `npm run db:seed` | ローカルseedのみ。既存アカウントやサンプルは維持 |
 | `npm run db:reset` | ローカルDBを明示消去 → マイグレーション → 権限設定 → seed |
@@ -115,7 +115,7 @@ docker compose -p team-b-issue5-test -f compose.test.yaml up --build --abort-on-
 docker compose -p team-b-issue5-test -f compose.test.yaml down
 ```
 
-使い捨てPostgreSQL 17の `team_b_test` クラスタ内に空の検証DBを作り、31テーブルの主キー、複合外部キー、不正データのCHECK、一意制約、pendingの部分UNIQUE、一覧・審査・通知・管理索引、実接続での権限拒否、再読み込み時のプール再利用を検証します。同じクラスタ内に開発Compose相当のDBとロールを再現し、通常再起動のデータ保持、リセットの再現性、主要seedとパスワードの維持も確認します。通常開発DBやNeonには接続しません。
+使い捨てPostgreSQL 17の `team_b_test` クラスタ内に空の検証DBを作り、全テーブルの主キー、複合外部キー、不正データのCHECK、一意制約、pendingの部分UNIQUE、一覧・審査・通知・管理索引、実接続での権限拒否、再読み込み時のプール再利用を検証します。同じクラスタ内に開発Compose相当のDBとロールを再現し、通常再起動のデータ保持、リセットの再現性、主要seedとパスワードの維持も確認します。通常開発DBやNeonには接続しません。
 
 索引は [DB・ER設計書](../After_School_Project_PoC_DB・ER設計書_v0.1.md)6節と照合します。認証テーブルはBetter Auth生成モデルの物理名（`user` / `session` / `account` / `verification` / `rate_limit`）を使用します。各機能固有の認可・DB操作、RLS、本番の物理消去は後続工程です。
 
