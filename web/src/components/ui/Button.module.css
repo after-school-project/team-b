@@ -120,6 +120,17 @@
   inset: -5px 0;
 }
 
+/* 文字の操作も、見た目の大きさを変えずに押せる範囲の高さ44pxを確保する。小さいサイズは上の指定を使う。 */
+.text:not(.compact)::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 0;
+  left: 0;
+  height: max(100%, var(--control-min-size));
+  transform: translateY(-50%);
+}
+
 /* 操作できない状態。文字の操作は見た目を変えない。 */
 .button:disabled:not(.text) {
   cursor: not-allowed;

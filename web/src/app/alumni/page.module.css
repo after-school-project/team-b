@@ -82,7 +82,8 @@ input.keywordInput {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3) var(--space-6);
+  /* 縦に並ぶとき、文字だけのボタンの押せる範囲（高さ44px）が上のボタンに重ならない間隔にする。 */
+  gap: var(--space-4) var(--space-6);
 }
 
 /* ---------- 結果 ---------- */

@@ -10,6 +10,7 @@ import {
   Button, buttonClassName, ChoiceChips, Field, FieldError, FieldHint, FieldLabel, FilterDisclosure, TextInput,
 } from "@/components/ui";
 import { holdingLabels } from "./labels";
+import styles from "./events.module.css";
 
 /** キーワードの欄の ID。キーワードが長すぎるときのフォーカス先。 */
 export const eventKeywordId = "event-q";
@@ -93,7 +94,7 @@ export function EventSearchForm({ q, state, sort, keywordError, showClear }: {
         <ChoiceChips name="state" legend="開催状態" defaultValue={state} options={eventStateOptions} />
         <ChoiceChips name="sort" legend="並び順" defaultValue={sort} options={eventSortOptions} />
       </FilterDisclosure>
-      <div className={searchStyles.searchActions}>
+      <div className={styles.searchActions}>
         <Button type="submit" wide>検索する</Button>
         {showClear ? (
           <Link className={buttonClassName({ variant: "text" })} href="/events" onClick={clear}>条件をクリア</Link>
