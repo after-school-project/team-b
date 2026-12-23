@@ -24,6 +24,7 @@ function withQuery(path: string, searchParams: ScreenSearchParams = {}): string 
  *
  * - 未認証・失効：個人データを返さずログイン画面へ。戻り先は許可した相対パスだけを付ける。
  * - 発行・学校確認未完了、停止中：ログイン画面（同じ入口）へ。入口が `/me` で利用準備中・停止の案内とログアウトを表示する。
+ * - パスワードの変更が必要：ログイン画面へ。入口が変更フォームを表示し、変更後に戻れるよう戻り先を付ける。
  * - 利用中：DBから読んだ最新の Viewer を返す。プロフィール状態・管理権限による制限は各画面で判定する。
  *
  * DB障害などの想定外の失敗は、SQL・引数（セッショントークンを含む）をログに出さない `ScreenReadError` として失敗させる。
@@ -42,6 +43,7 @@ export async function requireScreenViewer(currentPath: string, searchParams?: Sc
     if (error instanceof ApiError && error.code === "ACCOUNT_NOT_READY") redirect("/login");
     throw error;
   }
+  if (access.state.access === "password_change_required") redirect(loginPathFor(withQuery(currentPath, searchParams)));
   if (access.state.access !== "active") redirect("/login");
   return access.state.viewer;
 }

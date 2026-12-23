@@ -59,7 +59,7 @@ describe("可変パスを含む画面のルート", () => {
 
   it("実装済みの画面に含まれないルートは、既定では戻り先にしない", () => {
     expect(implementedScreenRoutes).toEqual([
-      "/", "/me/profile", "/users/[userId]", "/alumni", "/questions", "/questions/[questionId]",
+      "/", "/me/profile", "/me/security", "/users/[userId]", "/alumni", "/questions", "/questions/[questionId]",
       "/questions/new", "/questions/[questionId]/edit", "/me/questions",
       "/channels", "/channels/[channelId]",
       "/events", "/events/[eventId]", "/events/new", "/me/events", "/me/events/[eventId]/edit",

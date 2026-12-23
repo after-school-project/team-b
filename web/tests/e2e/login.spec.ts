@@ -2,6 +2,8 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 
 const authenticationError =
   "ログインできませんでした。ログインIDとパスワードを確認し、時間をおいてもう一度お試しください。";
+const limitedError = (minutes: number) =>
+  `試行回数が多いため、しばらくログインできません。約${minutes}分後にもう一度お試しください。`;
 const processingError = "ログイン処理を完了できませんでした。時間をおいてもう一度お試しください。";
 const logoutError = "ログアウトできませんでした。時間をおいてもう一度お試しください。";
 const suspendedBody = '{"data":{"access":"suspended","publicReason":"学校から利用停止の案内があります。"}}';
@@ -83,15 +85,20 @@ test("未入力と形式違反を項目ごとに案内し、入力値を保つ",
   await expect(page.getByLabel("ログインID")).toHaveValue("UPPER");
 });
 
-for (const status of [401, 429]) {
-  test(`${status}は認証情報の同一エラーを表示する`, async ({ page }) => {
+for (const [status, headers, message] of [
+  [401, {}, authenticationError],
+  [429, { "Retry-After": "841" }, limitedError(15)],
+  [429, { "Retry-After": "42" }, limitedError(1)],
+  [429, {}, limitedError(15)],
+] as const) {
+  test(`${status}（${JSON.stringify(headers)}）は、IDの有無に触れないエラーを表示する`, async ({ page }) => {
     await page.route("**/api/auth/sign-in/username", (route) =>
-      route.fulfill({ status, contentType: "application/json", body: '{"message":"sensitive SDK detail"}' }),
+      route.fulfill({ status, headers, contentType: "application/json", body: '{"message":"sensitive SDK detail"}' }),
     );
     await page.goto("/login");
     await submitValidCredentials(page);
 
-    await expect(page.getByRole("main").getByRole("alert")).toHaveText(authenticationError);
+    await expect(page.getByRole("main").getByRole("alert")).toHaveText(message);
     await expect(page.getByText("sensitive SDK detail")).toHaveCount(0);
     await expect(page.getByLabel("ログインID")).toHaveValue("poc_s001");
   });

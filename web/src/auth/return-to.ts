@@ -29,7 +29,7 @@ const routeParams: Readonly<Record<string, RegExp>> = {
  * `/login` と `/api/*` は追加しない。
  */
 export const implementedScreenRoutes: readonly string[] = [
-  "/", "/me/profile", "/users/[userId]", "/alumni", "/questions", "/questions/[questionId]",
+  "/", "/me/profile", "/me/security", "/users/[userId]", "/alumni", "/questions", "/questions/[questionId]",
   "/questions/new", "/questions/[questionId]/edit", "/me/questions",
   "/channels", "/channels/[channelId]",
   "/events", "/events/[eventId]", "/events/new", "/me/events", "/me/events/[eventId]/edit",

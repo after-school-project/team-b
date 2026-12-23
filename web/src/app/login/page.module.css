@@ -121,6 +121,11 @@
   line-height: 1.4;
 }
 
+/* 仮パスワードの変更へ切り替わったときにフォーカスを移す見出し。押せるものではないため、枠は出さない。 */
+.title:focus {
+  outline: none;
+}
+
 .lead {
   margin: var(--space-2) 0 0;
   color: var(--color-text-muted);
@@ -142,27 +147,6 @@
   background: var(--color-danger-bg);
   font-size: 14px;
   font-weight: 600;
-}
-
-.passwordRow {
-  position: relative;
-}
-
-/* 欄の内側の右端に置く表示切り替えの分だけ、文字の入る範囲を狭める。 */
-.passwordRow .passwordInput {
-  padding-right: 120px;
-}
-
-/*
- * パスワードの表示切り替え。欄の内側の右端に置き、欄の枠（1px）の内側に収める。
- * 部品（Button）の position を上書きするため、親要素を付けて詳細度を上げる（§8.9）。
- */
-.passwordRow .toggleButton {
-  position: absolute;
-  top: 2px;
-  right: 2px;
-  bottom: 2px;
-  min-height: 0;
 }
 
 .submit {

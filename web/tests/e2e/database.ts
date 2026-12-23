@@ -1,3 +1,4 @@
+import { hashPassword } from "better-auth/crypto";
 import { Client } from "pg";
 
 /**
@@ -97,6 +98,29 @@ export async function createGraduatingStudents(department: string, count: number
       );
       await client.query("INSERT INTO profiles (user_id, current_revision_id) VALUES ($1, $2)", [userId, rows[0].id]);
     }
+  });
+}
+
+/**
+ * パスワードを変更するテスト専用の利用者を用意する。seed の利用者のパスワードを変えると、accounts.json と一致しなくなり、
+ * 並行するほかのテストのセッションも失効するため、seed の利用者は使わない。
+ * 監査ログが利用者を参照するため削除はせず、同じログインIDを初期状態に戻して繰り返し使う。
+ */
+export async function preparePasswordUser(username: `e2e_password_${string}`, password: string, changeRequired: boolean) {
+  const hash = await hashPassword(password);
+  await withDatabase(async (client) => {
+    await client.query(`INSERT INTO "user" (id, name, email, username) VALUES ($1, $1, $2, $1) ON CONFLICT (id) DO NOTHING`,
+      [username, `${username}@example.invalid`]);
+    await client.query(`INSERT INTO account (id, account_id, provider_id, user_id, password, updated_at)
+      VALUES ($1, $1, 'credential', $1, $2, now()) ON CONFLICT (id) DO UPDATE SET password = EXCLUDED.password`, [username, hash]);
+    await client.query(`INSERT INTO community_users (user_id, base_role, eligibility_status, provisioning_status, password_change_required)
+      VALUES ($1, 'staff', 'verified', 'ready', $2)
+      ON CONFLICT (user_id) DO UPDATE SET password_change_required = EXCLUDED.password_change_required`, [username, changeRequired]);
+    await client.query(`WITH revision AS (
+        INSERT INTO profile_revisions (user_id, revision_no, display_name) VALUES ($1, 1, 'e2eの利用者')
+        ON CONFLICT (user_id, revision_no) DO NOTHING RETURNING id)
+      INSERT INTO profiles (user_id, current_revision_id) SELECT $1, id FROM revision`, [username]);
+    await client.query("DELETE FROM session WHERE user_id = $1", [username]);
   });
 }
 

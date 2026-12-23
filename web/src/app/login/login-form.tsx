@@ -3,12 +3,18 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { requestSignOut, signOutError as logoutError } from "@/auth/sign-out";
-import { EyeIcon, EyeOffIcon } from "@/components/icons/Icons";
+import { passwordLengthError } from "@/auth/password-rules";
+import { PasswordChangeForm } from "@/components/account/PasswordChangeForm";
+import { PasswordInputRow } from "@/components/account/PasswordInputRow";
+import { retryAfterMinutes } from "@/components/account/password-change-outcome";
 import { Button, Field, FieldError, FieldLabel, TextInput } from "@/components/ui";
 import styles from "./page.module.css";
 
 const authenticationError =
   "ログインできませんでした。ログインIDとパスワードを確認し、時間をおいてもう一度お試しください。";
+/** 発行済みのIDかどうかに触れず、待つ時間の目安だけを示す（§9.1）。 */
+const limitedError = (minutes: number) =>
+  `試行回数が多いため、しばらくログインできません。約${minutes}分後にもう一度お試しください。`;
 const processingError = "ログイン処理を完了できませんでした。時間をおいてもう一度お試しください。";
 
 type LoginFormProps = {
@@ -20,7 +26,7 @@ type FieldErrors = {
   password?: string;
 };
 
-type View = "form" | "checking" | "not-ready" | "suspended" | "logout-required";
+type View = "form" | "checking" | "not-ready" | "suspended" | "logout-required" | "password-change";
 
 /** `GET /api/v1/me` の結果から判定した利用状態。 */
 type Access =
@@ -28,12 +34,14 @@ type Access =
   | { kind: "active" }
   | { kind: "not-ready" }
   | { kind: "suspended"; publicReason: string }
+  | { kind: "password-change"; username: string }
   | { kind: "unknown" };
 
 type MeResponse = {
   data?: {
     access?: unknown;
     publicReason?: unknown;
+    username?: unknown;
   };
   error?: {
     code?: unknown;
@@ -48,7 +56,7 @@ function parseMeResponse(value: unknown): MeResponse {
   if (!isRecord(value)) return {};
 
   const data = isRecord(value.data)
-    ? { access: value.data.access, publicReason: value.data.publicReason }
+    ? { access: value.data.access, publicReason: value.data.publicReason, username: value.data.username }
     : undefined;
   const error = isRecord(value.error) ? { code: value.error.code } : undefined;
   return { data, error };
@@ -71,7 +79,7 @@ function validate(username: string, password: string): FieldErrors {
 
   // 認証サーバー（Better Auth）と同じく、文字数は String#length（UTF-16 単位）で数える。
   if (!password) errors.password = "パスワードを入力してください";
-  else if (password.length < 12 || password.length > 128) {
+  else if (passwordLengthError(password)) {
     errors.password = "パスワードは12〜128文字で入力してください。";
   }
 
@@ -93,6 +101,9 @@ async function fetchAccess(signal?: AbortSignal): Promise<Access> {
   ) {
     return { kind: "suspended", publicReason: me.data.publicReason };
   }
+  if (response.ok && me.data?.access === "password_change_required" && typeof me.data.username === "string") {
+    return { kind: "password-change", username: me.data.username };
+  }
   // 5xx・想定外の形式など、利用状態を確認できない。
   return { kind: "unknown" };
 }
@@ -106,7 +117,11 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
   const authRequestInFlight = useRef(false);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [passwordVisible, setPasswordVisible] = useState(false);
+  /** パスワードの欄を空にしたときに変え、欄を作り直して表示の切り替えも既定（非表示）に戻す。 */
+  const [passwordFieldKey, setPasswordFieldKey] = useState(0);
+  /** 仮パスワードの変更が必要な本人のログインID（`/me` の応答の値）。 */
+  const [changeUsername, setChangeUsername] = useState("");
+  const heading = useRef<HTMLHeadingElement>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState("");
   /** 「ログアウト」を押して失敗したときのエラー。再試行する「ログアウト」の近く（案内の中）に出す。 */
@@ -114,12 +129,26 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
   const [publicReason, setPublicReason] = useState("");
   const [view, setView] = useState<View>("form");
   const [loggingOut, setLoggingOut] = useState(false);
+  /** 仮パスワードの変更を送信中か。 */
+  const [changing, setChanging] = useState(false);
   /** 利用状態を取得できず、セッションが残っている可能性がある（フォームと合わせてログアウトの導線を出す）。 */
   const [sessionUnknown, setSessionUnknown] = useState(false);
   /** 進行中の既存セッション確認。完了すると null に戻る。 */
   const sessionCheck = useRef<AbortController | null>(null);
 
-  /** 既存セッションの利用状態を確認し、停止中・利用準備中は案内とログアウト、有効なら戻り先へ移動する。 */
+  const showPasswordChange = useCallback((loginId: string) => {
+    setFormError("");
+    setSessionUnknown(false);
+    setChangeUsername(loginId);
+    setView("password-change");
+  }, []);
+
+  // 押したボタンがなくなるため、フォームが切り替わったことが伝わるように見出しへフォーカスを移す。
+  useEffect(() => {
+    if (view === "password-change") heading.current?.focus();
+  }, [view]);
+
+  /** 既存セッションの利用状態を確認し、停止中・利用準備中は案内とログアウト、仮パスワードなら変更フォーム、有効なら戻り先へ移動する。 */
   const checkExistingSession = useCallback(() => {
     const controller = new AbortController();
     sessionCheck.current = controller;
@@ -137,6 +166,8 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
           setFormError("");
           setPublicReason(access.publicReason);
           setView("suspended");
+        } else if (access.kind === "password-change") {
+          showPasswordChange(access.username);
         } else {
           // 未認証ならフォームだけ。確認できない場合は、残ったセッションを失効できるようにログアウトも出す。
           setSessionUnknown(access.kind === "unknown");
@@ -147,13 +178,18 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
       });
 
     return controller;
-  }, [returnTo, router]);
+  }, [returnTo, router, showPasswordChange]);
 
   // 入口の表示時に確認する（停止案内やログアウトの再試行を再読み込みしても導線を残す）。
   useEffect(() => {
     const controller = checkExistingSession();
     return () => controller.abort();
   }, [checkExistingSession]);
+
+  function clearPassword() {
+    setPassword("");
+    setPasswordFieldKey((current) => current + 1);
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -196,8 +232,12 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
         body: JSON.stringify({ username, password }),
       });
 
-      if (signInResponse.status === 401 || signInResponse.status === 429) {
+      if (signInResponse.status === 401) {
         failBeforeSignIn(authenticationError);
+        return;
+      }
+      if (signInResponse.status === 429) {
+        failBeforeSignIn(limitedError(retryAfterMinutes(signInResponse.headers.get("Retry-After"))));
         return;
       }
       if (!signInResponse.ok) {
@@ -207,8 +247,7 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
 
       signedIn = true;
       setSessionUnknown(false);
-      setPassword("");
-      setPasswordVisible(false);
+      clearPassword();
       const access = await fetchAccess();
       if (access.kind === "unauthenticated") {
         setView("form");
@@ -226,6 +265,10 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
       if (access.kind === "suspended") {
         setPublicReason(access.publicReason);
         setView("suspended");
+        return;
+      }
+      if (access.kind === "password-change") {
+        showPasswordChange(access.username);
         return;
       }
 
@@ -254,8 +297,8 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
         return;
       }
       setUsername("");
-      setPassword("");
-      setPasswordVisible(false);
+      clearPassword();
+      setChangeUsername("");
       setPublicReason("");
       setSessionUnknown(false);
       setView("form");
@@ -266,10 +309,39 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
     }
   }
 
+  /** 見出しとフォーム（または案内）、下の連絡先。変更フォームでは、使える操作を変更とログアウトだけにするため連絡先を出さない。 */
+  function panel(content: ReactNode) {
+    const changing = view === "password-change";
+    return (
+      <>
+        <header className={styles.header}>
+          <p className={styles.eyebrow} aria-hidden="true">
+            SIGN IN
+          </p>
+          <h1 id="login-title" ref={heading} tabIndex={changing ? -1 : undefined} className={styles.title}>
+            {changing ? "パスワードの変更" : "ログイン"}
+          </h1>
+          <p className={styles.lead}>
+            {changing
+              ? "仮のパスワードでログインしています。続けるには、新しいパスワードを設定してください。"
+              : "学校から配布されたログインIDでログインします。"}
+          </p>
+        </header>
+        {content}
+        {/* 再発行の連絡先案内（AU-01）。具体的な連絡先は実演準備（#21）で差し替える。 */}
+        {changing ? null : (
+          <p className={styles.contact}>
+            パスワードを忘れた場合やログインできない場合は、開発担当へ連絡してください。
+          </p>
+        )}
+      </>
+    );
+  }
+
   function accountNotice(title: string, body?: ReactNode) {
     // ログイン処理の後の自動ログアウトの失敗（formError）と「ログアウト」の失敗（signOutError）を、どちらもボタンの上に出す。
     const noticeError = formError || signOutError;
-    return (
+    return panel(
       <section className={styles.notice} aria-labelledby="account-notice-title">
         <div role="status">
           <h2 id="account-notice-title" className={styles.noticeTitle}>
@@ -285,7 +357,7 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
         <Button variant="secondary" type="button" onClick={signOut} disabled={loggingOut}>
           {loggingOut ? "ログアウト中..." : "ログアウト"}
         </Button>
-      </section>
+      </section>,
     );
   }
 
@@ -306,7 +378,42 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
     );
   }
 
-  return (
+  if (view === "password-change") {
+    return panel(
+      <PasswordChangeForm
+        username={changeUsername}
+        labelledBy="login-title"
+        submitLabel="変更して続ける"
+        fullWidth
+        disabled={loggingOut}
+        onStart={() => {
+          // ログアウトと同時に進めない。
+          if (authRequestInFlight.current) return false;
+          authRequestInFlight.current = true;
+          setSignOutError("");
+          setChanging(true);
+          return true;
+        }}
+        onSettled={() => {
+          authRequestInFlight.current = false;
+          setChanging(false);
+        }}
+        // 変更後のセッションはそのまま使えるため、再ログインせずに戻り先へ移動する。
+        onChanged={() => router.replace(returnTo)}
+      >
+        {signOutError && (
+          <p className={styles.formError} role="alert">
+            {signOutError}
+          </p>
+        )}
+        <Button variant="secondary" pill type="button" onClick={signOut} disabled={loggingOut || changing}>
+          {loggingOut ? "ログアウト中..." : "ログアウト"}
+        </Button>
+      </PasswordChangeForm>,
+    );
+  }
+
+  return panel(
     <>
       {sessionUnknown && (
         <section className={styles.notice} aria-labelledby="session-notice-title">
@@ -361,35 +468,20 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
           <FieldLabel htmlFor="password" required>
             パスワード
           </FieldLabel>
-          <div className={styles.passwordRow}>
-            <TextInput
-              className={styles.passwordInput}
-              autoComplete="current-password"
-              id="password"
-              name="password"
-              type={passwordVisible ? "text" : "password"}
-              value={password}
-              aria-invalid={Boolean(fieldErrors.password)}
-              aria-describedby={fieldErrors.password ? "password-error" : undefined}
-              disabled={formLocked}
-              onChange={(event) => {
-                setPassword(event.target.value);
-                setFieldErrors((current) => ({ ...current, password: undefined }));
-              }}
-            />
-            {/* 欄の内側の右端に置く表示切り替え。アイコンに文字を添え、名前を「表示」「非表示」にする（§8.2）。 */}
-            <Button
-              variant="quiet"
-              className={styles.toggleButton}
-              type="button"
-              aria-controls="password"
-              disabled={formLocked}
-              onClick={() => setPasswordVisible((visible) => !visible)}
-            >
-              {passwordVisible ? <EyeOffIcon size={20} /> : <EyeIcon size={20} />}
-              {passwordVisible ? "非表示" : "表示"}
-            </Button>
-          </div>
+          <PasswordInputRow
+            key={passwordFieldKey}
+            autoComplete="current-password"
+            id="password"
+            name="password"
+            value={password}
+            aria-invalid={Boolean(fieldErrors.password)}
+            aria-describedby={fieldErrors.password ? "password-error" : undefined}
+            disabled={formLocked}
+            onChange={(event) => {
+              setPassword(event.target.value);
+              setFieldErrors((current) => ({ ...current, password: undefined }));
+            }}
+          />
           {fieldErrors.password && <FieldError id="password-error">{fieldErrors.password}</FieldError>}
         </Field>
 
@@ -403,6 +495,6 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
           {checking ? "確認中..." : "ログイン"}
         </Button>
       </form>
-    </>
+    </>,
   );
 }
