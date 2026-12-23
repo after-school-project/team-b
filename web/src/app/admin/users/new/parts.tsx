@@ -38,8 +38,8 @@ export function WarningNotice({ title, children }: { title: string; children?: R
   );
 }
 
-export function SuccessNotice({ children }: { children: ReactNode }) {
-  return <p className={cx(styles.notice, styles.success)} role="status">{children}</p>;
+export function SuccessNotice({ id, children }: { id?: string; children: ReactNode }) {
+  return <p id={id} className={cx(styles.notice, styles.success)} role="status" tabIndex={id ? -1 : undefined}>{children}</p>;
 }
 
 /** 行・列・理由などの表。1列目を行の見出しにする。 */

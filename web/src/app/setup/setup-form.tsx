@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { useFocusedFieldError } from "@/app/focused-field-error";
+import { entryMainId } from "@/app/login/entry-layout";
 import loginStyles from "@/app/login/page.module.css";
 import { useKeyedRequest } from "@/app/use-keyed-request";
 import { setupPasswordHint } from "@/auth/password-rules";
@@ -18,7 +19,8 @@ type View =
   | { name: "checking" }
   /** リンクが使えるか確認できなかった。使えないリンクとは分けて、再試行を示す。 */
   | { name: "error"; message: string }
-  | { name: "input"; username: string }
+  /** `token` は、この入力欄で設定するリンクのもの。画面には表示しない。 */
+  | { name: "input"; username: string; token: string }
   | { name: "done"; username: string }
   | { name: "unusable" };
 
@@ -43,7 +45,9 @@ async function checkLink(token: string, signal: AbortSignal): Promise<CheckOutco
 export function SetupForm() {
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
-  /** 確認中のリンクのトークン。画面には表示しない。設定が済んだら消す。 */
+  /** 今の画面が表している、アドレスの `#` 以降。 */
+  const openedHash = useRef("");
+  /** 今のリンクのトークン。画面には表示しない。形が違うリンクでは null。設定が済んだら消す。 */
   const token = useRef<string | null>(null);
   const checking = useRef<AbortController | null>(null);
   const [view, setView] = useState<View>({ name: "checking" });
@@ -57,21 +61,18 @@ export function SetupForm() {
   const check = useCallback(async () => {
     checking.current?.abort();
     const value = token.current;
-    if (!value) {
-      setView({ name: "unusable" });
-      return;
-    }
     const controller = new AbortController();
     checking.current = controller;
-    setView({ name: "checking" });
-    const outcome = await checkLink(value, controller.signal);
+    // 形が違うリンクは、送らずに使えないリンクとして扱う。
+    const outcome = await (value ? checkLink(value, controller.signal) : null);
     if (controller.signal.aborted) return;
+    if (!value || !outcome || outcome.kind === "unusable") {
+      show({ name: "unusable" });
+      return;
+    }
     switch (outcome.kind) {
       case "usable":
-        show({ name: "input", username: outcome.username });
-        break;
-      case "unusable":
-        show({ name: "unusable" });
+        show({ name: "input", username: outcome.username, token: value });
         break;
       case "limited":
         show({ name: "error", message: `アクセスが集中しています。約${outcome.minutes}分後にもう一度お試しください。` });
@@ -82,25 +83,48 @@ export function SetupForm() {
     }
   }, [show]);
 
+  /** 前の画面と入力を捨てて、確認し直す。 */
+  const recheck = useCallback(() => {
+    setView({ name: "checking" });
+    void check();
+  }, [check]);
+
+  const readLink = useCallback(() => {
+    openedHash.current = window.location.hash;
+    token.current = tokenFrom(window.location.hash);
+  }, []);
+
+  /**
+   * 開いたままのタブで別の設定用リンクを開くと、`#` の後ろだけが変わり、読み込み直されない。
+   * 別の人のパスワードを決めないよう、形が違うリンクでも、前のリンクと入力を捨てて切り替える。
+   */
+  const followLink = useCallback(() => {
+    const { hash } = window.location;
+    // 「本文へ移動」と、そこから戻る操作は、リンクの切り替えではない。
+    if (hash === `#${entryMainId}` || hash === openedHash.current) return;
+    readLink();
+    recheck();
+  }, [readLink, recheck]);
+
   useEffect(() => {
-    function openLink() {
-      token.current = tokenFrom(window.location.hash);
-      void check();
-    }
-    // 開いたままのタブで別の設定用リンクを開くと、`#` の後ろだけが変わり、読み込み直されない。
-    function onHashChange() {
-      if (tokenFrom(window.location.hash)) openLink();
-    }
-    openLink();
-    window.addEventListener("hashchange", onHashChange);
+    readLink();
+    void check();
+    window.addEventListener("hashchange", followLink);
     return () => {
-      window.removeEventListener("hashchange", onHashChange);
+      window.removeEventListener("hashchange", followLink);
       checking.current?.abort();
     };
-  }, [check]);
+  }, [readLink, check, followLink]);
+
+  /** 送った設定の応答が、今のリンクのものか。hashchange の通知より先に応答が届いても、新しいリンクを優先する。 */
+  function isCurrent(sent: string) {
+    followLink();
+    return token.current === sent;
+  }
 
   function finish(username: string) {
     token.current = null;
+    openedHash.current = "";
     // アドレスと履歴に、使用済みのトークンを残さない。
     window.history.replaceState(null, "", window.location.pathname);
     show({ name: "done", username });
@@ -126,13 +150,13 @@ export function SetupForm() {
       return page("パスワードの設定", "リンクはまだ使用済みになっていません。", (
         <div className={loginStyles.form}>
           <p className={loginStyles.formError} role="alert">{view.message}</p>
-          <Button type="button" pill onClick={() => void check()}>もう一度確認する</Button>
+          <Button type="button" pill onClick={recheck}>もう一度確認する</Button>
         </div>
       ));
     case "input":
       return page("パスワードの設定", "ログインに使うパスワードを、自分で決めてください。", (
-        <PasswordInputForm key={view.username} username={view.username} token={token} labelledBy={headingId}
-          onSet={() => finish(view.username)} onUnusable={() => show({ name: "unusable" })} />
+        <PasswordInputForm key={view.token} username={view.username} token={view.token} labelledBy={headingId}
+          isCurrent={() => isCurrent(view.token)} onSet={() => finish(view.username)} onUnusable={() => show({ name: "unusable" })} />
       ));
     case "done":
       return page("パスワードを設定しました", "次からは、このログインIDと、決めたパスワードでログインします。", (
@@ -160,10 +184,12 @@ function LoginId({ username }: { username: string }) {
   );
 }
 
-function PasswordInputForm({ username, token, labelledBy, onSet, onUnusable }: {
+function PasswordInputForm({ username, token, labelledBy, isCurrent, onSet, onUnusable }: {
   username: string;
-  token: { readonly current: string | null };
+  token: string;
   labelledBy: string;
+  /** 応答を待つ間に、別のリンクへ切り替わっていないか。 */
+  isCurrent: () => boolean;
   onSet: () => void;
   onUnusable: () => void;
 }) {
@@ -197,7 +223,9 @@ function PasswordInputForm({ username, token, labelledBy, onSet, onUnusable }: {
     setErrors({});
     setNotice(null);
     focusedError.update();
-    const outcome = await submit({ token: token.current, newPassword: input.newPassword });
+    const outcome = await submit({ token, newPassword: input.newPassword });
+    // 前のリンクの遅れた応答で、新しいリンクの画面を変えない。
+    if (!isCurrent()) return;
     switch (outcome?.kind) {
       case "set":
         onSet();

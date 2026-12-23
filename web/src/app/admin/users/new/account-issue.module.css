@@ -247,6 +247,13 @@
   font-weight: 600;
 }
 
+/* 配布用CSVを保存できたかの確認。 */
+.saveCheck {
+  gap: var(--space-3);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
 /* ---------- CSV ---------- */
 
 .file {

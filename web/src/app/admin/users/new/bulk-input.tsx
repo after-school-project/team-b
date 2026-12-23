@@ -6,7 +6,7 @@ import { accountTemplateCsv, readUsernames, type CsvAccounts, type CsvError, typ
 import { maxAccountsPerBatch } from "@/admin/account-options";
 import { Button, Field, FieldError, FieldHint, FieldLabel, TextInput } from "@/components/ui";
 import { OutcomeAlert, type OutcomeAlertMessage } from "../../outcome-alert";
-import { saveTextFile } from "../link-output";
+import { downloadTextFile } from "../link-output";
 import styles from "./account-issue.module.css";
 import { CsvPicker, type CsvFile } from "./csv-picker";
 import { DataTable, ErrorNotice, StepTitle, WarningNotice } from "./parts";
@@ -92,7 +92,7 @@ export function BulkInput({ csv, alert, reissuing, onPick, onConfirm, onReissue 
           </div>
           <div>
             <Button type="button" variant="text"
-              onClick={() => saveTextFile("アカウント発行_ひな形.csv", accountTemplateCsv())}>ひな形（CSV）をダウンロード</Button>
+              onClick={() => downloadTextFile("アカウント発行_ひな形.csv", accountTemplateCsv())}>ひな形（CSV）をダウンロード</Button>
           </div>
         </div>
         <div className={styles.group}>

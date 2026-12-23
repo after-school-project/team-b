@@ -22,7 +22,7 @@ import { BulkInput, type ReissueInput, type SelectedCsv } from "./bulk-input";
 import { Confirm } from "./confirm";
 import type { CsvFile } from "./csv-picker";
 import { ErrorNotice, stepErrorId, StepTitle, stepTitleId } from "./parts";
-import { Result, type IssueResult } from "./result";
+import { Result, type IssueResult, type SaveState } from "./result";
 import { SingleInput } from "./single-input";
 
 type Mode = "single" | "bulk";
@@ -39,7 +39,7 @@ type Step =
   | { name: "unknown"; request: SentRequest }
   /** 確定済みと分かったが、設定用リンクは二度と受け取れない。`reissue` で発行し直す。 */
   | { name: "issued"; operation: SentRequest["operation"]; count: number; reissue: ReissueInput }
-  | { name: "result"; result: IssueResult; saved: boolean };
+  | { name: "result"; result: IssueResult; save: SaveState };
 
 const usersHref = "/admin/users";
 
@@ -77,7 +77,7 @@ export function AccountIssue({ years }: { years: YearRanges }) {
   const issueRequest = useKeyedRequest<SetupLinkOutcome>("/api/v1/admin/accounts", setupLinkOutcome);
   const reissueRequest = useKeyedRequest<SetupLinkOutcome>("/api/v1/admin/accounts/password-resets", setupLinkOutcome);
   const sending = issueRequest.sending || reissueRequest.sending;
-  const unsaved = step.name === "result" && step.result.links.length > 0 && !step.saved;
+  const unsaved = step.name === "result" && step.result.links.length > 0 && step.save !== "saved";
 
   /** 画面を切り替え、変わったことが伝わるよう、新しい見出しかエラーへフォーカスを移す。 */
   function show(update: () => void, focus: typeof stepTitleId | typeof stepErrorId = stepTitleId) {
@@ -174,7 +174,7 @@ export function AccountIssue({ years }: { years: YearRanges }) {
       case "issued":
         show(() => {
           const { links, expiresAt, skipped } = outcome;
-          setStep({ name: "result", result: { reissued, links, expiresAt, skipped }, saved: false });
+          setStep({ name: "result", result: { reissued, links, expiresAt, skipped }, save: "none" });
           setAlert(null);
           setForm(emptyAccountForm);
           setCsv(null);
@@ -294,8 +294,9 @@ export function AccountIssue({ years }: { years: YearRanges }) {
         );
       case "result":
         return (
-          <Result result={step.result} single={mode === "single"} onSaved={() => setStep((current) =>
-            current.name === "result" ? { ...current, saved: true } : current)}
+          <Result result={step.result} single={mode === "single"} onSaveState={(save) => setStep((current) =>
+            // 一度残せたことを確かめたら、CSVをもう一度ダウンロードしても、離れるときの確認は出さない。
+            current.name === "result" && current.save !== "saved" ? { ...current, save } : current)}
             onAgain={() => leaveTo(() => restart(mode, false))} onLeave={() => leaveTo(() => router.push(usersHref))} />
         );
     }
@@ -320,7 +321,9 @@ export function AccountIssue({ years }: { years: YearRanges }) {
           proceed?.();
         }}>
         <p>
-          {mode === "single" ? "まだリンクをコピーしていません。" : "CSVの保存も、全員分のコピーもまだです。"}
+          {mode === "single" ? "まだリンクをコピーしていません。"
+            : step.name === "result" && step.save === "downloading" ? "配布用CSVを保存できたか、まだ確認していません。"
+              : "CSVの保存も、全員分のコピーもまだです。"}
           離れると、リンクは二度と表示できません。渡せなかったときは、発行し直しが必要です。
         </p>
       </ConfirmDialog>

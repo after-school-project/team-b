@@ -3,6 +3,9 @@ import { SkipLink } from "@/components/app-shell/AppShell";
 import { SchoolLogo } from "@/components/app-shell/SchoolLogo";
 import styles from "./page.module.css";
 
+/** 「本文へ移動」の移動先。 */
+export const entryMainId = "entry-main";
+
 /** ヒーローの画像（docs/DESIGN.md §4.3）。昼の画像だけを使う。 */
 const HERO_DIR = "/images/hero/";
 
@@ -17,7 +20,7 @@ function heroSrcSet(name: "landscape" | "portrait", format: "webp" | "jpg", widt
 export function EntryLayout({ children }: { children: ReactNode }) {
   return (
     <div className={styles.page}>
-      <SkipLink href="#entry-main" />
+      <SkipLink href={`#${entryMainId}`} />
 
       {/* 校舎の写真とロゴ。ホームのヒーローと同じ画像で、ログイン前後の印象をつなげる。 */}
       <div className={styles.visual}>
@@ -55,7 +58,7 @@ export function EntryLayout({ children }: { children: ReactNode }) {
         </div>
       </div>
 
-      <main id="entry-main" className={styles.main} tabIndex={-1}>
+      <main id={entryMainId} className={styles.main} tabIndex={-1}>
         <div className={styles.panel}>{children}</div>
       </main>
     </div>

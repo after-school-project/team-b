@@ -1,14 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
+import { flushSync } from "react-dom";
 import { distributionCsv, formatLinkExpiry } from "@/admin/account-csv";
 import { Button } from "@/components/ui";
 import { cx } from "@/components/ui/cx";
-import { copyText, saveTextFile } from "../link-output";
+import { copyText, downloadTextFile } from "../link-output";
 import { SetupLinkNotes } from "../setup-link-notes";
 import { skipReasonText, type SetupLink, type Skipped } from "../setup-link-outcome";
 import styles from "./account-issue.module.css";
 import { DataTable, RoleBadges, StepTitle, SuccessNotice, WarningNotice } from "./parts";
+
+/** 設定用リンクを手元に残せたか。`downloading` は、CSVのダウンロードを始めたが、保存できたことをまだ確かめていない。 */
+export type SaveState = "none" | "downloading" | "saved";
 
 export type IssueResult = { reissued: boolean; links: SetupLink[]; expiresAt: string | null; skipped: Skipped[] };
 
@@ -31,18 +35,21 @@ function fileTimestamp(now: Date): string {
  * 結果（AD-12）。設定用リンクを一度だけ表示する。名前・所属・ログインIDは、サーバーが返した登録済みの値だけを使う。
  * 読み込んだCSVの行がずれていても、リンクを別の人の名前と組み合わせて渡さないため。
  */
-export function Result({ result, single, onSaved, onAgain, onLeave }: {
+export function Result({ result, single, onSaveState, onAgain, onLeave }: {
   result: IssueResult;
   /** 「1人ずつ」の発行か。1人分の設定用リンクを文字でも表示する。 */
   single: boolean;
-  /** CSVを保存したか、全員分のリンクをコピーした。 */
-  onSaved: () => void;
+  /** 全員分のリンクをコピーするか、CSVを保存できたことを管理者が確かめたら `saved` にする。 */
+  onSaveState: (state: Exclude<SaveState, "none">) => void;
   onAgain: () => void;
   onLeave: () => void;
 }) {
   const { links, expiresAt, skipped } = result;
   const [copied, setCopied] = useState<ReadonlySet<string>>(new Set());
   const [note, setNote] = useState<{ message: string; failed?: boolean } | null>(null);
+  /** CSVの保存の確認を待っているか。 */
+  const [confirming, setConfirming] = useState(false);
+  const savedId = useId();
   const expiry = expiresAt ? formatLinkExpiry(expiresAt) : "";
   const only = single && links.length === 1 ? links[0] : null;
 
@@ -58,19 +65,30 @@ export function Result({ result, single, onSaved, onAgain, onLeave }: {
     const next = new Set([...copied, link.userId]);
     setCopied(next);
     setNote({ message: only ? "リンクをコピーしました。" : `${nameOf(link)}さん（${link.username}）のリンクをコピーしました。` });
-    if (next.size === links.length) onSaved();
+    if (next.size === links.length) onSaveState("saved");
   }
 
   function saveCsv() {
     if (!expiresAt) return;
-    saveTextFile(`設定用リンク_${fileTimestamp(new Date())}.csv`, distributionCsv(links, expiresAt));
-    setNote({ message: "配布用CSVを保存しました。送り終えたら、ファイルを削除してください。" });
-    onSaved();
+    downloadTextFile(`設定用リンク_${fileTimestamp(new Date())}.csv`, distributionCsv(links, expiresAt));
+    setNote(null);
+    setConfirming(true);
+    onSaveState("downloading");
+  }
+
+  /** 保存できたかは画面から分からないため、管理者がファイルを確かめるまでは保存済みにしない。 */
+  function confirmSaved() {
+    flushSync(() => {
+      setConfirming(false);
+      setNote({ message: "配布用CSVを保存しました。送り終えたら、ファイルを削除してください。" });
+      onSaveState("saved");
+    });
+    document.getElementById(savedId)?.focus();
   }
 
   const noteView = note ? (
     note.failed ? <p key={note.message} className={cx(styles.notice, styles.error)} role="alert">{note.message}</p>
-      : <SuccessNotice key={note.message}>{note.message}</SuccessNotice>
+      : <SuccessNotice key={note.message} id={savedId}>{note.message}</SuccessNotice>
   ) : null;
   const copyButton = (link: SetupLink) => (
     <Button type="button" variant="secondary" aria-label={`${copied.has(link.userId) ? "コピー済み" : "リンクをコピー"}（${link.username}）`}
@@ -111,6 +129,17 @@ export function Result({ result, single, onSaved, onAgain, onLeave }: {
               実名・ログインID・設定用リンク・期限が、1人1行で入ります。リンクの期限は{expiry}（7日間）です。
             </p>
           </div>
+          {confirming ? (
+            <div className={cx(styles.notice, styles.saveCheck)}>
+              <div role="status">
+                <strong>配布用CSVのダウンロードを始めました。</strong>
+                <p>ファイルを開き、{links.length}人分が入っていることを確かめてから、「保存を確認した」を押してください。ファイルがないときは、もう一度「配布用CSVを保存」を押してください。</p>
+              </div>
+              <div className={styles.actions}>
+                <Button type="button" variant="secondary" className={styles.fullOnNarrow} onClick={confirmSaved}>保存を確認した</Button>
+              </div>
+            </div>
+          ) : null}
           {noteView}
           <div className={styles.wide}>
             <DataTable label="設定用リンク" className={styles.middle}
