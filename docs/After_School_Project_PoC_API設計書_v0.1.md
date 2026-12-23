@@ -37,7 +37,7 @@ Server Componentからは同じ認可付きサーバーサービスを直接呼�
 | 更新の保護 | POST・PATCHに許可したOriginとの完全一致確認とCSRF保護を適用する。JSON Content-Typeを確認し、不明・不一致のOriginを拒否。Originのワイルドカード許可を行わない |
 | メソッド | GETは取得。本文更新はPATCH、作成・審査・削除確認等の業務操作はPOST。Next.jsのRoute Handlerが扱うGET・HEAD・OPTIONS・POST・PUT・DELETE・PATCHのうち、対象ルートで未定義のメソッドは405とAllowヘッダーで拒否 |
 | 削除 | 本人の削除は `POST .../deletion` とし、版番号と最終確認フラグをJSON本文で受け付ける |
-| 本文サイズ | 業務APIのJSON本文はUTF-8で128 KiBまで。超過は413 |
+| 本文サイズ | 業務APIのJSON本文はUTF-8で128 KiBまで。API-US-07だけは256 KiBまで（20節）。超過は413 |
 | ID | userIdはBetter Authの不透明な文字列（1〜128文字）。その他のアプリIDはUUID。パス値はURLエンコードし、NUL・制御文字・余分な階層を拒否 |
 | 日時 | 入力はタイムゾーンオフセット付きISO 8601、返却はUTCの `Z` 付き文字列。日付だけ・タイムゾーンなしの開催日時は422。開催日の判定と翌日00:00算出はAsia/Tokyo |
 | 未知の入力 | 未定義の本文フィールドは422、未定義のクエリーや値は400。クライアントからactorId・管理権限・所有者IDを指定して操作主体を変更できない |
@@ -97,7 +97,7 @@ PoCの業務更新では、許可Originとの完全一致・JSON限定・Cookie�
 | 403 | FORBIDDEN、ACCOUNT_NOT_READY、ACCOUNT_SUSPENDED、PASSWORD_CHANGE_REQUIRED、PROFILE_WRITE_RESTRICTED、ORIGIN_NOT_ALLOWED | 共通・管理エリアの資格不足、停止、仮パスワードの変更待ち、非表示中の変更制限、Origin不正 |
 | 404 | NOT_FOUND | 対象なし、他人の本人用データ、閲覧できない対象。本文・実在の有無を明かさない |
 | 409 | VERSION_CONFLICT、STATE_CONFLICT、IDEMPOTENCY_KEY_REUSED、CASE_CLOSED、ASSIGNEE_INELIGIBLE、USERNAME_TAKEN | 並行更新、処理済み申請、対応済み案件への更新、再送キーの別内容利用、担当不能、発行済みのログインID等。USERNAME_TAKENはfieldsで該当する行を示す |
-| 413 | PAYLOAD_TOO_LARGE | 業務本文の128 KiB超過 |
+| 413 | PAYLOAD_TOO_LARGE | 業務本文の上限（128 KiB。API-US-07は256 KiB）の超過 |
 | 415 | UNSUPPORTED_MEDIA_TYPE | JSON以外の更新本文 |
 | 422 | VALIDATION_FAILED | 入力値・文字数・日時・必須条件違反。fieldsは `{path, code, message}` の配列 |
 | 429 | RATE_LIMITED | 回数制限。再試行の秒数をRetry-Afterへ設定。ログインとパスワード変更では、送信元IPごとの制限とログインIDごとの制限を区別しない |
@@ -153,7 +153,7 @@ qは前後空白を除いた1〜100文字。学科は100文字以内、年度は
 | Confirmed | 最終確認が必要な操作ではJSONの `true` を必須とする。権限・対象状態はフラグとは別に検証 |
 | OptionalProfileField | valueは文字列、visibilityはmembers/self。PATCHでは省略したプロパティを保持する。bio最大1000、occupation最大100、interests最大200文字 |
 
-文字数はUnicodeコードポイントで数え、本文の改行はLFへ正規化する。本文の前後空白を保存時に勝手に除去せず、空白だけかの検証を別に行う。URLはHTTP／HTTPSだけを受け付ける。Markdownの許可構文は画面遷移設計書の初期入力契約に従う。
+文字数はUnicodeコードポイントで数え（パスワードだけは20節のとおりUTF-16単位）、本文の改行はLFへ正規化する。本文の前後空白を保存時に勝手に除去せず、空白だけかの検証を別に行う。URLはHTTP／HTTPSだけを受け付ける。Markdownの許可構文は画面遷移設計書の初期入力契約に従う。
 
 `Title`・`LongText`・`ShortText` ではNUL（U+0000）と単独のUTF-16サロゲートを422で拒否する。
 
@@ -204,7 +204,7 @@ displayNameは前後空白除去後1〜50文字、改行なし。booleanを文�
 
 | variant | dataのフィールド |
 |---|---|
-| active | access="active"、userId、baseRole、isGraduating、profileState、userVersion、roles={schoolManager, appManager}、capabilities={canEnterAdmin, canWriteContent}、sessionExpiresAt |
+| active | access="active"、userId、username（本人のログインID。#169で追加）、baseRole、isGraduating、profileState、userVersion、roles={schoolManager, appManager}、capabilities={canEnterAdmin, canWriteContent}、sessionExpiresAt |
 | suspended | access="suspended"、publicReasonのみ。内部理由・プロフィール・管理メニューを返さない |
 | password_change_required | access="password_change_required"、username（本人のログインID）、sessionExpiresAtのみ。所属・権限・プロフィールを返さない |
 
@@ -428,7 +428,7 @@ sourceCaseIdを受け付ける措置では、案件の閲覧権限・未終了�
 | API-US-06 | POST `/admin/users/{userId}/app-manager-role` | `{expectedVersion,assigned:boolean}` | MutationResult、state=assigned/revoked | 学校管理者のみ。学校管理者ロールを変更しない。AD-11 |
 | API-US-07 | POST `/admin/accounts` | AccountIssue | 201 CredentialResult、state=issued | 学校管理者のみ。AD-12。20節 |
 | API-US-08 | POST `/admin/users/{userId}/password-reset` | `{expectedVersion,confirmed:true}` | CredentialResult、state=reset | 学校管理者のみ。学校管理者対象不可。AD-11。20節 |
-| API-US-09 | POST `/admin/accounts/password-resets` | `{usernames,confirmed:true}` | CredentialResult、state=reset | 学校管理者のみ。初回のパスワード変更が済んでいない利用者だけを再発行する。AD-12。20節 |
+| API-US-09 | POST `/admin/accounts/password-resets` | `{batchId,usernames,confirmed:true}` | CredentialResult、state=reset | 学校管理者のみ。batchIdの操作で発行した仮パスワードのままの利用者だけを再発行する。AD-12。20節 |
 | API-PR-01 | GET `/admin/profile-reviews` | 審査一覧条件 | `List<ProfileReviewSummary>` | 有効な両管理者。対象がアプリ管理者なら学校のみ。AD-15 |
 | API-PR-02 | GET `/admin/profile-reviews/{reviewId}` | reviewId | ProfileReview | 同上。公開予定項目だけ。AD-15 |
 | API-PR-03 | POST `/admin/profile-reviews/{reviewId}/decision` | ReviewDecision | MutationResult、state=approved/rejected | 対象者別権限・pending・表示版の一致。却下理由必須。AD-15 |
@@ -777,8 +777,8 @@ OP-05等の学校協議事項とOP-08の正式カテゴリー名は原資料で�
 - displayName：3節と同じ1〜50文字。privateRealName・schoolReference：前後空白除去後1〜100文字。department：同1〜50文字、未設定はnull。いずれも改行・NUL・単独のサロゲートを拒否する。
 - baseRole：student／alumni／staff。isGraduating=trueはstudentだけ。
 - entryYear・graduationYear：4桁の整数。両方あるときは、入学年が卒業年以前であること。
-- newPassword：12〜128文字。拒否する条件は技術決定書4節のとおり。前後の空白を除かず、入力されたまま扱う。
-- 文字数の上限は、上限まで入力した100人分が業務APIの本文上限（128 KiB）に収まるように定めた。
+- newPassword：12〜128文字。文字数は、他の入力と違いUTF-16単位（JavaScriptの `String#length`）で数える。ログイン画面と認証ライブラリの数え方にそろえ、設定できたのにログインできないパスワードを作らないため。拒否する条件は技術決定書4節のとおり。前後の空白を除かず、入力されたまま扱う。
+- API-US-07の本文上限は256 KiBとする。各項目を上限まで入力した100人分は、UTF-8で4バイトの文字だけなら約137 KiB、JSONで `\u0001` のように6バイトで表す制御文字だけでも約196 KiBになり、共通の128 KiBでは正しい入力も413になるため。他の業務APIの上限は変えない。
 
 ### 出力
 
@@ -802,10 +802,15 @@ temporaryPasswordは、この応答のほかのどこからも取得できない
 - 仮パスワードへの更新、「パスワード変更が必要」の設定、対象者の全セッションとパスキーの削除、監査ログ（`account.password_reset`）を、1つのトランザクションで確定する。パスキーの削除は、パスキーの導入（#171）と同時に加える。
 - 停止中の利用者にも再発行できる。再発行で停止は解除しない。プロフィール・所属・権限・投稿も変えない。
 - API-US-08：expectedVersionは community_users.version とし、再発行で1つ増やす。2人が同時に再発行しても一方は409 VERSION_CONFLICTになり、渡した仮パスワードが気付かないうちに無効になることを防ぐ。対象が学校管理者なら403 FORBIDDEN、発行未完了なら409 STATE_CONFLICT、存在しなければ404。
-- API-US-09：一括発行の結果を受け取れなかったときに使う。usernamesは1〜100件、重複は422。対象外のログインIDがあっても全体を失敗にせず、skippedで理由を返す。
+- API-US-09：一括発行の結果を受け取れなかったときに使う。usernamesは1〜100件、重複は422。batchIdは、結果を受け取れなかった発行または一括再発行のもの。
+  - 利用者ごとに、今の仮パスワードを発行した一括操作の番号（community_users.credential_batch_id）を保存する。API-US-07・09はその操作のbatchIdを、API-US-08とコマンドはNULLを設定する。
+  - 利用者の行をロックした後に、この番号が入力のbatchIdと一致する利用者だけを再発行し、新しいbatchIdを設定してcommunity_users.versionを1つ増やす。別の管理者が後から再発行して渡した仮パスワードを、無効にしないため。
+  - 画面は、同じ再送キーで送り直した応答のoperation.resource.idからbatchIdを得る。画面を閉じた後は、監査ログ（AD-14）の `account.issued`・`account.password_reset` に記録した一括処理IDを使う。
+- API-US-09は、対象外のログインIDがあっても全体を失敗にせず、skippedで理由を返す。複数に当てはまるときは、次の順で先に当てはまったものを返す。
   - `not_found`：発行されていない
-  - `already_changed`：初回の変更が済んでいる。パスワードは変えない
   - `not_allowed`：学校管理者、または発行未完了
+  - `already_changed`：初回の変更が済んでいる。パスワードは変えない
+  - `batch_mismatch`：今の仮パスワードが、batchIdの操作で発行したものではない（その後に再発行された、または別の操作で発行された）。パスワードは変えない
 - API-US-09で再発行できる利用者が1人もいなければ、200でaffectedCount=0、credentialsは空配列とする。
 
 ### パスワード変更（API-COM-03）
@@ -833,7 +838,7 @@ temporaryPasswordは、この応答のほかのどこからも取得できない
 |---|---|
 | 04・05：未ログイン | 401 AUTH_REQUIRED |
 | 04・05：発行未完了、停止中、パスワード変更が必要 | 403 ACCOUNT_NOT_READY、ACCOUNT_SUSPENDED、PASSWORD_CHANGE_REQUIRED |
-| 04・05：ログインから10分を過ぎた | 403 RECENT_LOGIN_REQUIRED。画面は、もう一度ログインするよう案内する |
+| 04・05：ログインから10分を過ぎた | 403 RECENT_LOGIN_REQUIRED。有効なセッションのまま `/login` を開いても戻り先へ移るだけなので、画面は、ログアウト（API-AUTH-03）してからログインし直すよう案内する |
 | 04・05：10件に達している | 409 PASSKEY_LIMIT_REACHED |
 | 05：応答の検証に失敗、チャレンジの期限切れ・使用済み、入力の不正 | 400 PASSKEY_REGISTRATION_FAILED |
 | 07：未登録・削除済みのパスキー、応答の検証に失敗、チャレンジの期限切れ・使用済み | 401 PASSKEY_AUTHENTICATION_FAILED。原因を区別しない |
@@ -844,7 +849,7 @@ temporaryPasswordは、この応答のほかのどこからも取得できない
 |---|---|---|---|---|
 | API-US-07 | 利用中の学校管理者 | 403 FORBIDDEN | 発行済みのログインIDは409 USERNAME_TAKEN | 同じキーなら最初のoperationと201。credentials=null、meta.replayed=true。二重に発行しない |
 | API-US-08 | 利用中の学校管理者。対象は学校管理者以外 | 403 FORBIDDEN、404 | 版の不一致は409 VERSION_CONFLICT | 同じキーなら最初のoperationと200。credentials=null。パスワードを再び変えない |
-| API-US-09 | 利用中の学校管理者 | 403 FORBIDDEN。対象外の利用者はskipped | 並行した本人の変更が先に確定していれば、その利用者はskipped（already_changed） | 同上。skipped=null |
+| API-US-09 | 利用中の学校管理者 | 403 FORBIDDEN。対象外の利用者はskipped | 本人の変更が先に確定していればskipped（already_changed）、別の再発行が先に確定していればskipped（batch_mismatch） | 同上。skipped=null |
 | API-COM-03 | 停止中でない本人。パスワード変更が必要な利用者も可 | 422、429 | 照合後にパスワードが変わっていれば409 STATE_CONFLICT | 同じキー・同じ内容なら最初の結果と200。違うパスワードなら409 IDEMPOTENCY_KEY_REUSED |
 | API-COM-04 | 利用中の本人 | 403 | なし（取得だけ） | なし |
 | API-COM-05 | 利用中の本人、本人のパスキー | 他人・存在しないIDは404 | 別のキーで先に削除されていれば404 | 同じキーなら最初の結果と200 |
@@ -868,6 +873,10 @@ temporaryPasswordは、この応答のほかのどこからも取得できない
 | 一括発行 | 1人の誤りで全員が未発行のまま。101人は422。並行した同じログインIDは一方だけ成功 |
 | 仮パスワード | 最初の成功応答だけに含まれる。再送・再送記録・監査ログ・通常ログに残らない |
 | 再発行の効果 | 旧パスワード・全セッション・全パスキーが使えない。初回の変更を済ませた利用者は、一括再発行で変わらない |
+| 一括再発行の対象 | 一括発行の後に個別または一括で再発行した利用者は、元のbatchIdでの一括再発行で変わらず、後から渡した仮パスワードでログインできる。同じbatchIdの一括再発行が並行しても、1人につき一方だけが成功する |
+| 本文サイズ | 各項目を上限まで4バイトの文字で入力した100人分を発行できる。256 KiBの超過は413。他の業務APIは128 KiBの超過で413のまま |
+| パスワードの文字数 | UTF-16単位で128は設定でき、そのパスワードでログインできる。129は `too_long`。コードポイントで128以下でも、UTF-16単位で129以上なら拒否する |
+| ログインし直しての登録 | ログインから10分を過ぎた利用者が、GE-07の導線でログアウト・再ログインすると、GE-07へ戻りパスキーを登録できる |
 | 変更が必要な状態 | API-COM-01・03とログアウト以外の全APIが403 PASSWORD_CHANGE_REQUIRED。変更後は同じセッションで利用できる |
 | パスワード変更 | 他のセッションだけが失効する。途中の失敗で、パスワード・セッション・状態のどれも変わらない |
 | ログインIDごとの制限 | 送信元IPを変えても引き継がれ、15分で解ける。未発行のIDも応答が同じ |

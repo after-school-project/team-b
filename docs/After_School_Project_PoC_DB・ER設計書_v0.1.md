@@ -48,7 +48,7 @@ erDiagram
 | auth_verification | id、identifier、value、expires_at等 | 採用版が要求するVerificationモデルを生成する。PoCでメール確認経路を公開しない。パスキーのチャレンジ（1回だけ・5分間有効）の保存にも使う |
 | auth_passkey（#171で追加） | id、user_id FK、name、credential_id、public_key、counter、device_type、backed_up、transports、aaguid、created_at | passkeyプラグインのモデルを生成する。1人10件まで。credential_idは一意。公開鍵・認証器の識別情報を画面・APIへ返さない。仮パスワードの再発行で、対象者の行をすべて削除する |
 | auth_rate_limit | id、key、count、last_request等 | DB保存する認証回数制限の生成モデル。期限処理を認証ライブラリの仕様に合わせる。ログインIDごとの失敗回数（15分に10回。TECH-08）も同じ表に、送信元IPと区別できるキーで保存する。キーにはログインIDをサーバーの秘密値で変換した値を使い、入力された文字列を残さない |
-| community_users | user_id PK/FK、base_role、is_graduating、school_manager、app_manager、account_status、profile_state、eligibility_status、provisioning_status、password_change_required、version | account_statusはactive／suspended、profile_stateはpublic／hidden。発行完了かつ学校確認済みで利用可。password_change_required（#169で追加。boolean、NOT NULL、既定false）がtrueの間は、パスワード変更・利用状態の確認・ログアウトだけを許可する。既存の利用者はfalseのままとする。is_graduating=trueはstudentのみ。学校管理者はstaff。認可に関わる状態を同じ利用者行でロックする |
+| community_users | user_id PK/FK、base_role、is_graduating、school_manager、app_manager、account_status、profile_state、eligibility_status、provisioning_status、password_change_required、credential_batch_id、version | account_statusはactive／suspended、profile_stateはpublic／hidden。発行完了かつ学校確認済みで利用可。password_change_required（#169で追加。boolean、NOT NULL、既定false）がtrueの間は、パスワード変更・利用状態の確認・ログアウトだけを許可する。既存の利用者はfalseのままとする。credential_batch_id（#170で追加。uuid、nullable）は、今の仮パスワードを発行した画面からの発行・一括再発行のbatchId。利用者ごとの再発行とコマンドではNULLにし、一括再発行の対象の照合に使う。is_graduating=trueはstudentのみ。学校管理者はstaff。認可に関わる状態を同じ利用者行でロックする |
 | identity_records | user_id PK/FK、private_real_name、school_reference、verification_note | 本人確認用の非公開情報。学校管理者専用。メールはauth_userの値を参照し、架空アドレスを確認済み連絡先と表示しない |
 | profiles | user_id PK/FK、current_revision_id、search_opt_in、version | 最新の保存済みプロフィール版を参照する。公開可否はcommunity_users.profile_stateで判定。検索掲載希望の初期値はfalse。本人フォームのversionで保存競合を検出 |
 | profile_revisions | id、user_id FK、revision_no、display_name、department、entry_year、graduation_year、optional_values JSONB、field_visibility JSONB、created_at | UNIQUE(user_id, revision_no)。保存ごとに不変の版を作る。任意項目のキーと公開範囲を許可リストで検証。表示名の実名方針はOP-05に従い、PoCは架空表示名 |
@@ -216,8 +216,8 @@ report_targetsは外部キーと種別・NULL条件を組み合わせて存在�
 
 | 処理 | 同じトランザクションで確定する内容 |
 |---|---|
-| アカウントの発行 | 操作した学校管理者の資格とログインIDの重複の確認、認証アカウント・利用者・本人確認情報・プロフィール（初版）の作成、password_change_requiredの設定、対象者ごとの監査、再送キー。1回100人までを原子的に確定 |
-| 仮パスワードの再発行 | 操作者と対象者の利用者行のロック、資格・対象・versionの照合（一括では初回変更前であること）、ハッシュの更新、password_change_requiredの設定、versionの更新、対象者の全セッションとパスキーの削除、監査、再送キー |
+| アカウントの発行 | 操作した学校管理者の資格とログインIDの重複の確認、認証アカウント・利用者・本人確認情報・プロフィール（初版）の作成、password_change_required・credential_batch_idの設定、対象者ごとの監査、再送キー。1回100人までを原子的に確定 |
+| 仮パスワードの再発行 | 操作者と対象者の利用者行のロック、資格・対象・versionの照合（一括ではversionの代わりに、初回変更前であることとcredential_batch_idの一致）、ハッシュの更新、password_change_required・credential_batch_idの設定、versionの更新、対象者の全セッションとパスキーの削除、監査、再送キー |
 | 本人のパスワード変更 | 本人の利用者行のロック、照合したハッシュから変わっていないことの確認、ハッシュの更新、password_change_requiredの解除、操作中のもの以外のセッションの削除、監査、再送キー |
 | パスキーの登録・削除 | 本人の利用者行のロック、資格と件数の確認、行の追加または削除、監査。登録をプラグインの処理と同じトランザクションにできるかは、#171の最初に確かめる |
 | プロフィール保存 | 利用者・最新versionの照合、不変版作成、最新参照更新、非表示中ならpending審査の作成／対象版更新 |
