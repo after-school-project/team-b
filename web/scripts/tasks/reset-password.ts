@@ -1,5 +1,5 @@
 import { hashPassword } from "better-auth/crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { parseArgs } from "node:util";
 import { account, session, user } from "../../src/db/auth-schema";
 import { auditLogs } from "../../src/db/moderation-schema";
@@ -10,17 +10,25 @@ class ResetPasswordError extends Error {}
 
 async function main() {
   const { values } = parseArgs({
-    options: { username: { type: "string" }, output: { type: "string" } },
+    options: {
+      username: { type: "string" },
+      output: { type: "string" },
+      "skip-password-change": { type: "boolean", default: false },
+    },
   });
-  const { username, output } = values;
+  const { username, output, "skip-password-change": skipPasswordChange } = values;
   if (!username || !schoolUsernamePattern.test(username) || !output) {
     throw new ResetPasswordError(
-      "使い方: npm run account:reset-password -- --username <ログインID> --output <新規の受渡用JSON>",
+      "使い方: npm run account:reset-password -- --username <ログインID> --output <新規の受渡用JSON> [--skip-password-change]",
     );
   }
 
   await withAccountCredentials(username, output, async (tx, password) => {
-    // 同じ対象への再発行を直列化する。業務データは参照だけに使う。
+    // 本人のパスワード変更（API-COM-03）と同じ順（利用者の行 → 認証情報の行）でロックし、互いに待ち合って止まるのを防ぐ。
+    await tx.select({ id: communityUsers.userId }).from(communityUsers)
+      .where(inArray(communityUsers.userId, tx.select({ id: user.id }).from(user).where(eq(user.username, username))))
+      .for("update");
+    // 同じ対象への再発行を直列化する。
     const credentials = await tx.select({ id: account.id, userId: account.userId, password: account.password })
       .from(account)
       .innerJoin(user, eq(user.id, account.userId))
@@ -40,6 +48,9 @@ async function main() {
     // Better Authと同じハッシュを使い、資格情報とセッションをまとめて更新する。
     await tx.update(account).set({ password: await hashPassword(password) })
       .where(eq(account.id, credential.id));
+    // 受け渡したパスワードのまま使い続けないよう、既定では次のログインで本人による変更を必須にする。
+    await tx.update(communityUsers).set({ passwordChangeRequired: !skipPasswordChange })
+      .where(eq(communityUsers.userId, credential.userId));
     await tx.delete(session).where(eq(session.userId, credential.userId));
     await tx.insert(auditLogs).values({
       systemAction: true,

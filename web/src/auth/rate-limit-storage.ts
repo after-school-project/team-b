@@ -6,7 +6,7 @@ import { rateLimit } from "@/db/auth-schema";
 
 type RateLimitStorage = NonNullable<NonNullable<BetterAuthOptions["rateLimit"]>["customStorage"]>;
 
-/** 削除するまでの保持期間。どの経路の時間窓（最長60秒）より十分に長くし、使用中の記録を消さない。 */
+/** 削除するまでの保持期間。どの時間窓（最長はログインIDごとの15分）より十分に長くし、使用中の記録を消さない。 */
 export const staleAfterMs = 24 * 60 * 60 * 1000;
 
 async function deleteStaleRecords<TSchema extends Record<string, unknown>>(
@@ -32,7 +32,8 @@ async function deleteStaleRecords<TSchema extends Record<string, unknown>>(
  * 判定と加算は1回の `INSERT ... ON CONFLICT` で行い、同時の試行でも上限を超えて受け付けない。
  * 拒否した試行も `max + 1` まで数え、保存値が `max + 1` なら上限に達した状態を表す。
  *
- * Better Auth の回数制限を使う全経路（ログイン以外の既定の制限を含む）に適用される。
+ * Better Auth の回数制限を使う全経路（ログイン以外の既定の制限を含む）と、ログインIDごとの失敗回数
+ * （login-attempt-limit.ts）に適用される。
  * 固定の時間窓のため、時間窓の境界をまたぐと短時間に最大で上限の2倍を受け付ける。
  * 新しい送信元の記録を作るときに、{@link staleAfterMs} より古い記録を削除する。
  */

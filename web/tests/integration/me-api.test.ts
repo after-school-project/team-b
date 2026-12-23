@@ -89,6 +89,7 @@ it("有効な利用者に最新の所属・管理権限・アカウント・プ�
   expect(response.body.data).toStrictEqual({
     access: "active",
     userId,
+    username: "poc_a_mgr",
     baseRole: "alumni",
     isGraduating: false,
     profileState: "public",

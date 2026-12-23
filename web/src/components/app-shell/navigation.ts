@@ -29,12 +29,13 @@ export const NOTIFICATION_NAV_ITEM: NavItem = {
   href: "/notifications",
 };
 
-/** 本人メニュー（GE-02、GE-05、NO-04、EV-04）。 */
+/** 本人メニュー（GE-02、GE-05、NO-04、EV-04、GE-07）。 */
 export const ACCOUNT_NAV_ITEMS: readonly NavItem[] = [
   { screenId: "GE-02", label: "マイプロフィール", href: "/me/profile" },
   { screenId: "GE-05", label: "自分のQ&A", href: "/me/questions" },
   { screenId: "NO-04", label: "自分のお知らせ", href: "/me/notices" },
   { screenId: "EV-04", label: "自分のイベント", href: "/me/events" },
+  { screenId: "GE-07", label: "ログインとセキュリティ", href: "/me/security" },
 ];
 
 /**

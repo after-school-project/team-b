@@ -36,10 +36,16 @@ class IssueAccountError extends Error {}
 
 async function main() {
   const { values } = parseArgs({
-    options: { input: { type: "string" }, output: { type: "string" } },
+    options: {
+      input: { type: "string" },
+      output: { type: "string" },
+      "skip-password-change": { type: "boolean", default: false },
+    },
   });
+  // 受け渡したパスワードのまま使い続けないよう、既定では最初のログインで本人による変更を必須にする。
+  const passwordChangeRequired = !values["skip-password-change"];
   if (!values.input || !values.output) {
-    throw new IssueAccountError("使い方: npm run account:issue -- --input <発行情報JSON> --output <新規の受渡用JSON>");
+    throw new IssueAccountError("使い方: npm run account:issue -- --input <発行情報JSON> --output <新規の受渡用JSON> [--skip-password-change]");
   }
   const outputPath = values.output;
   const input = issuanceInput.safeParse(JSON.parse(await readFile(values.input, "utf8")));
@@ -72,7 +78,7 @@ async function main() {
     });
     const userId = user.id;
     await tx.insert(communityUsers).values({
-      userId, baseRole, schoolManager, appManager, isGraduating, eligibilityStatus: "verified",
+      userId, baseRole, schoolManager, appManager, isGraduating, eligibilityStatus: "verified", passwordChangeRequired,
     });
     await tx.insert(identityRecords).values({ userId, privateRealName, schoolReference, verificationNote });
     const [revision] = await tx.insert(profileRevisions).values({

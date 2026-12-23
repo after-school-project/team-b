@@ -28,6 +28,8 @@ const caseStatus = z.enum(["unhandled", "in_progress", "closed"]);
 export const auditOperations = {
   "account.issued": { targetType: "user", fields: {} },
   "account.password_reset": { targetType: "user", fields: {} },
+  /** 本人によるパスワードの変更（API-COM-03）。パスワードやハッシュは記録しない。 */
+  "account.password_changed": { targetType: "user", fields: {} },
   "account.suspended": { targetType: "user", fields: accountFields },
   "account.resumed": { targetType: "user", fields: accountFields },
   "app_manager.assigned": { targetType: "user", fields: appManagerFields },

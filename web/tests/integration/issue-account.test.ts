@@ -39,10 +39,10 @@ afterAll(async () => {
   }
 });
 
-async function issueAccount(input: typeof fixture, output: string) {
+async function issueAccount(input: typeof fixture, output: string, ...options: string[]) {
   const inputFile = join(directory, "input.json");
   await writeFile(inputFile, JSON.stringify(input), { mode: 0o600 });
-  return runAccountTask("account:issue", "--input", inputFile, "--output", output);
+  return runAccountTask("account:issue", "--input", inputFile, "--output", output, ...options);
 }
 
 function runAccountTask(task: string, ...args: string[]) {
@@ -67,9 +67,10 @@ async function account(username: string) {
     school_reference: string;
     display_name: string;
     current_revision_id: string;
+    password_change_required: boolean;
   }>(`
     SELECT u.id, u.email_verified, a.password, c.base_role,
-      c.app_manager, c.school_manager, c.eligibility_status, c.provisioning_status,
+      c.app_manager, c.school_manager, c.eligibility_status, c.provisioning_status, c.password_change_required,
       i.private_real_name, i.school_reference, r.display_name, p.current_revision_id
     FROM "user" u
     JOIN account a ON a.user_id = u.id AND a.provider_id = 'credential'
@@ -114,6 +115,7 @@ it("学校確認済みアカウントを発行し、重複時は認証情報・�
     app_manager: false,
     eligibility_status: "verified",
     provisioning_status: "ready",
+    password_change_required: true,
     private_real_name: fixture.privateRealName,
     school_reference: fixture.schoolReference,
     display_name: displayName,
@@ -168,7 +170,9 @@ it.each([
 it("再発行は対象の旧パスワードと全セッションだけを無効にする", async () => {
   const username = "issue33_reset";
   const originalFile = join(directory, "before-reset.json");
-  expectExit(await issueAccount({ ...fixture, username }, originalFile), 0);
+  // デモ用の指定で発行したアカウントは変更不要になり、再発行（既定）で変更が必要になる。
+  expectExit(await issueAccount({ ...fixture, username }, originalFile, "--skip-password-change"), 0);
+  expect(await account(username)).toMatchObject({ password_change_required: false });
   const { password: oldPassword } = JSON.parse(await readFile(originalFile, "utf8")) as { password: string };
   const { password: oldHash, ...before } = await account(username);
 
@@ -222,12 +226,21 @@ it("再発行は対象の旧パスワードと全セッションだけを無効�
   expect(newHash !== issued.password && await verifyPassword({ hash: newHash, password: issued.password })).toBe(true);
   expect(await verifyPassword({ hash: newHash, password: oldPassword })).toBe(false);
   expect(await sessionIds()).toEqual([otherSession]);
-  expect(after).toEqual(before);
+  expect(after).toEqual({ ...before, password_change_required: true });
   expect(await posts()).toEqual(beforePosts);
   expect(await accountAudits(before.id)).toEqual([
     issuedAudit,
     { ...issuedAudit, action_type: "account.password_reset" },
   ]);
+});
+
+it("デモ用の指定で再発行すると、変更不要になる", async () => {
+  const username = "issue33_demo";
+  expectExit(await issueAccount({ ...fixture, username }, join(directory, "demo-issue.json")), 0);
+  expect(await account(username)).toMatchObject({ password_change_required: true });
+  expectExit(runAccountTask("account:reset-password", "--username", username,
+    "--output", join(directory, "demo-reset.json"), "--skip-password-change"), 0);
+  expect(await account(username)).toMatchObject({ password_change_required: false });
 });
 
 it("未発行のログインIDに対して受渡用ファイルを作らない", async () => {

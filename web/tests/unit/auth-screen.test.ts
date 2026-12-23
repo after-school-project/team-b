@@ -70,6 +70,11 @@ describe("ログイン後の画面の入口", () => {
     expect(await redirectedTo("/?tab=home")).toBe("/login");
   });
 
+  it("パスワードの変更が必要なら、変更後に戻れるよう戻り先を付けてログイン画面へ送る", async () => {
+    mocks.resolveRequestAccess.mockResolvedValue({ session, state: { access: "password_change_required", userId: "u1" } });
+    expect(await redirectedTo("/notices")).toBe("/login?returnTo=%2Fnotices");
+  });
+
   it("DB障害などの想定外の失敗はログイン画面へ送らず、元の例外の内容を含まない失敗にする", async () => {
     mocks.resolveRequestAccess.mockRejectedValue(new Error("db down"));
     await expect(requireScreenViewer("/")).rejects.toMatchObject({

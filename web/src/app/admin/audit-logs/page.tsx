@@ -25,6 +25,7 @@ const path = "/admin/audit-logs";
 const actions: Record<string, string> = {
   "account.issued": "アカウントを発行",
   "account.password_reset": "パスワードを再発行",
+  "account.password_changed": "パスワードを変更",
   "account.suspended": "アカウントを停止",
   "account.resumed": "アカウントの停止を解除",
   "app_manager.assigned": "アプリ管理者権限を付与",

@@ -70,22 +70,8 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
 
       <main id="login-main" className={styles.main} tabIndex={-1}>
         <div className={styles.panel}>
-          <header className={styles.header}>
-            <p className={styles.eyebrow} aria-hidden="true">
-              SIGN IN
-            </p>
-            <h1 id="login-title" className={styles.title}>
-              ログイン
-            </h1>
-            <p className={styles.lead}>学校から配布されたログインIDでログインします。</p>
-          </header>
-
+          {/* 見出しは、仮パスワードの変更が必要なときに「パスワードの変更」へ切り替えるため、フォームと一緒に描画する。 */}
           <LoginForm returnTo={returnTo} />
-
-          {/* 再発行の連絡先案内（AU-01）。具体的な連絡先は実演準備（#21）で差し替える。 */}
-          <p className={styles.contact}>
-            パスワードを忘れた場合やログインできない場合は、開発担当へ連絡してください。
-          </p>
         </div>
       </main>
     </div>

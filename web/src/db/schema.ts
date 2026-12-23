@@ -29,6 +29,8 @@ export const communityUsers = pgTable("community_users", {
   profileState: text("profile_state", { enum: ["public", "hidden"] }).notNull().default("public"),
   eligibilityStatus: text("eligibility_status", { enum: ["pending", "verified"] }).notNull().default("pending"),
   provisioningStatus: text("provisioning_status", { enum: ["pending", "ready"] }).notNull().default("pending"),
+  /** 仮のパスワードのままで、本人による変更が必要か（共通認可条件表 §1）。 */
+  passwordChangeRequired: boolean("password_change_required").notNull().default(false),
   version: integer("version").notNull().default(1),
 }, (table) => [
   check("community_users_role", sql`${table.baseRole} IN ('student', 'alumni', 'staff')`),

@@ -166,11 +166,13 @@ async function expectLoginLimit() {
   expect(await missing.json()).toEqual(await wrong.json());
   expect(missing.headers.getSetCookie()).toHaveLength(0);
   expect(wrong.headers.getSetCookie()).toHaveLength(0);
-  const body = { username: "missing_id", password: wrongPassword };
+  // ログインIDごとの制限（password-change.test.ts）に達しないよう、試行ごとにログインIDを変える。
+  let attempt = 0;
+  const nextBody = () => ({ username: `missing_id_${attempt++}`, password: wrongPassword });
   for (let accepted = 2; accepted < loginRateLimit.max; accepted++) {
-    expect((await send(loginPath, { ip, body })).status).toBe(401);
+    expect((await send(loginPath, { ip, body: nextBody() })).status).toBe(401);
   }
-  const limited = await send(loginPath, { ip, body });
+  const limited = await send(loginPath, { ip, body: nextBody() });
   expect(limited.status).toBe(429);
   expect(Number(limited.headers.get("Retry-After"))).toBeGreaterThan(0);
   expect(Number(limited.headers.get("Retry-After"))).toBeLessThanOrEqual(loginRateLimit.window);
@@ -181,11 +183,11 @@ async function expectLoginLimit() {
   )).rowCount).toBe(1);
 
   // 別の送信元は制限されない。
-  expect((await send(loginPath, { ip: "192.0.2.16", body })).status).toBe(401);
+  expect((await send(loginPath, { ip: "192.0.2.16", body: nextBody() })).status).toBe(401);
 
   // 時間窓の起点から60秒たつと、同じ送信元でも再び認証を試せる。
   vi.setSystemTime(Date.now() + loginRateLimit.window * 1000);
-  expect((await send(loginPath, { ip, body })).status).toBe(401);
+  expect((await send(loginPath, { ip, body: nextBody() })).status).toBe(401);
 }
 
 it("再発行後は旧パスワードと再発行前の全Cookieを認証APIで拒否し、新しいパスワードでログインできる", async () => {
@@ -225,14 +227,15 @@ it("再発行後は旧パスワードと再発行前の全Cookieを認証APIで�
   credentials[username] = newPassword;
   const renewed = await logIn(username, ip);
   expect(renewed.userId).toBe(first.userId);
-  expect((await me(renewed.cookie)).status).toBe(200);
-  expect(await screenRedirect(renewed.cookie)).toBeNull();
+  // 再発行したパスワードでは、本人が変更するまで保護画面を開けない。
+  expect(await me(renewed.cookie)).toEqual({ status: 200, access: "password_change_required" });
+  expect(await screenRedirect(renewed.cookie)).toBe("/login");
 }, 120_000); // 再発行コマンドを別プロセスで起動するため、既定の15秒より長くする。
 
 /** 保護API（API-COM-01）の応答。認証されていなければ401になる。 */
 async function me(cookie: string) {
   const response = await meGet(new Request(origin + "/api/v1/me", { headers: { Cookie: cookie } }), {});
-  return { status: response.status };
+  return { status: response.status, access: (await response.json()).data?.access };
 }
 
 /** 保護画面（ホーム）の入口の判定。表示できれば null、ログイン画面などへ移す場合は移動先を返す。 */

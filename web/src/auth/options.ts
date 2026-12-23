@@ -1,5 +1,6 @@
 import type { BetterAuthOptions } from "better-auth";
 import { username } from "better-auth/plugins/username";
+import { passwordMaxLength, passwordMinLength } from "./password-rules";
 
 export function authOptions(database: BetterAuthOptions["database"]) {
   return {
@@ -9,8 +10,8 @@ export function authOptions(database: BetterAuthOptions["database"]) {
       disableSignUp: true,
       requireEmailVerification: false,
       autoSignIn: false,
-      minPasswordLength: 12,
-      maxPasswordLength: 128,
+      minPasswordLength: passwordMinLength,
+      maxPasswordLength: passwordMaxLength,
     },
     plugins: [
       username({

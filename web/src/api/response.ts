@@ -8,6 +8,7 @@ const errors = {
   FORBIDDEN: [403, "この操作は許可されていません。"],
   ACCOUNT_NOT_READY: [403, "このアカウントは利用準備中です。"],
   ACCOUNT_SUSPENDED: [403, "このアカウントは利用停止中です。"],
+  PASSWORD_CHANGE_REQUIRED: [403, "パスワードを変更してから利用してください。"],
   PROFILE_WRITE_RESTRICTED: [403, "プロフィールの公開状態により、この操作はできません。"],
   ORIGIN_NOT_ALLOWED: [403, "この送信元は許可されていません。"],
   NOT_FOUND: [404, "対象が見つかりません。"],

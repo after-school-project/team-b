@@ -2,6 +2,7 @@ import "server-only";
 import { and, desc, eq } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { ApiError } from "@/api/response";
+import { user as authUser } from "@/db/auth-schema";
 import { accountRestrictions, communityUsers } from "@/db/schema";
 import { getAuthSession, type AuthSession } from "./server";
 
@@ -12,7 +13,8 @@ import { getAuthSession, type AuthSession } from "./server";
  * 1. DB上で有効な認証セッション（なければ 401 AUTH_REQUIRED）
  * 2. 発行完了・学校確認済み（満たさなければ 403 ACCOUNT_NOT_READY）
  * 3. 停止中でない（停止中は本人向け案内だけを返し、その他は 403 ACCOUNT_SUSPENDED）
- * 4. 以降のプロフィール状態・所属・管理権限は、毎回DBから読んだ Viewer で各処理が判定する
+ * 4. 仮パスワードの変更が必要でない（必要な間は本人向け案内とパスワード変更だけを許可し、その他は 403 PASSWORD_CHANGE_REQUIRED）
+ * 5. 以降のプロフィール状態・所属・管理権限は、毎回DBから読んだ Viewer で各処理が判定する
  *
  * 利用者IDはセッションだけから得る。リクエストの actorId・所属・権限は参照しない。
  * 結果は要求ごとに計算し、利用者間で共有するキャッシュへ保存しない。
@@ -21,7 +23,7 @@ import { getAuthSession, type AuthSession } from "./server";
 /** select だけを使う。通常のDBクライアントとトランザクションの両方を受け付ける。 */
 export type AccessReader = Pick<PgDatabase<PgQueryResultHKT, Record<string, unknown>>, "select">;
 
-/** 停止していない、利用資格確認済みの利用者の最新状態。 */
+/** 停止しておらず、パスワードの変更も必要でない、利用資格確認済みの利用者の最新状態。 */
 export type Viewer = {
   userId: string;
   baseRole: "student" | "alumni" | "staff";
@@ -33,7 +35,8 @@ export type Viewer = {
 
 export type AccessState =
   | { access: "active"; viewer: Viewer }
-  | { access: "suspended"; userId: string };
+  | { access: "suspended"; userId: string }
+  | { access: "password_change_required"; userId: string };
 
 export type RequestAccess = { session: AuthSession; state: AccessState };
 
@@ -56,6 +59,7 @@ export async function loadAccessState(reader: AccessReader, userId: string): Pro
     profileState: communityUsers.profileState,
     eligibilityStatus: communityUsers.eligibilityStatus,
     provisioningStatus: communityUsers.provisioningStatus,
+    passwordChangeRequired: communityUsers.passwordChangeRequired,
     version: communityUsers.version,
   }).from(communityUsers).where(eq(communityUsers.userId, userId));
 
@@ -65,6 +69,7 @@ export async function loadAccessState(reader: AccessReader, userId: string): Pro
 
   // 業務APIは停止状態だけで拒否する。本人向けの理由は /me だけが loadPublicSuspensionReason で読む。
   if (user.accountStatus === "suspended") return { access: "suspended", userId };
+  if (user.passwordChangeRequired) return { access: "password_change_required", userId };
 
   return {
     access: "active",
@@ -93,6 +98,13 @@ export async function loadPublicSuspensionReason(reader: AccessReader, userId: s
   return restriction.publicReason;
 }
 
+/** 本人のログインIDを読む。本人向けの表示（/me・GE-07）とパスワード変更だけで使い、他の利用者の情報には使わない。 */
+export async function loadLoginId(reader: AccessReader, userId: string): Promise<string> {
+  const [row] = await reader.select({ username: authUser.username }).from(authUser).where(eq(authUser.id, userId));
+  if (!row?.username) throw new Error("利用者のログインIDが見つかりません。");
+  return row.username;
+}
+
 /** リクエストのセッションから利用者を特定し、最新の利用状態を返す。 */
 export async function resolveRequestAccess(
   headers: Headers,
@@ -104,13 +116,19 @@ export async function resolveRequestAccess(
   return { session, state };
 }
 
-/** 停止中を 403 ACCOUNT_SUSPENDED として拒否し、利用中の Viewer を返す。 */
+/** 停止中を 403 ACCOUNT_SUSPENDED として拒否する。パスワードの変更が必要な利用者は通す（API-COM-03 だけで使う）。 */
+export function requireNotSuspended(state: AccessState): void {
+  if (state.access === "suspended") throw new ApiError("ACCOUNT_SUSPENDED");
+}
+
+/** 停止中を 403 ACCOUNT_SUSPENDED、パスワードの変更が必要な利用者を 403 PASSWORD_CHANGE_REQUIRED として拒否し、利用中の Viewer を返す。 */
 export function requireActive(state: AccessState): Viewer {
-  if (state.access !== "active") throw new ApiError("ACCOUNT_SUSPENDED");
+  requireNotSuspended(state);
+  if (state.access !== "active") throw new ApiError("PASSWORD_CHANGE_REQUIRED");
   return state.viewer;
 }
 
-/** 業務APIの入口。セッション確認から停止判定までを行い、利用中の Viewer を返す。 */
+/** 業務APIの入口。セッション確認からパスワード変更の要否の判定までを行い、利用中の Viewer を返す。 */
 export async function requireActiveViewer(headers: Headers, reader?: AccessReader): Promise<Viewer> {
   return requireActive((await resolveRequestAccess(headers, reader)).state);
 }
@@ -151,6 +169,7 @@ export type MeState =
   | {
     access: "active";
     userId: string;
+    username: string;
     baseRole: Viewer["baseRole"];
     isGraduating: boolean;
     profileState: Viewer["profileState"];
@@ -159,37 +178,47 @@ export type MeState =
     capabilities: { canEnterAdmin: boolean; canWriteContent: boolean };
     sessionExpiresAt: string;
   }
-  | { access: "suspended"; publicReason: string };
+  | { access: "suspended"; publicReason: string }
+  | { access: "password_change_required"; username: string; sessionExpiresAt: string };
 
 /**
- * API設計書 §4 の MeState へ投影する。停止中は本人向け理由だけを返す。
- * 停止中の場合は loadPublicSuspensionReason で読んだ理由を渡す。
+ * API設計書 §4 の MeState へ投影する。停止中は本人向け理由だけ、パスワードの変更が必要な間はログインIDと期限だけを返す。
+ * 停止中は loadPublicSuspensionReason で読んだ理由、それ以外は loadLoginId で読んだログインIDを渡す。
  */
-export function toMeState({ session, state }: RequestAccess, publicReason?: string): MeState {
+export function toMeState(
+  { session, state }: RequestAccess,
+  { publicReason, username }: { publicReason?: string; username?: string },
+): MeState {
   if (state.access === "suspended") {
     if (publicReason === undefined) throw new Error("停止中の MeState には本人向けの停止理由が必要です。");
     return { access: "suspended", publicReason };
+  }
+  if (username === undefined) throw new Error("MeState には本人のログインIDが必要です。");
+  const sessionExpiresAt = session.session.expiresAt.toISOString();
+  if (state.access === "password_change_required") {
+    return { access: "password_change_required", username, sessionExpiresAt };
   }
   const { viewer } = state;
   return {
     access: "active",
     userId: viewer.userId,
+    username,
     baseRole: viewer.baseRole,
     isGraduating: viewer.isGraduating,
     profileState: viewer.profileState,
     userVersion: viewer.userVersion,
     roles: { schoolManager: viewer.roles.schoolManager, appManager: viewer.roles.appManager },
     capabilities: { canEnterAdmin: canEnterAdmin(viewer), canWriteContent: canWriteContent(viewer) },
-    sessionExpiresAt: session.session.expiresAt.toISOString(),
+    sessionExpiresAt,
   };
 }
 
-/** API-COM-01 の本体。停止中だけ本人向けの停止理由を追加で読む。 */
+/** API-COM-01 の本体。停止中は本人向けの停止理由、それ以外はログインIDを追加で読む。 */
 export async function resolveMeState(headers: Headers, reader?: AccessReader): Promise<MeState> {
   const database = reader ?? await defaultReader();
   const access = await resolveRequestAccess(headers, database);
-  const publicReason = access.state.access === "suspended"
-    ? await loadPublicSuspensionReason(database, access.state.userId)
-    : undefined;
-  return toMeState(access, publicReason);
+  const userId = access.session.user.id;
+  return toMeState(access, access.state.access === "suspended"
+    ? { publicReason: await loadPublicSuspensionReason(database, userId) }
+    : { username: await loadLoginId(database, userId) });
 }
