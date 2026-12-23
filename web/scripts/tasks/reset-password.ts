@@ -1,10 +1,11 @@
 import { hashPassword } from "better-auth/crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { parseArgs } from "node:util";
+import { usernamePattern } from "../../src/admin/account-options";
 import { account, session, user } from "../../src/db/auth-schema";
 import { auditLogs } from "../../src/db/moderation-schema";
-import { communityUsers } from "../../src/db/schema";
-import { schoolUsernamePattern, withAccountCredentials } from "../lib/account-credentials";
+import { communityUsers, passwordSetupLinks } from "../../src/db/schema";
+import { withAccountCredentials } from "../lib/account-credentials";
 
 class ResetPasswordError extends Error {}
 
@@ -17,7 +18,7 @@ async function main() {
     },
   });
   const { username, output, "skip-password-change": skipPasswordChange } = values;
-  if (!username || !schoolUsernamePattern.test(username) || !output) {
+  if (!username || !usernamePattern.test(username) || !output) {
     throw new ResetPasswordError(
       "使い方: npm run account:reset-password -- --username <ログインID> --output <新規の受渡用JSON> [--skip-password-change]",
     );
@@ -28,6 +29,9 @@ async function main() {
     await tx.select({ id: communityUsers.userId }).from(communityUsers)
       .where(inArray(communityUsers.userId, tx.select({ id: user.id }).from(user).where(eq(user.username, username))))
       .for("update");
+    // 画面から発行した設定用リンクが残っていれば無効にする。ロックの順（利用者 → 設定用リンク → 認証情報）に合わせてここで消す。
+    await tx.delete(passwordSetupLinks).where(inArray(passwordSetupLinks.userId,
+      tx.select({ id: user.id }).from(user).where(eq(user.username, username))));
     // 同じ対象への再発行を直列化する。セッションの削除は、このロックの後に行う（同時に進むログインとの順序を決めるため。
     // src/auth/sign-in-check.ts）。
     const credentials = await tx.select({ id: account.id, userId: account.userId, password: account.password })

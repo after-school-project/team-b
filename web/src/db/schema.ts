@@ -50,6 +50,20 @@ export const identityRecords = pgTable("identity_records", {
   verificationNote: text("verification_note"),
 });
 
+/**
+ * 本人がパスワードを決めるための設定用リンク（TECH-11）。1人1行とし、発行し直すと同じ行を上書きして前のリンクを無効にする。
+ * トークンは保存せず、サーバーの秘密値で変換した値だけを置く。使用した行は、再送と一括再発行の判定に使うため残す。
+ */
+export const passwordSetupLinks = pgTable("password_setup_links", {
+  userId: text("user_id").primaryKey().references(() => communityUsers.userId),
+  tokenHash: text("token_hash").notNull().unique(),
+  /** 画面からの発行・一括再発行の番号。利用者ごとの再発行では NULL。 */
+  batchId: uuid("batch_id"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const profileRevisions = pgTable("profile_revisions", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: text("user_id").notNull().references(() => communityUsers.userId),

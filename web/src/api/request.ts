@@ -3,6 +3,7 @@ import { authOrigin } from "../auth/web-config";
 import { reasonMaxLength } from "./input-limits";
 import { ApiError, type FieldError } from "./response";
 
+/** 業務APIの本文の上限。これより大きい本文を受け付けるAPIだけ、`readJson` に上限を渡す。 */
 export const maxJsonBytes = 128 * 1024;
 const idempotencyKey = /^[A-Za-z0-9_-]{8,128}$/;
 const jsonContentType = /^application\/json(?:\s*;\s*charset\s*=\s*(?:utf-8|"utf-8"))?$/i;
@@ -60,10 +61,10 @@ export function validateMutationInput(request: Request, method: MutationMethod):
   return { method, path: normalizedPath(url.pathname), requestKey };
 }
 
-async function readBody(request: Request): Promise<string> {
+async function readBody(request: Request, maxBytes: number): Promise<string> {
   const declared = request.headers.get("Content-Length");
   if (declared !== null && !/^\d+$/.test(declared)) throw new ApiError("BAD_REQUEST");
-  if (Number(declared) > maxJsonBytes) throw new ApiError("PAYLOAD_TOO_LARGE");
+  if (Number(declared) > maxBytes) throw new ApiError("PAYLOAD_TOO_LARGE");
   if (!request.body) throw new ApiError("BAD_REQUEST");
   const reader = request.body.getReader();
   const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -74,7 +75,7 @@ async function readBody(request: Request): Promise<string> {
       const chunk = await reader.read();
       if (chunk.done) break;
       bytes += chunk.value.byteLength;
-      if (bytes > maxJsonBytes) throw new ApiError("PAYLOAD_TOO_LARGE");
+      if (bytes > maxBytes) throw new ApiError("PAYLOAD_TOO_LARGE");
       body += decoder.decode(chunk.value, { stream: true });
     }
     return body + decoder.decode();
@@ -88,9 +89,11 @@ async function readBody(request: Request): Promise<string> {
   }
 }
 
-export async function readJson<T extends z.ZodRawShape>(request: Request, schema: z.ZodObject<T>) {
+export async function readJson<T extends z.ZodRawShape>(
+  request: Request, schema: z.ZodObject<T>, { maxBytes = maxJsonBytes }: { maxBytes?: number } = {},
+) {
   requireJson(request);
-  const text = await readBody(request);
+  const text = await readBody(request, maxBytes);
   let body: unknown;
   try {
     body = JSON.parse(text);

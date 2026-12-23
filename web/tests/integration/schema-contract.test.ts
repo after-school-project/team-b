@@ -53,7 +53,7 @@ async function probe(query: string, values: unknown[] = []) {
 }
 
 describe("DB・ER設計書の保存契約", () => {
-  it("空DBに全マイグレーションを適用し、34テーブルすべてに主キーがある", async () => {
+  it("空DBに全マイグレーションを適用し、35テーブルすべてに主キーがある", async () => {
     const tables = await target.client.query<{ name: string; primary_key: boolean }>(`SELECT c.relname AS name,
       EXISTS (SELECT FROM pg_constraint p WHERE p.conrelid=c.oid AND p.contype='p') AS primary_key
       FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
@@ -62,13 +62,13 @@ describe("DB・ER設計書の保存契約", () => {
       "account", "account_restrictions", "audit_logs", "channel_aliases", "channel_comments", "channels", "community_users",
       "event_requests", "event_revisions", "events",
       "evidence_snapshots", "graduation_changes", "identity_records", "manager_role_changes", "notice_requests",
-      "notice_revisions", "notices", "notifications", "operation_receipts", "profile_reviews", "profile_revisions", "profiles",
+      "notice_revisions", "notices", "notifications", "operation_receipts", "password_setup_links", "profile_reviews", "profile_revisions", "profiles",
       "qa_categories", "qa_questions", "qa_responses", "rate_limit", "report_actions", "report_case_evidence", "report_cases",
       "report_targets", "reports", "session", "user", "verification",
     ]);
     expect(tables.rows.every((row) => row.primary_key)).toBe(true);
     const history = await target.client.query("SELECT * FROM drizzle.__drizzle_migrations");
-    expect(history.rowCount).toBe(6);
+    expect(history.rowCount).toBe(7);
   });
 
   it.each([

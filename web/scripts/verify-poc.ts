@@ -51,7 +51,7 @@ async function main() {
       phase = "round-trip";
       await verifyApplicationRoundTrip(client);
     }
-    console.info("PoC DB確認成功: TLS有効、34テーブル、書き込み・読み取り・後片付け成功。");
+    console.info("PoC DB確認成功: TLS有効、35テーブル、書き込み・読み取り・後片付け成功。");
     if (databaseOnly) console.info("ローカルから管理用接続を確認しました。Vercel上のアプリ用接続・認証設定は別途確認が必要です。");
   } catch {
     // ドライバー例外には接続先・SQL・秘密値が含まれる可能性がある。

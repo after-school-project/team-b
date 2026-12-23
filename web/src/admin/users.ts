@@ -13,7 +13,8 @@ export const readyAdminUser = and(
   eq(communityUsers.provisioningStatus, "ready"), eq(communityUsers.eligibilityStatus, "verified"),
 )!;
 
-const displayName = sql<string | null>`case when ${communityUsers.profileState} = 'public' then ${profileRevisions.displayName} end`;
+/** 管理画面に出す表示名。プロフィール非表示中は、審査前の表示名を返さず null にする。 */
+export const displayName = sql<string | null>`case when ${communityUsers.profileState} = 'public' then ${profileRevisions.displayName} end`;
 
 function userSource(reader: AccessReader) {
   return reader.select({
