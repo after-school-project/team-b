@@ -12,8 +12,10 @@ import { migrateDatabase } from "../../scripts/lib/database-management";
 import { POST as authPost } from "../../src/app/api/auth/[...auth]/route";
 import { GET as meGet } from "../../src/app/api/v1/me/route";
 import { POST as passwordPost } from "../../src/app/api/v1/me/password/route";
-import { loginAttemptLimit } from "../../src/auth/login-attempt-limit";
+import { keyedDigest } from "../../src/auth/keyed-digest";
+import { loginAttemptLimit, loginAttempts } from "../../src/auth/login-attempt-limit";
 import { requireScreenViewer } from "../../src/auth/screen";
+import { expectExit, runAccountTask } from "./account-task";
 import { endPool, isolatedDatabase } from "./isolated-database";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -117,6 +119,46 @@ async function snapshot(username: string) {
 
 async function requireChange(username: string) {
   await target.client.query("UPDATE community_users SET password_change_required = true WHERE user_id = $1", [await userIdOf(username)]);
+}
+
+/** 制限中かどうかにかかわらず、ログインIDごとに数えている失敗回数。 */
+async function failureCount(username: string) {
+  const key = "login-id:" + keyedDigest(process.env.BETTER_AUTH_SECRET!, "login-attempt", [username]);
+  const { rows } = await target.client.query<{ count: number }>("SELECT count FROM rate_limit WHERE key = $1", [key]);
+  return rows[0]?.count ?? 0;
+}
+
+/** ロックを待つ接続が、指定した数になるまで待つ。 */
+async function waitForBlocked(connections: number) {
+  const deadline = Date.now() + 5_000;
+  for (;;) {
+    const { rows: [{ blocked }] } = await pool.query<{ blocked: number }>(`
+      SELECT count(*)::int AS blocked FROM pg_stat_activity
+      WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`);
+    if (blocked >= connections) return;
+    if (Date.now() > deadline) throw new Error("ロックを待つ状態になりませんでした。");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
+/** 指定した表への追加を、テストがロックを放すまで止める。途中の状態で止めて、並行する処理の順序を固定するために使う。 */
+async function pauseInserts(table: "session" | "audit_logs") {
+  await target.client.query("SELECT pg_advisory_lock(169)");
+  await target.client.query(`
+    CREATE FUNCTION pause_insert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_advisory_xact_lock(169); RETURN NEW; END; $$;
+    CREATE TRIGGER pause_insert BEFORE INSERT ON ${table} FOR EACH ROW EXECUTE FUNCTION pause_insert();`);
+  let paused = true;
+  const resume = async () => {
+    if (paused) await target.client.query("SELECT pg_advisory_unlock(169)");
+    paused = false;
+  };
+  return {
+    resume,
+    async dispose() {
+      await resume();
+      await target.client.query(`DROP TRIGGER pause_insert ON ${table}; DROP FUNCTION pause_insert()`);
+    },
+  };
 }
 
 const fieldCodes = (response: { body: { error?: { fields?: Array<{ path: string; code: string }> } } }) =>
@@ -344,6 +386,25 @@ describe("ログインIDごとの失敗回数", () => {
     expect(await snapshot(username)).toEqual(before);
   });
 
+  it("確保した1回分だけを戻し、時間窓が変わった後の失敗は減らさない", async () => {
+    let now = Date.now();
+    const username = "release_test";
+    const attempts = () => loginAttempts(drizzle(pool), process.env.BETTER_AUTH_SECRET!, username, () => now);
+    await attempts().reserve();
+    const reserved = attempts();
+    await reserved.reserve();
+    expect(await failureCount(username)).toBe(2);
+    await reserved.release();
+    expect(await failureCount(username)).toBe(1);
+
+    const stale = attempts();
+    await stale.reserve();
+    now += window * 1000;
+    await attempts().reserve();
+    await stale.release();
+    expect(await failureCount(username)).toBe(1);
+  });
+
   it("記録のキーに、入力されたログインIDを残さない", async () => {
     await signIn("typed_by_mistake", "wrong-password-value");
     const { rows } = await target.client.query<{ key: string }>("SELECT key FROM rate_limit WHERE key LIKE 'login-id:%'");
@@ -374,6 +435,83 @@ describe("再送と競合", () => {
     expect((await signIn(username, body.newPassword)).status).toBe(200);
   });
 
+  it("成功した変更を再送しても、その後のログインの失敗回数を減らさない（AC-06）", async () => {
+    const username = "poc_staff_mgr";
+    const cookie = await logIn(username);
+    const key = randomUUID();
+    const body = { currentPassword: credentials[username], newPassword: unguessable() };
+    expect((await change(cookie, body, key)).status).toBe(200);
+    credentials[username] = body.newPassword;
+    expect(await failureCount(username)).toBe(0);
+    // 失敗がないときの再送は、記録を残さない。
+    expect((await change(cookie, body, key)).body.meta.replayed).toBe(true);
+    expect(await failureCount(username)).toBe(0);
+
+    for (let failures = 1; failures < loginAttemptLimit.max; failures++) {
+      expect((await signIn(username, "wrong-password-value")).status).toBe(401);
+      expect((await change(cookie, body, key)).body.meta.replayed).toBe(true);
+      expect(await failureCount(username)).toBe(failures);
+    }
+    expect((await signIn(username, "wrong-password-value")).status).toBe(401);
+    expect((await signIn(username, credentials[username])).status).toBe(429);
+    await target.client.query("DELETE FROM rate_limit");
+  });
+
+  it.each(["本人の変更", "再発行コマンド"])("旧パスワードの照合とセッションの発行の間に%sが確定したら、ログインさせない（AC-01〜03）", async (by) => {
+    const username = "poc_staff_mgr";
+    const oldPassword = credentials[username];
+    const cookie = await logIn(username);
+    const pause = await pauseInserts("session");
+    let changed: Awaited<ReturnType<typeof snapshot>>;
+    let pending: ReturnType<typeof signIn>;
+    try {
+      pending = signIn(username, oldPassword);
+      await waitForBlocked(1);
+      if (by === "本人の変更") {
+        const newPassword = unguessable();
+        expect((await change(cookie, { currentPassword: oldPassword, newPassword })).status).toBe(200);
+        credentials[username] = newPassword;
+      } else {
+        const output = join(credentialsDir, "reissued.json");
+        expectExit(runAccountTask("account:reset-password", ["--username", username, "--output", output, "--skip-password-change"], {
+          DATABASE_URL_DIRECT: target.url.toString(), BETTER_AUTH_URL: origin, BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET!,
+        }), 0);
+        credentials[username] = JSON.parse(await readFile(output, "utf8")).password;
+      }
+      changed = await snapshot(username);
+    } finally {
+      await pause.dispose();
+    }
+    expect(await pending).toEqual({ status: 401, body: { code: "INVALID_USERNAME_OR_PASSWORD" }, retryAfter: null, cookie: "" });
+    expect(await snapshot(username)).toEqual(changed);
+    expect((await signIn(username, credentials[username])).status).toBe(200);
+  });
+
+  it("変更がほかのセッションを削除した後、確定する前に旧パスワードでログインしても、ログインさせない（AC-01〜03）", async () => {
+    const username = "poc_staff_mgr";
+    await requireChange(username);
+    const oldPassword = credentials[username];
+    const newPassword = unguessable();
+    const cookie = await logIn(username);
+    const pause = await pauseInserts("audit_logs");
+    let changing: ReturnType<typeof change>;
+    let pending: ReturnType<typeof signIn>;
+    try {
+      changing = change(cookie, { currentPassword: oldPassword, newPassword });
+      await waitForBlocked(1);
+      pending = signIn(username, oldPassword);
+      // ログインは、変更が確定するまで結果を返さずに待つ。
+      expect(await Promise.race([pending.then(() => "完了"), waitForBlocked(2).then(() => "待機", () => "時間切れ")])).toBe("待機");
+    } finally {
+      await pause.dispose();
+    }
+    expect((await changing).status).toBe(200);
+    credentials[username] = newPassword;
+    expect(await pending).toMatchObject({ status: 401, cookie: "" });
+    expect((await snapshot(username)).sessions).toHaveLength(1);
+    expect((await me(cookie)).data.access).toBe("active");
+  });
+
   it("同時に送った同じ要求は1回だけ変更し、どちらも成功を返す", async () => {
     const username = "poc_staff_mgr";
     const cookie = await logIn(username);
@@ -397,14 +535,7 @@ describe("再送と競合", () => {
     await target.client.query("SELECT 1 FROM community_users WHERE user_id = $1 FOR UPDATE", [userId]);
     const pending = change(cookie, { currentPassword: credentials[username], newPassword: unguessable() });
     try {
-      const { rows: [{ pid }] } = await target.client.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
-      const deadline = Date.now() + 5_000;
-      for (;;) {
-        const { rowCount } = await pool.query("SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))", [pid]);
-        if (rowCount) break;
-        if (Date.now() > deadline) throw new Error("変更がロックを待つ状態になりませんでした。");
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      }
+      await waitForBlocked(1);
       await target.client.query("UPDATE account SET password = $2 WHERE user_id = $1", [userId, hash]);
     } finally {
       await target.client.query("COMMIT");

@@ -28,7 +28,8 @@ async function main() {
     await tx.select({ id: communityUsers.userId }).from(communityUsers)
       .where(inArray(communityUsers.userId, tx.select({ id: user.id }).from(user).where(eq(user.username, username))))
       .for("update");
-    // 同じ対象への再発行を直列化する。
+    // 同じ対象への再発行を直列化する。セッションの削除は、このロックの後に行う（同時に進むログインとの順序を決めるため。
+    // src/auth/sign-in-check.ts）。
     const credentials = await tx.select({ id: account.id, userId: account.userId, password: account.password })
       .from(account)
       .innerJoin(user, eq(user.id, account.userId))

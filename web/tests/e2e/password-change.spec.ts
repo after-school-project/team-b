@@ -109,9 +109,17 @@ test("マイメニューから開いて変更でき、ほかの端末だけが�
   await expect(page.getByText("12〜128文字。ログインIDを含むもの、よく使われるもの、今と同じものは使えません。")).toBeVisible();
 
   await fillChange(page, { current: old, next: chosen });
+  for (const field of [current, next, confirmation]) {
+    await field(page).locator("..").getByRole("button", { name: /^表示/ }).click();
+    await expect(field(page)).toHaveAttribute("type", "text");
+  }
   await page.getByRole("button", { name: "変更する" }).click();
   await expect(page.getByRole("status").filter({ hasText: "パスワードを変更しました。ほかの端末ではログアウトされます。" })).toBeVisible();
-  for (const field of [current, next, confirmation]) await expect(field(page)).toHaveValue("");
+  // 次に入力するパスワードが見えないよう、入力の消去とあわせて非表示に戻す。
+  for (const field of [current, next, confirmation]) {
+    await expect(field(page)).toHaveValue("");
+    await expect(field(page)).toHaveAttribute("type", "password");
+  }
 
   await page.reload();
   await expect(page).toHaveURL("/me/security");

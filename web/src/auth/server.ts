@@ -10,6 +10,7 @@ import { loginRateLimit } from "./login-rate-limit";
 import { authOptions } from "./options";
 import { passwordLengthError } from "./password-rules";
 import { fixedWindowRateLimitStorage } from "./rate-limit-storage";
+import { keepSessionOfCurrentPassword } from "./sign-in-check";
 import { authWebOptions } from "./web-config";
 
 const loginBody = z.strictObject({
@@ -50,9 +51,15 @@ async function createAuthServer() {
         }
       }),
       after: createAuthMiddleware(async (context) => {
-        if (context.path !== signInPath || !context.context.newSession) return;
-        const body = loginBody.safeParse(context.body);
-        if (body.success) await loginAttempts(db, context.context.secret, body.data.username).clear();
+        const issued = context.context.newSession;
+        if (context.path !== signInPath || !issued) return;
+        const { username, password } = loginBody.parse(context.body);
+        // The password may have been changed between its verification and this session. Answer like a wrong password.
+        const kept = await keepSessionOfCurrentPassword(db, {
+          sessionId: issued.session.id, userId: issued.user.id, password,
+        });
+        if (!kept) throw new APIError("UNAUTHORIZED");
+        await loginAttempts(db, context.context.secret, username).clear();
       }),
     },
   });

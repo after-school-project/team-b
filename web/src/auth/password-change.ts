@@ -18,6 +18,7 @@ import {
   type CurrentPasswordErrorCode, type NewPasswordErrorCode,
 } from "./password-rules";
 import { getAuthSecret, getAuthSessionIds } from "./server";
+import { credentialOf } from "./sign-in-check";
 
 /** 条件の判定はすべて `changePassword` で行う。Zod の min・max は文字数の数え方が違うため使わない。 */
 export const passwordChangeSchema = z.object({ currentPassword: z.string().optional(), newPassword: z.string() });
@@ -110,7 +111,8 @@ export async function changePassword({ actor, request, currentPassword, newPassw
       if (original.resource.type !== "user" || original.resource.id !== userId) throw new ApiError("NOT_FOUND");
     },
     async execute({ tx, now }) {
-      // ロックの順は、再発行コマンドと同じ「利用者の行 → 認証情報の行」。
+      // ロックの順は、再発行コマンドと同じ「利用者の行 → 認証情報の行」。セッションの削除は、認証情報の行をロックした後に行う
+      // （同時に進むログインとの順序を決めるため。sign-in-check.ts）。
       const [current] = await tx.select({ id: account.id, password: account.password }).from(account)
         .where(credentialOf(userId)).for("update");
       // 照合の後に、再発行など別の処理でパスワードが変わっていれば上書きしない。
@@ -125,13 +127,9 @@ export async function changePassword({ actor, request, currentPassword, newPassw
       return { status: 200, resource: { type: "user", id: userId }, version: user.version, state: "changed" };
     },
   });
-  // 再送の内容が一致した（正しいパスワードを含んでいた）場合も、確保した1回分を戻す。
-  if (!replacement) await attempts.clear();
+  // 再送の内容が一致したら、確保した1回分だけを戻す。最初の変更より後の失敗は、再送で消さない。
+  if (!replacement) await attempts.release();
   return result;
-}
-
-function credentialOf(userId: string) {
-  return and(eq(account.userId, userId), eq(account.providerId, "credential"));
 }
 
 /** 現在のパスワードを照合し、新しいパスワードのハッシュを計算する。誤りは422とし、確保した1回分を失敗として残す。 */

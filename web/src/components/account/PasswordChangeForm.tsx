@@ -42,6 +42,8 @@ export function PasswordChangeForm({
 }: PasswordChangeFormProps) {
   const formId = useId();
   const [input, setInput] = useState<PasswordInput>(empty);
+  /** 変更が済んだら変え、欄を作り直して表示の切り替えも既定（非表示）に戻す。 */
+  const [fieldsKey, setFieldsKey] = useState(0);
   const [errors, setErrors] = useState<PasswordFieldErrors>({});
   const [notice, setNotice] = useState<Notice>(null);
   const [sending, setSending] = useState(false);
@@ -112,6 +114,7 @@ export function PasswordChangeForm({
       switch (outcome.kind) {
         case "changed":
           setInput(empty);
+          setFieldsKey((current) => current + 1);
           onChanged();
           break;
         case "unconfirmed":
@@ -151,6 +154,7 @@ export function PasswordChangeForm({
       <Field>
         <FieldLabel htmlFor={id} required>{label}</FieldLabel>
         <PasswordInputRow
+          key={fieldsKey}
           id={id}
           name={field}
           label={label}
