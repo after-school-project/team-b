@@ -793,7 +793,7 @@ OP-05等の学校協議事項とOP-08の正式カテゴリー名は原資料で�
 
 | DTO | フィールド・返却条件 |
 |---|---|
-| SetupLinkResult | operation:MutationResult、links:[{userId,username,displayName,baseRole,privateRealName,setupUrl}]/null、expiresAt/null、skipped:[{username,reason}]/null。linksとexpiresAtは最初の成功応答だけで返し、再送ではnull。expiresAtは、その操作で発行した全員に共通の期限。skippedはAPI-US-09だけで使い、他と再送ではnull。username・displayName・baseRole・privateRealNameは、リンクを発行したトランザクションでDBから読んだ値とする |
+| SetupLinkResult | operation:MutationResult、links:[{userId,username,displayName/null,baseRole,privateRealName,setupUrl}]/null、expiresAt/null、skipped:[{username,reason}]/null。linksとexpiresAtは最初の成功応答だけで返し、再送ではnull。expiresAtは、その操作で発行した全員に共通の期限。skippedはAPI-US-09だけで使い、他と再送ではnull。username・displayName・baseRole・privateRealNameは、リンクを発行したトランザクションでDBから読んだ値とする。displayNameはプロフィール非表示中ならnullとし、審査前の表示名を返さない。渡す相手の確認には、登録済みの実名とログインIDを使う |
 | PasskeySettings | passkeys:[{id,name,createdAt}]、canRegister、currentPasswordRequired、recentLoginExpiresAt/null。canRegisterは、ログインから10分以内で10件未満のときtrue。currentPasswordRequiredは、API-COM-03でcurrentPasswordが必要ならtrue。recentLoginExpiresAtは、ログインから10分の期限で、過ぎていればnull。公開鍵・認証器の識別情報を返さない |
 
 setupUrlは、アプリの正規URLに `/setup#<トークン>` を付けたもの。この応答のほかのどこからも取得できない。サーバーのログ・エラー・監査ログ・再送記録に、リンクとトークンを含めない。
@@ -816,7 +816,7 @@ setupUrlは、アプリの正規URLに `/setup#<トークン>` を付けたも�
 - API-US-09：一括発行の結果を受け取れなかったときと、期限までに設定しなかった人へまとめて発行し直すときに使う。usernamesは1〜100件、重複は422。batchIdは、発行し直したいリンクを作った発行または一括再発行のもの。
   - 利用者ごとに、今の設定用リンクを発行した操作の番号（password_setup_links.batch_id）を保存する。API-US-07・09はその操作のbatchIdを、API-US-08はNULLを設定する。コマンドの再発行は、リンクの行を削除する。
   - 利用者の行をロックした後に、リンクが未使用で、この番号が入力のbatchIdと一致する利用者だけを再発行し、新しいbatchIdを設定してcommunity_users.versionを1つ増やす。期限切れのリンクも未使用として扱う。別の管理者が後から発行し直して渡したリンクを、無効にしないため。
-  - 入力はbatchIdとusernamesだけとし、画面が読み込んだCSVの実名などは送らない。実名は、登録済みの本人確認情報から応答で返す。
+  - 入力はbatchId、usernames、confirmed:trueだけとし、画面が読み込んだCSVの実名などは送らない。実名は、登録済みの本人確認情報から応答で返す。
   - 画面は、同じ再送キーで送り直した応答のoperation.resource.idからbatchIdを得る。画面を閉じた後は、監査ログ（AD-14）の `account.issued`・`account.password_reset` に記録した一括処理ID（afterStateのbatchId）を使う。監査ログは操作ごとに許可した項目だけを保存・返却するため、この2つの操作にbatchIdを許可する。利用者ごとの再発行とコマンドによる操作では記録しない。
 - API-US-09は、対象外のログインIDがあっても全体を失敗にせず、skippedで理由を返す。複数に当てはまるときは、次の順で先に当てはまったものを返す。
   - `not_found`：発行されていない
@@ -913,6 +913,7 @@ setupUrlは、アプリの正規URLに `/setup#<トークン>` を付けたも�
 | 設定と再発行の並行 | 個別の再発行と設定を同時に行うと、確定した順に従う。再発行が後に確定すれば、設定したパスワードは使えず、新しいリンクだけが有効になる。前のリンクが再び使えるようになることはない |
 | 別のアカウントでログイン中の設定 | リンクの対象者だけが更新され、ログイン中の利用者のパスワード・セッションは変わらない |
 | 渡す相手の取り違え | 実名とログインIDの組を入れ替えたCSVで一括再発行しても、応答・結果の一覧・配布用CSVの実名は、登録済みの本人のものになる |
+| 非表示中の表示名 | プロフィール非表示中の利用者を個別・一括で再発行すると、displayNameはnullになり、審査前の表示名は応答に含まれない。実名とログインIDは返る |
 | 一括処理ID | 発行・一括再発行の監査ログに保存され、AD-14で表示される。画面を閉じた後に、その値で一括再発行できる |
 | 設定前のログイン | 設定が済むまでログインできない。応答と所要時間の両方で、発行していないログインIDと区別できない |
 | 再発行の効果 | 旧パスワード・全セッション・全パスキー・前の設定用リンクが使えない。パスワードを設定した利用者は、一括再発行で変わらない |
