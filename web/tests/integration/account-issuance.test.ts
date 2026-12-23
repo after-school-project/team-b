@@ -21,11 +21,12 @@ import { GET as meGet } from "../../src/app/api/v1/me/route";
 import { POST as checkPost } from "../../src/app/api/v1/password-setup/check/route";
 import { POST as setupPost } from "../../src/app/api/v1/password-setup/route";
 import { POST as reportPost } from "../../src/app/api/v1/reports/route";
+import { issueAccounts } from "../../src/admin/account-issuance";
 import { keyedDigest } from "../../src/auth/keyed-digest";
 import { authOptions } from "../../src/auth/options";
 import { setupRateLimit } from "../../src/auth/password-setup";
 import * as authSchema from "../../src/db/auth-schema";
-import { runAccountTask, expectExit } from "./account-task";
+import { expectExit, runAccountTask, startAccountTask } from "./account-task";
 import { endPool, isolatedDatabase } from "./isolated-database";
 
 /** 学校管理者による発行・再発行と、設定用リンクによるパスワードの設定（#170、API-US-07〜09・API-SET-01・02）。 */
@@ -196,8 +197,8 @@ async function failureCount(username: string) {
   return rows[0]?.count ?? 0;
 }
 
-async function waitForBlocked(connections: number) {
-  const deadline = Date.now() + 5_000;
+async function waitForBlocked(connections: number, timeout = 5_000) {
+  const deadline = Date.now() + timeout;
   for (;;) {
     const { rows: [{ blocked }] } = await pool.query<{ blocked: number }>(`SELECT count(*)::int AS blocked FROM pg_stat_activity
       WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`);
@@ -750,6 +751,34 @@ describe("設定用リンク（API-SET-01・02）", () => {
     expect((await resetBatch(batchId, ["link_command"])).body.data!.skipped).toEqual([{ username: "link_command", reason: "batch_mismatch" }]);
     const { password } = JSON.parse(await readFile(output, "utf8"));
     expect((await signIn("link_command", password)).status).toBe(200);
+  }, 60_000);
+
+  it("コマンドが対象を探した後に同じログインIDが発行されても、再発行せず、発行されたリンクはそのまま使える（AC-22）", async () => {
+    const username = "link_command_race";
+    const output = join(directory, "command-race.json");
+    // 認証情報の表をロックし、コマンドが利用者を探し終えて認証情報を読む直前で止めた間に、発行を確定させる。
+    const { command, token } = await drizzle(target.client).transaction(async (tx) => {
+      await tx.execute("LOCK TABLE account IN EXCLUSIVE MODE");
+      const running = startAccountTask("account:reset-password", ["--username", username, "--output", output], {
+        DATABASE_URL_DIRECT: target.url.toString(), BETTER_AUTH_URL: "http://localhost:3000",
+        BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET!,
+      });
+      // 対象がいないと分かった時点で終わる場合は、ロックを待たない。
+      await Promise.race([running, waitForBlocked(1, 30_000)]);
+      const { data } = await issueAccounts(tx as never, {
+        actorId: await schoolId(), request: { requestKey: randomUUID(), method: "POST", path: issuePath },
+        body: { accounts: [entry(username)], schoolVerified: true, confirmed: true } as never,
+      });
+      return { command: running, token: tokenOf(data.links![0]) };
+    });
+    const result = await command;
+    expectExit(result, 1);
+    expect(result.stderr).toContain("再発行できる学校発行アカウントが見つかりません");
+    await expect(readFile(output)).rejects.toMatchObject({ code: "ENOENT" });
+    expect((await snapshot(username)).audits).toHaveLength(1);
+    const password = unguessable();
+    expect((await setUp(token, password)).status).toBe(200);
+    expect((await signIn(username, password)).status).toBe(200);
   }, 60_000);
 
   it("別のアカウントでログイン中でも、リンクの対象者だけを更新する（AC-23）", async () => {

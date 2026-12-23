@@ -1,4 +1,4 @@
-import { spawnSync, type SpawnSyncReturns } from "node:child_process";
+import { execFile, spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { expect } from "vitest";
 
@@ -8,7 +8,7 @@ const tsxCli = fileURLToPath(new URL("../../node_modules/tsx/dist/cli.mjs", impo
 /** 別プロセスの起動と型検査なしの TS 実行に時間がかかるため、混雑した環境でも打ち切らない長さにする。 */
 const taskTimeoutMs = 60_000;
 
-export type TaskResult = SpawnSyncReturns<string>;
+export type TaskResult = Omit<SpawnSyncReturns<string>, "pid" | "output"> & Partial<SpawnSyncReturns<string>>;
 
 /**
  * 開発担当のコマンド（`npm run account:*`）を、npm と同じ入口（`scripts/run-task.ts`）で別プロセスとして実行する。
@@ -20,6 +20,22 @@ export function runAccountTask(task: string, args: readonly string[], env: Recor
     encoding: "utf8",
     timeout: taskTimeoutMs,
     env: { ...process.env, ...env },
+  });
+}
+
+/** `runAccountTask` と同じコマンドを、終了を待たずに始める。ほかの処理と同時に動かすテストで使う。 */
+export function startAccountTask(task: string, args: readonly string[], env: Record<string, string>): Promise<TaskResult> {
+  return new Promise((resolve) => {
+    const child = execFile(process.execPath, [tsxCli, "scripts/run-task.ts", task, ...args], {
+      cwd: webRoot,
+      encoding: "utf8",
+      timeout: taskTimeoutMs,
+      env: { ...process.env, ...env },
+    }, (error, stdout, stderr) => resolve({
+      // 0以外の終了コードは失敗として扱わず、`expectExit` で確認する。
+      error: error && child.exitCode === null ? error : undefined,
+      status: child.exitCode, signal: child.signalCode, stdout, stderr,
+    }));
   });
 }
 

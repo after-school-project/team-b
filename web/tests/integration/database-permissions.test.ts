@@ -5,7 +5,7 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { databaseConfig } from "../../src/db/config";
 import { requireApplicationRole } from "../../src/db/permissions";
 import { applicationTables, grantApplicationRole, migrateDatabase, noDeleteTables } from "../../scripts/lib/database-management";
-import { verifyApplicationRoundTrip } from "../../scripts/lib/poc-database";
+import { verifyApplicationRoundTrip, verifyTableCount } from "../../scripts/lib/poc-database";
 import { endPool, isolatedDatabase } from "./isolated-database";
 
 vi.mock("server-only", () => ({}));
@@ -39,6 +39,18 @@ afterAll(async () => {
     await admin.connect();
     try { await admin.query(`DROP ROLE IF EXISTS "${role}"`); }
     finally { await admin.end(); }
+  }
+});
+
+it("公開前のDB確認は、全マイグレーションの適用後に成功し、テーブルの数が違えば失敗する", async () => {
+  // 本番のビルドではアプリ用ロール、手元の確認では管理用ロールで接続する。
+  for (const client of [app, target.client]) await expect(verifyTableCount(client)).resolves.toBe(applicationTables.length);
+  await target.client.query("BEGIN");
+  try {
+    await target.client.query("DROP TABLE password_setup_links");
+    await expect(verifyTableCount(target.client)).rejects.toThrow("schema_mismatch");
+  } finally {
+    await target.client.query("ROLLBACK");
   }
 });
 
