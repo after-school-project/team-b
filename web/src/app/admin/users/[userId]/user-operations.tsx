@@ -15,6 +15,7 @@ import { ReasonField, reasonError } from "../../reason-field";
 import styles from "../../review.module.css";
 import { outcomeMessage } from "../../submit-outcome";
 import { useSubmission } from "../../use-submission";
+import { SetupLinkReissue } from "./setup-link-reissue";
 
 const unavailableMessages: Record<Exclude<ProfileHidingAvailability, "available">, string> = {
   already_hidden: "このプロフィールは非表示です。公開に戻すには、本人の修正による再公開申請を審査します。",
@@ -143,7 +144,7 @@ function OperationSection({ title, children }: { title: string; children: ReactN
 }
 
 /** 右の「利用者の管理」の操作（AD-11。docs/DESIGN.md §9.16）。できる操作だけを出し、確定した後は画面を読み直す。 */
-export function UserOperations({ userId, name, version, suspension, appManager, canChangeAppManager, hiding, sourceCaseId }: {
+export function UserOperations({ userId, name, version, suspension, appManager, canChangeAppManager, hiding, sourceCaseId, username, canResetPassword }: {
   userId: string;
   /** ダイアログに示す対象の名前。 */
   name: string;
@@ -156,6 +157,9 @@ export function UserOperations({ userId, name, version, suspension, appManager, 
   canChangeAppManager: boolean;
   hiding: ProfileHidingAvailability;
   sourceCaseId?: string;
+  /** 対象のログインID。学校管理者が見ているときだけ渡される。 */
+  username?: string | null;
+  canResetPassword: boolean;
 }) {
   const router = useRouter();
   const feedback = useRef<HTMLParagraphElement>(null);
@@ -206,6 +210,16 @@ export function UserOperations({ userId, name, version, suspension, appManager, 
               description: appManager ? "本人は管理機能を利用できなくなります。担当中の通報案件があれば、引継ぎ待ちになります。" : undefined,
               path: "app-manager-role", state: appManager ? "revoked" : "assigned", input: { assigned: !appManager }, reasons: [],
             }} />
+          </OperationSection>
+        ) : null}
+        {username ? (
+          <OperationSection title="パスワードの設定用リンク">
+            {canResetPassword ? (
+              <>
+                <p className={manageStyles.opText}>本人がパスワードを忘れたときや、リンクの期限が切れたときに使います。</p>
+                <SetupLinkReissue {...shared} username={username} />
+              </>
+            ) : <p className={styles.blocked}>学校管理者の再発行は、開発担当に依頼してください。</p>}
           </OperationSection>
         ) : null}
         <OperationSection title="プロフィールの非表示">

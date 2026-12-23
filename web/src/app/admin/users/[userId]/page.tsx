@@ -66,12 +66,13 @@ export default async function AdminUserPage({ params, searchParams }: {
         <UserOperations key={user.userId} userId={user.userId} name={userName(user)} version={user.version}
           suspension={user.capabilities.canSuspend ? "suspend" : user.capabilities.canResume ? "resume" : null}
           appManager={user.roles.appManager} canChangeAppManager={user.capabilities.canChangeAppManager}
-          hiding={profileHidingFor(user)} sourceCaseId={source.data} />
+          hiding={profileHidingFor(user)} sourceCaseId={source.data} username={user.username} canResetPassword={user.capabilities.canResetPassword} />
       }>
         <section className={detailStyles.panel} aria-labelledby="admin-user-summary">
           <h2 id="admin-user-summary" className={detailStyles.panelTitle}>利用者の情報</h2>
           <dl className={cx(reportStyles.facts, manageStyles.userFacts)}>
             <div><dt>ユーザーID</dt><dd>{user.userId}</dd></div>
+            {user.username === undefined ? null : <div><dt>ログインID</dt><dd>{user.username ?? "なし"}</dd></div>}
             <div><dt>所属</dt><dd>{baseRoleLabels[user.baseRole]}
               {user.isGraduating ? <>{" "}<StatusBadge tone="info">卒業予定</StatusBadge></> : null}</dd></div>
             <div><dt>管理権限</dt><dd>{roles.length ? roles.join("・") : "なし"}</dd></div>

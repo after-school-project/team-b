@@ -1,0 +1,38 @@
+/* パスワードの設定（AU-06。docs/DESIGN.md §9.25）。配置と見出しはログイン画面（login/page.module.css）と共通。 */
+
+.loginId {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-subtle);
+  font-size: 15px;
+}
+
+.loginId dt {
+  color: var(--color-text-muted);
+}
+
+.loginId dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-heading);
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+
+.help {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+
+.guide {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: 20px;
+}

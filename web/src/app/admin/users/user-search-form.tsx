@@ -15,10 +15,12 @@ import manageStyles from "../manage.module.css";
  * 利用者の検索（AD-10。docs/DESIGN.md §9.16）。キーワードの欄の下に、所属・アカウント・管理権限を「絞り込み」の折りたたみで置く。
  * JavaScript がなくても通常の GET 送信で使える。JavaScript があるときは、同じ値の URL へ画面内で移り、結果の見出しへフォーカスを移す。
  */
-export function UserSearchForm({ path, q, summary, applied, fields }: {
+export function UserSearchForm({ path, q, summary, searchesUsername, applied, fields }: {
   path: string;
   q: string;
   summary: string;
+  /** ログインIDからも探せるか（学校管理者だけ）。 */
+  searchesUsername: boolean;
   /** 絞り込みを指定しているか（キーワードは含まない）。 */
   applied: boolean;
   fields: readonly AdminFilterField[];
@@ -46,7 +48,7 @@ export function UserSearchForm({ path, q, summary, applied, fields }: {
           </div>
           <Button type="submit" className={listStyles.searchButton}>検索する</Button>
         </div>
-        <FieldHint id="user-q-help">公開表示名・ユーザーIDから探します。</FieldHint>
+        <FieldHint id="user-q-help">{searchesUsername ? "公開表示名・ユーザーID・ログインIDから探します。" : "公開表示名・ユーザーIDから探します。"}</FieldHint>
       </Field>
       <FilterDisclosure summary={summary} applied={applied} className={manageStyles.filters}>
         {fields.map(({ name, legend, value, options }) => (

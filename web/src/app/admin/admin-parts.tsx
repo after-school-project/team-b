@@ -18,11 +18,12 @@ import { TitleFocus } from "./title-focus";
 
 const titleId = "admin-title";
 
-/** ネイビーの帯。`badges` は状態のラベル（広い画面では見出しの右、狭い画面では下に並ぶ）。 */
-export function AdminHeader({ label, title, badges, backHref, backLabel, focusTitle = false }: {
+/** ネイビーの帯。`badges` は状態のラベル（広い画面では見出しの右、狭い画面では下に並ぶ）、`actions` は帯の右の操作。 */
+export function AdminHeader({ label, title, badges, actions, backHref, backLabel, focusTitle = false }: {
   label: string;
   title: string;
   badges?: ReactNode;
+  actions?: ReactNode;
   backHref: string;
   backLabel: string;
   /** 開いたときに見出しへフォーカスを移す（一覧と同じパスのまま開く詳細）。 */
@@ -30,7 +31,7 @@ export function AdminHeader({ label, title, badges, backHref, backLabel, focusTi
 }) {
   return (
     <>
-      <PageHeader label={label} title={title} tone="admin" titleId={focusTitle ? titleId : undefined}
+      <PageHeader label={label} title={title} actions={actions} tone="admin" titleId={focusTitle ? titleId : undefined}
         description={badges ? <span className={myStyles.headerBadges}>{badges}</span> : undefined}
         back={<Link className={styles.back} href={backHref}><ArrowLeftIcon size={18} />{backLabel}</Link>} />
       {focusTitle ? <TitleFocus targetId={titleId} /> : null}

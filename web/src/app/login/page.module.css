@@ -1,5 +1,5 @@
 /*
- * ログイン画面（AU-01）。docs/DESIGN.md §4.2・§4.3・§8.2・§9.1 に従う。
+ * ログイン画面（AU-01）と、同じ配置のパスワードの設定（AU-06）。docs/DESIGN.md §4.2・§4.3・§8.2・§9.1・§9.25 に従う。
  * 狭い画面は上に写真の帯・下にフォーム、広い画面（幅960px以上）は左に写真・右にフォームの2分割にする。
  */
 
@@ -187,13 +187,26 @@
   justify-self: stretch;
 }
 
-/* 再発行の連絡先案内（AU-01）。 */
-.contact {
-  margin: var(--space-8) 0 0;
-  padding-top: var(--space-6);
+/* 「パスワードを忘れた場合」の折りたたみ（AU-01）。 */
+.help {
+  margin-top: var(--space-8);
+  padding-top: var(--space-3);
   border-top: 1px solid var(--color-border);
   color: var(--color-text-muted);
-  font-size: 13px;
+  font-size: 14px;
+}
+
+.help summary {
+  min-height: var(--control-min-size);
+  padding-block: var(--space-2);
+  color: var(--color-link);
+  font-weight: 700;
+  line-height: 28px;
+  cursor: pointer;
+}
+
+.help p {
+  margin: var(--space-2) 0 0;
 }
 
 /* ---------- 広い画面：2分割 ---------- */

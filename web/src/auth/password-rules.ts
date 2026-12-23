@@ -10,6 +10,9 @@ export const passwordMaxLength = 128;
 export const newPasswordHint =
   "12〜128文字。ログインIDを含むもの、よく使われるもの、今と同じものは使えません。";
 
+/** 設定用リンクで初めて決めるときの条件（docs/DESIGN.md §9.25）。今のパスワードはだれも知らない乱数のため、比べない。 */
+export const setupPasswordHint = "12〜128文字。ログインIDを含むもの、よく使われるものは使えません。";
+
 /** 文字数の過不足。認証ライブラリと同じく UTF-16 単位（`String#length`）で数える。Zod の min・max はコードポイントで数えるため使わない。 */
 export function passwordLengthError(password: string): "too_short" | "too_long" | null {
   if (password.length < passwordMinLength) return "too_short";

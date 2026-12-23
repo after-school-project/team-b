@@ -65,7 +65,7 @@ test("仮パスワードでログインすると変更だけができ、変更�
   await expect(heading).toBeFocused();
   await expect(page.getByText("仮のパスワードでログインしています。続けるには、新しいパスワードを設定してください。")).toBeVisible();
   await expect(page.getByRole("button", { name: "ログアウト" })).toBeVisible();
-  await expect(page.getByText("開発担当へ連絡してください")).toHaveCount(0);
+  await expect(page.getByText("パスワードを忘れた場合")).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
 
   // ほかの画面を直接開いても、変更フォームへ戻る。
