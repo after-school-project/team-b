@@ -6,6 +6,8 @@
 
 更新日 2026-12-18。[#130](https://github.com/after-school-project/team-b/issues/130)の決定により、チャンネル（4.1節）と、通報対象・通知の種類の追加を反映。
 
+更新日 2026-12-23。[#167](https://github.com/after-school-project/team-b/issues/167)の決定により、「パスワード変更が必要」の列、セッションのログイン方法、パスキーの表と、監査ログの操作種別を追加。いずれも未適用で、#169〜#171の追加マイグレーションで反映する。
+
 ## 1. 設計の前提
 
 [技術決定書](./After_School_Project_PoC_技術構成・認証方式決定書_v0.1.md)に従い、Neon PostgreSQL・Drizzle ORM・pgを使用する。本書は論理テーブルと主要な列・制約・トランザクションの設計。認証テーブルは基盤構築で採用版から生成し、実際のマイグレーションで列名・型・既定値を照合する。[画面遷移](./After_School_Project_PoC_画面遷移・状態遷移設計書_v0.1.md)と[共通認可](./After_School_Project_PoC_共通認可条件表_v0.1.md)を取得・更新の契約とする。
@@ -26,6 +28,7 @@
 erDiagram
   AUTH_USER ||--o{ AUTH_SESSION : authenticates
   AUTH_USER ||--o{ AUTH_ACCOUNT : owns
+  AUTH_USER ||--o{ AUTH_PASSKEY : registers
   AUTH_USER ||--o| COMMUNITY_USER : provisions
   COMMUNITY_USER ||--o| IDENTITY_RECORD : identifies
   COMMUNITY_USER ||--o| PROFILE : has
@@ -40,11 +43,12 @@ erDiagram
 | 論理テーブル | 主な列 | 制約・扱い |
 |---|---|---|
 | auth_user | id、name、email、email_verified、username等 | Better AuthのUserモデル。usernameの正規化・一意性を保証。PoCのemailは架空アドレス、email_verifiedはfalse。学校確認済みとは別管理 |
-| auth_session | id、user_id、token、expires_at等 | Better AuthのSessionモデル。DB照会・8時間固定期限・Cookieキャッシュ無効 |
+| auth_session | id、user_id、token、expires_at等 | Better AuthのSessionモデル。DB照会・8時間固定期限・Cookieキャッシュ無効。#171でlogin_method（password／passkey、nullable）を追加し、現在のパスワードを省略できるかの判定に使う。NULLはpasswordとして扱い、クライアントから指定できないようにする。ログインからの経過時間はcreated_atで判定する |
 | auth_account | id、user_id、provider_id、account_id、password等 | Better AuthのAccountモデル。credentialパスワードはライブラリによるハッシュのみ |
-| auth_verification | id、identifier、value、expires_at等 | 採用版が要求するVerificationモデルを生成する。PoCでメール確認経路を公開しない |
-| auth_rate_limit | id、key、count、last_request等 | DB保存する認証回数制限の生成モデル。期限処理を認証ライブラリの仕様に合わせる |
-| community_users | user_id PK/FK、base_role、is_graduating、school_manager、app_manager、account_status、profile_state、eligibility_status、provisioning_status、version | account_statusはactive／suspended、profile_stateはpublic／hidden。発行完了かつ学校確認済みで利用可。is_graduating=trueはstudentのみ。学校管理者はstaff。認可に関わる状態を同じ利用者行でロックする |
+| auth_verification | id、identifier、value、expires_at等 | 採用版が要求するVerificationモデルを生成する。PoCでメール確認経路を公開しない。パスキーのチャレンジ（1回だけ・5分間有効）の保存にも使う |
+| auth_passkey（#171で追加） | id、user_id FK、name、credential_id、public_key、counter、device_type、backed_up、transports、aaguid、created_at | passkeyプラグインのモデルを生成する。1人10件まで。credential_idは一意。公開鍵・認証器の識別情報を画面・APIへ返さない。仮パスワードの再発行で、対象者の行をすべて削除する |
+| auth_rate_limit | id、key、count、last_request等 | DB保存する認証回数制限の生成モデル。期限処理を認証ライブラリの仕様に合わせる。ログインIDごとの失敗回数（15分に10回。TECH-08）も同じ表に、送信元IPと区別できるキーで保存する。キーにはログインIDをサーバーの秘密値で変換した値を使い、入力された文字列を残さない |
+| community_users | user_id PK/FK、base_role、is_graduating、school_manager、app_manager、account_status、profile_state、eligibility_status、provisioning_status、password_change_required、credential_batch_id、version | account_statusはactive／suspended、profile_stateはpublic／hidden。発行完了かつ学校確認済みで利用可。password_change_required（#169で追加。boolean、NOT NULL、既定false）がtrueの間は、パスワード変更・利用状態の確認・ログアウトだけを許可する。既存の利用者はfalseのままとする。credential_batch_id（#170で追加。uuid、nullable）は、今の仮パスワードを発行した画面からの発行・一括再発行のbatchId。利用者ごとの再発行とコマンドではNULLにし、一括再発行の対象の照合に使う。is_graduating=trueはstudentのみ。学校管理者はstaff。認可に関わる状態を同じ利用者行でロックする |
 | identity_records | user_id PK/FK、private_real_name、school_reference、verification_note | 本人確認用の非公開情報。学校管理者専用。メールはauth_userの値を参照し、架空アドレスを確認済み連絡先と表示しない |
 | profiles | user_id PK/FK、current_revision_id、search_opt_in、version | 最新の保存済みプロフィール版を参照する。公開可否はcommunity_users.profile_stateで判定。検索掲載希望の初期値はfalse。本人フォームのversionで保存競合を検出 |
 | profile_revisions | id、user_id FK、revision_no、display_name、department、entry_year、graduation_year、optional_values JSONB、field_visibility JSONB、created_at | UNIQUE(user_id, revision_no)。保存ごとに不変の版を作る。任意項目のキーと公開範囲を許可リストで検証。表示名の実名方針はOP-05に従い、PoCは架空表示名 |
@@ -162,8 +166,8 @@ erDiagram
 | evidence_snapshots | id、target_id FK、source_revision、snapshot JSONB、captured_at | 通報対象の必要な表示内容を別保全。通報受領時と証拠に関係する更新・削除前に保存。本人確認情報を公開内容のスナップショットへ混ぜない。チャンネルは名前・説明・作成者の表示、コメントは本文・書き手の表示・チャンネルIDを保存し、匿名の場合は記号と実際の書き手の利用者IDを分けて保存する |
 | report_case_evidence | case_id FK、evidence_id FK、PRIMARY KEY(case_id, evidence_id) | 同じ証拠と複数案件の関係を保持。関連する最後の案件の終了時刻から保存期限を算出 |
 | notifications | id、recipient_id FK、kind、qa_question_id／qa_response_id／notice_request_id／event_request_id／profile_review_id／profile_user_id／channel_id／channel_comment_idの各nullable FK（チャンネルの2列は2026-12-18追加）、event_key、public_message、read_at nullable、created_at | kindに対応する対象参照を1つだけ設定。event_keyは `<kind>:<対象ID>:<契機ID>`（`<kind>` はこの表のkindの値、契機IDは回答・審査など通知のきっかけになったレコードのID）とし、同じ対象への再通知を区別する。この形式は#47の通知記録の共通処理から適用し、既存の開発用seedの2要素のキーも#47で共通処理に合わせて更新する。UNIQUE(recipient_id, event_key)。送信者ではなく受信者が既読更新。未読件数も最新の認可を適用 |
-| audit_logs | id、actor_id nullable FK、system_action、action_type、target_type、target_id、before_state、after_state、public_reason、created_at | 操作と対象を記録。対象削除後も対象IDを保持するため、target_idは削除連鎖の対象にしない。秘密値・投稿本文・非公開本人確認情報をコピーしない |
-| operation_receipts | id、actor_id FK、request_key、request_hash、result_type、result_id、created_at | UNIQUE(actor_id, request_key)。同一キー・同一内容の再送は重複処理せず、結果参照を現在の権限で返す。異なる内容の同一キーは409相当 |
+| audit_logs | id、actor_id nullable FK、system_action、action_type、target_type、target_id、before_state、after_state、public_reason、created_at | 操作と対象を記録。対象削除後も対象IDを保持するため、target_idは削除連鎖の対象にしない。秘密値・投稿本文・非公開本人確認情報をコピーしない。アカウントの操作は、発行 `account.issued`、再発行 `account.password_reset`、本人の変更 `account.password_changed`、パスキーの登録 `passkey.registered`・削除 `passkey.deleted` とし、対象は利用者とする。画面からの発行・再発行は操作者を記録し、一括の操作は共通のbatchIdを付けて対象者ごとに1件とする。コマンドによる操作はシステム操作として記録する |
+| operation_receipts | id、actor_id FK、request_key、request_hash、result_type、result_id、created_at | UNIQUE(actor_id, request_key)。同一キー・同一内容の再送は重複処理せず、結果参照を現在の権限で返す。異なる内容の同一キーは409相当。パスワードを含む入力は、request_hashをサーバーの秘密値を使うHMACで計算し、この表だけからパスワードを推測できないようにする。発行した仮パスワードは保存しない |
 
 report_targetsは外部キーと種別・NULL条件を組み合わせて存在を保証する。利用者ID・質問ID・回答IDを根拠なく共通のtarget_id欄へ入れる実装は避ける。audit_logsの履歴上の対象IDと、通常取得で解決する外部キーを使い分ける。
 
@@ -190,6 +194,7 @@ report_targetsは外部キーと種別・NULL条件を組み合わせて存在�
 
 | 対象 | 制約・索引 |
 |---|---|
+| パスキー | auth_passkeyのcredential_idのUNIQUE、user_idの索引。生成モデルにUNIQUEがなければ、追加マイグレーションで補う。1人10件の上限は、利用者行をロックして判定する |
 | 発行・利用者 | username正規化後のUNIQUE。base_role・状態のCHECK、is_graduatingならstudent。auth_userとの一対一外部キー |
 | プロフィール版 | UNIQUE(user_id, revision_no)、UNIQUE(user_id, id)。profilesと審査は複合外部キーで本人の版だけ参照 |
 | 再公開審査 | user_idについてstatus=pendingの部分UNIQUE |
@@ -211,6 +216,10 @@ report_targetsは外部キーと種別・NULL条件を組み合わせて存在�
 
 | 処理 | 同じトランザクションで確定する内容 |
 |---|---|
+| アカウントの発行 | 操作した学校管理者の資格とログインIDの重複の確認、認証アカウント・利用者・本人確認情報・プロフィール（初版）の作成、password_change_required・credential_batch_idの設定、対象者ごとの監査、再送キー。1回100人までを原子的に確定 |
+| 仮パスワードの再発行 | 操作者と対象者の利用者行のロック、資格・対象・versionの照合（一括ではversionの代わりに、初回変更前であることとcredential_batch_idの一致）、ハッシュの更新、password_change_required・credential_batch_idの設定、versionの更新、対象者の全セッションとパスキーの削除、監査、再送キー |
+| 本人のパスワード変更 | 本人の利用者行のロック、照合したハッシュから変わっていないことの確認、ハッシュの更新、password_change_requiredの解除、操作中のもの以外のセッションの削除、監査、再送キー |
+| パスキーの登録・削除 | 本人の利用者行のロック、資格と件数の確認、行の追加または削除、監査。登録をプラグインの処理と同じトランザクションにできるかは、#171の最初に確かめる |
 | プロフィール保存 | 利用者・最新versionの照合、不変版作成、最新参照更新、非表示中ならpending審査の作成／対象版更新 |
 | 再公開承認・却下 | 審査権限と表示したversion照合、申請確定、承認時のprofile_state更新、結果通知・監査 |
 | 新規申請・再申請 | 本体・版・申請と受付順、通知、再送キー。通常の再申請で古い申請状態を上書きしない |
@@ -226,7 +235,7 @@ report_targetsは外部キーと種別・NULL条件を組み合わせて存在�
 | チャンネル・コメントの本人削除 | 所有者・状態・versionの照合（チャンネルは削除確認で表示したversion）、deleted_atの設定、通報対象なら証拠保全と担当アプリ管理者の案件の引継ぎ（チャンネルの削除では配下のコメントの案件も含む）、履歴 |
 | チャンネル・コメントの非表示・復元 | 管理者・書き手の利用者行のロック、権限とversionの照合、forced_hidden_atの更新、非表示なら理由通知、監査、案件からの措置なら対応履歴。削除ではないため、案件の引継ぎはしない（Q&Aの非表示と同じ） |
 
-ロック順序・再送キー・競合時の扱いは共通認可条件表5節に従う。認証ライブラリのユーザー作成とアプリ側の発行準備が分かれる場合、community_users.provisioning_statusがreadyになるまでログイン後の利用を拒否する。
+ロック順序・再送キー・競合時の扱いは共通認可条件表5節に従う。発行・再発行・パスワード変更では、ハッシュ計算をロックの前に済ませる。認証ライブラリのユーザー作成とアプリ側の発行準備が分かれる場合、community_users.provisioning_statusがreadyになるまでログイン後の利用を拒否する。
 
 イベントの読み書き時に行う期限同期は、既存DBの日時に基づくシステム処理とする。利用者のGETに任意の更新内容を受け付ける機能を設けず、必要なロックを取得した後のDBの現在時刻で終了・自動取り下げを確定する。履歴にはシステム実行と終了を契機としたことを記録する。ロック待ちの前に取得した時刻だけで更新を許可しない。
 
@@ -239,7 +248,7 @@ report_targetsは外部キーと種別・NULL条件を組み合わせて存在�
 
 通報案件・証拠・操作ログも、期限到来後は通常の取得から除外するPoC設計とする。定期消去は後続で実装し、その間の物理保存と閲覧期限を分ける。削除済みお知らせの本体期限で、別保全証拠・監査ログを連鎖消去しない。
 
-アプリ用DBロールは必要なテーブルの読取・更新を許可し、履歴・証拠・監査を扱う共通サーバー処理で利用者別の認可を適用する。操作ログのUPDATE・DELETE権限はアプリ用ロールに与えない。チャンネルの3テーブルは論理削除のため、アプリ用ロールにはSELECT・INSERT・UPDATEを与え、DELETEを与えない設計とする。学校管理者による匿名の書き手の確認は、2026-12-12の決定により監査ログに記録しない（MVP要件OP-11）。マイグレーション・将来の期限消去は別の管理用ロールで行う。RLSを追加する場合も既存の共通認可を維持し、ポリシーと接続ロールをDB実装時に確認する。
+アプリ用DBロールは必要なテーブルの読取・更新を許可し、履歴・証拠・監査を扱う共通サーバー処理で利用者別の認可を適用する。操作ログのUPDATE・DELETE権限はアプリ用ロールに与えない。auth_passkeyは、登録・ログイン時のカウンター更新・削除に使うため、SELECT・INSERT・UPDATE・DELETEを与える。チャンネルの3テーブルは論理削除のため、アプリ用ロールにはSELECT・INSERT・UPDATEを与え、DELETEを与えない設計とする。学校管理者による匿名の書き手の確認は、2026-12-12の決定により監査ログに記録しない（MVP要件OP-11）。マイグレーション・将来の期限消去は別の管理用ロールで行う。RLSを追加する場合も既存の共通認可を維持し、ポリシーと接続ロールをDB実装時に確認する。
 
 ## 8. 最初の実装と後続の詳細化
 
