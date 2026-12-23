@@ -6,6 +6,8 @@
 
 更新日 2026-12-23。[#167](https://github.com/after-school-project/team-b/issues/167)の決定により、アカウント発行・再発行、パスワード変更、パスキーのAPI（20節）と、利用状態「パスワード変更が必要」を追加。いずれも未実装で、#169〜#171で実装する。
 
+更新日 2026-12-24。画面からの発行・再発行で返すものを、仮パスワードから設定用リンクへ変更し、リンクの確認とパスワードの設定のAPI（API-SET-01・02）を追加（TECH-11。#170で実装）。学科・年度の入力条件を、2つの学科と年度の選択肢に変更。API-COM-03とMeStateは#169で実装済み。
+
 ## 1. 適用範囲・決定記録
 
 本書はPoCの画面・操作を支えるHTTP APIの設計。根拠は[画面一覧](./After_School_Project_PoC_画面一覧設計書_v0.2.md)、[画面遷移・状態遷移](./After_School_Project_PoC_画面遷移・状態遷移設計書_v0.1.md)、[共通認可条件](./After_School_Project_PoC_共通認可条件表_v0.1.md)、[DB・ER設計](./After_School_Project_PoC_DB・ER設計書_v0.1.md)、[技術決定書](./After_School_Project_PoC_技術構成・認証方式決定書_v0.1.md)。機能要件IDは[MVP機能要件定義書](./After_School_Project_MVP機能要件定義書_v1.1.md)を参照する。
@@ -19,7 +21,7 @@
 | API-DEC-05 | 引継ぎ待ち案件の完了時は、完了操作をした学校管理者を担当者へ設定し、引継ぎ待ち解除と完了を同時に確定する | 企画者回答 |
 | API-DEC-06 | URL、共通JSON形式、カーソルページング、版番号、再送キー、本文サイズと補助項目の上限を本書で定める | 実装契約を具体化する設計判断 |
 | API-DEC-07 | チャンネルのAPIを19節に追加する。チャンネル名20文字・説明100文字・コメント500文字を上限とし、API-DEC-02の上限とは別に定める | #130の決定（2026-12-12・12-13・12-18） |
-| API-DEC-08 | アカウント発行・再発行、パスワード変更、パスキーのAPIを20節に追加する。発行・再発行は学校管理者専用の業務APIとし、仮パスワードは最初の成功応答だけで返す | #167の決定（2026-12-23）。上限などの数値は[#168](https://github.com/after-school-project/team-b/issues/168)の設計判断 |
+| API-DEC-08 | アカウント発行・再発行、パスワード変更、パスキーのAPIを20節に追加する。発行・再発行は学校管理者専用の業務APIとし、設定用リンクは最初の成功応答だけで返す。未ログインで使う業務APIは、設定用リンクの確認とパスワードの設定（API-SET-01・02）だけとする | #167の決定（2026-12-23。設定用リンクは2026-12-24）。上限などの数値は[#168](https://github.com/after-school-project/team-b/issues/168)の設計判断 |
 
 HTTP APIを選ぶ理由は、URL・入力・返却値・認可条件を明示し、画面を介さずに受入確認できること。Server Actionsにもサーバー側での認証・認可が必要で、両方式の保護は実装と検証で成立させる。HTTP APIではCookie・Origin・入力検証・共通認可を各入口へ適用する。[Next.jsの認証・認可](https://nextjs.org/docs/app/guides/authentication)、[データセキュリティ](https://nextjs.org/docs/app/guides/data-security)
 
@@ -95,12 +97,12 @@ PoCの業務更新では、許可Originとの完全一致・JSON限定・Cookie�
 | 400 | BAD_REQUEST、INVALID_CURSOR | JSON・クエリー・ID形式の不正。cursorの改ざん・条件不一致も含む |
 | 401 | AUTH_REQUIRED | 未認証・失効セッション。画面はAU-01へ |
 | 403 | FORBIDDEN、ACCOUNT_NOT_READY、ACCOUNT_SUSPENDED、PASSWORD_CHANGE_REQUIRED、PROFILE_WRITE_RESTRICTED、ORIGIN_NOT_ALLOWED | 共通・管理エリアの資格不足、停止、仮パスワードの変更待ち、非表示中の変更制限、Origin不正 |
-| 404 | NOT_FOUND | 対象なし、他人の本人用データ、閲覧できない対象。本文・実在の有無を明かさない |
+| 404 | NOT_FOUND | 対象なし、他人の本人用データ、閲覧できない対象、使えない設定用リンク。本文・実在の有無を明かさない |
 | 409 | VERSION_CONFLICT、STATE_CONFLICT、IDEMPOTENCY_KEY_REUSED、CASE_CLOSED、ASSIGNEE_INELIGIBLE、USERNAME_TAKEN | 並行更新、処理済み申請、対応済み案件への更新、再送キーの別内容利用、担当不能、発行済みのログインID等。USERNAME_TAKENはfieldsで該当する行を示す |
 | 413 | PAYLOAD_TOO_LARGE | 業務本文の上限（128 KiB。API-US-07は256 KiB）の超過 |
 | 415 | UNSUPPORTED_MEDIA_TYPE | JSON以外の更新本文 |
 | 422 | VALIDATION_FAILED | 入力値・文字数・日時・必須条件違反。fieldsは `{path, code, message}` の配列 |
-| 429 | RATE_LIMITED | 回数制限。再試行の秒数をRetry-Afterへ設定。ログインとパスワード変更では、送信元IPごとの制限とログインIDごとの制限を区別しない |
+| 429 | RATE_LIMITED | 回数制限。再試行の秒数をRetry-Afterへ設定。ログインとパスワード変更では、送信元IPごとの制限とログインIDごとの制限を区別しない。設定用リンクのAPIでは、送信元IPごとに制限する |
 | 500 | INTERNAL_ERROR | 想定外の失敗。DB・内部理由・秘密値を応答へ含めない |
 | 503 | TEMPORARILY_UNAVAILABLE | DB停止、ロック待ち・再試行の上限到達。確定していない操作は同じ再送キーで再試行可 |
 
@@ -175,7 +177,7 @@ displayNameは前後空白除去後1〜50文字、改行なし。booleanを文�
 4. 同じ内容の確定済み操作なら、現在の対象閲覧権限を確認して同じMutationResultを返す。申請確定済み・削除済みといった、その操作自体が確定させた状態を再実行しない。meta.replayed=trueを付け、HTTP状態も最初と同じにする。
 5. 管理権限喪失や保存期限到来で結果を取得できない場合は403または404とし、古い成功応答を無条件に再表示しない。確定済み操作の結果だけを返し、追加の通知・監査を発生させない。
 
-パスワードを含む入力（API-COM-03）は、2のハッシュにそのまま使わない。照合にはサーバーの秘密値を使うHMACを用い、再送記録だけからパスワードを推測できないようにする。仮パスワードを返す操作（API-US-07〜09）の再送では、仮パスワードを返さない（20節）。
+パスワードを含む入力（API-COM-03、API-SET-02）は、2のハッシュにそのまま使わない。照合にはサーバーの秘密値を使うHMACを用い、再送記録だけからパスワードを推測できないようにする。設定用リンクを返す操作（API-US-07〜09）の再送では、リンクを返さない（20節）。API-SET-01は何も変更しないため、`Idempotency-Key` の形式だけを確認し、再送記録を作らない。API-SET-02のactorIdには、リンクの対象の利用者を使う。
 
 再送記録はPoC環境の利用期間中保持する。応答を失った画面はキーと本文を保持して再試行し、入力を変えた場合は新しいキーを使用する。
 
@@ -197,6 +199,8 @@ displayNameは前後空白除去後1〜50文字、改行なし。booleanを文�
 | API-COM-03 | POST `/me/password` | PasswordChange → MutationResult、state=changed | 停止中でない本人。「パスワード変更が必要」の利用者も可。AU-01・GE-07。20節 |
 | API-COM-04 | GET `/me/passkeys` | `PasskeySettings` | 利用中の本人。GE-07。20節 |
 | API-COM-05 | POST `/me/passkeys/{passkeyId}/deletion` | `{confirmed:true}` → MutationResult、state=deleted | 利用中の本人。他人のパスキーは404。GE-07。20節 |
+| API-SET-01 | POST `/password-setup/check` | `{token}` → `{username}` | 未ログインで可。有効な設定用リンクを持つ人。AU-06。20節 |
+| API-SET-02 | POST `/password-setup` | PasswordSetup → MutationResult、state=set | 同上 |
 
 認証APIの応答は、HTTP入口で上表の項目だけに絞る。SDKが返すセッショントークン（`token`・`session.token`）は応答に含めず、Cookieの設定だけを維持する。エラーは `{code}` だけを返し、401は `INVALID_USERNAME_OR_PASSWORD`（パスキーの4経路は20節のコード）、429は `RATE_LIMITED` と `Retry-After`（固定版SDKの `X-Retry-After` の値を移す）、許可したOrigin以外からのPOSTは403 `ORIGIN_NOT_ALLOWED`、上表以外の経路は404 `NOT_FOUND`、その他の失敗は `AUTH_REQUEST_FAILED` とする。応答は `Cache-Control: no-store` とする。実装は `web/src/auth/http.ts`。
 
@@ -426,9 +430,9 @@ sourceCaseIdを受け付ける措置では、案件の閲覧権限・未終了�
 | API-US-04 | POST `/admin/users/{userId}/suspension` | SuspensionChange | MutationResult、state=suspended/active | 一般対象は両管理者、アプリ管理者対象は学校のみ。学校管理者対象不可。AD-11 |
 | API-US-05 | POST `/admin/users/{userId}/profile-hiding` | ProfileHiding | MutationResult、state=hidden | 一般対象は両管理者、アプリ管理者対象は学校のみ。学校管理者対象不可。AD-11 |
 | API-US-06 | POST `/admin/users/{userId}/app-manager-role` | `{expectedVersion,assigned:boolean}` | MutationResult、state=assigned/revoked | 学校管理者のみ。学校管理者ロールを変更しない。AD-11 |
-| API-US-07 | POST `/admin/accounts` | AccountIssue | 201 CredentialResult、state=issued | 学校管理者のみ。AD-12。20節 |
-| API-US-08 | POST `/admin/users/{userId}/password-reset` | `{expectedVersion,confirmed:true}` | CredentialResult、state=reset | 学校管理者のみ。学校管理者対象不可。AD-11。20節 |
-| API-US-09 | POST `/admin/accounts/password-resets` | `{batchId,usernames,confirmed:true}` | CredentialResult、state=reset | 学校管理者のみ。batchIdの操作で発行した仮パスワードのままの利用者だけを再発行する。AD-12。20節 |
+| API-US-07 | POST `/admin/accounts` | AccountIssue | 201 SetupLinkResult、state=issued | 学校管理者のみ。AD-12。20節 |
+| API-US-08 | POST `/admin/users/{userId}/password-reset` | `{expectedVersion,confirmed:true}` | SetupLinkResult、state=reset | 学校管理者のみ。学校管理者対象不可。AD-11。20節 |
+| API-US-09 | POST `/admin/accounts/password-resets` | `{batchId,usernames,confirmed:true}` | SetupLinkResult、state=reset | 学校管理者のみ。batchIdの操作で発行した設定用リンクが、まだ使われていない利用者だけを再発行する。AD-12。20節 |
 | API-PR-01 | GET `/admin/profile-reviews` | 審査一覧条件 | `List<ProfileReviewSummary>` | 有効な両管理者。対象がアプリ管理者なら学校のみ。AD-15 |
 | API-PR-02 | GET `/admin/profile-reviews/{reviewId}` | reviewId | ProfileReview | 同上。公開予定項目だけ。AD-15 |
 | API-PR-03 | POST `/admin/profile-reviews/{reviewId}/decision` | ReviewDecision | MutationResult、state=approved/rejected | 対象者別権限・pending・表示版の一致。却下理由必須。AD-15 |
@@ -512,11 +516,12 @@ GraduationCorrectionは `{userId,expectedVersion,baseRole,isGraduating,confirmed
 
 ## 15. 画面とAPIの対応
 
-40管理単位の対応を示す。すべての認証後画面でAPI-COM-01による利用状態確認を共有し、ログアウトはAPI-AUTH-03を利用する。表のIDは本書のAPI ID。
+41管理単位の対応を示す。すべての認証後画面でAPI-COM-01による利用状態確認を共有し、ログアウトはAPI-AUTH-03を利用する。表のIDは本書のAPI ID。
 
 | 画面ID | 主なAPI |
 |---|---|
 | AU-01 | API-AUTH-01〜03、API-AUTH-06〜07、API-COM-01、API-COM-03 |
+| AU-06 | API-SET-01〜02、API-AUTH-03 |
 | GE-01 | API-COM-02、API-NT-02 |
 | GE-02 | API-PRO-01〜02 |
 | GE-03 | API-PRO-03、API-MD-01 |
@@ -557,7 +562,7 @@ GraduationCorrectionは `{userId,expectedVersion,baseRole,isGraduating,confirmed
 | AD-16 | API-RP-10〜11、API-RP-04、API-RP-03 |
 | AD-17 | API-RP-08〜09、本人確認情報が必要な場合のみAPI-US-03 |
 
-AU-02〜05、AD-02、AD-03は予約ID。PoCの画面・APIを追加しない。AD-12は2026-12-23の決定（#167）でアカウント発行に使う。アカウントの発行・再発行のHTTP APIは、学校管理者専用のAPI-US-07〜09だけとし、未ログインで使える発行・登録・回復のAPIは作らない。学校管理者を対象とする発行・再発行は、開発担当のコマンドだけで行う。
+AU-02〜05、AD-02、AD-03は予約ID。PoCの画面・APIを追加しない。AD-12は2026-12-23の決定（#167）でアカウント発行に使う。アカウントの発行・再発行のHTTP APIは、学校管理者専用のAPI-US-07〜09だけとする。未ログインで使える発行・登録・再発行の申請のAPIは作らず、パスワードの設定は、学校管理者が発行した設定用リンクを持つ人だけができるようにする（API-SET-01・02、画面AU-06）。学校管理者を対象とする発行・再発行は、開発担当のコマンドだけで行う。
 
 ## 16. 呼出例と更新結果
 
@@ -612,6 +617,7 @@ MutationResult.versionはresourceが示す対象の版とする。複数の対�
 | アカウントの発行・一括再発行 | account_batch、batchId | null、issued/reset。affectedCountに発行・再発行した人数 |
 | 利用者ごとの再発行 | user、対象userId | community_users.version、reset |
 | 本人のパスワード変更 | user、本人userId | community_users.version（変更しない）、changed |
+| 設定用リンクによるパスワードの設定 | user、対象userId | community_users.version（変更しない）、set |
 | パスキーの削除 | passkey、パスキーID | null、deleted |
 
 ### 引継ぎ待ち案件の完了
@@ -646,7 +652,7 @@ MutationResult.versionはresourceが示す対象の版とする。複数の対�
 
 | 確認対象 | 期待結果 |
 |---|---|
-| 認証入口 | 未認証401、発行／学校確認未完了403。停止中は本人状態案内・ログアウトだけ許可。パスワード変更が必要な利用者は、本人状態案内・パスワード変更・ログアウトだけ許可。内部メール・ハッシュを業務DTOへ漏らさない |
+| 認証入口 | 未認証401（未ログインで使うAPI-AUTH-01・06・07、API-SET-01・02を除く）、発行／学校確認未完了403。停止中は本人状態案内・ログアウトだけ許可。パスワード変更が必要な利用者は、本人状態案内・パスワード変更・ログアウトだけ許可。内部メール・ハッシュを業務DTOへ漏らさない |
 | 認証の許可経路 | SDKの必要経路だけ利用可能。登録・回復・メールログイン等の直接呼出しで学校発行を迂回できない |
 | Cookie・更新保護 | HTTPS Cookieと固定8時間期限を確認。不正／欠落Origin、JSON以外、未知フィールド、過大本文を拒否 |
 | 入力・HTTPメソッド（Issue #2のAC-03） | タイトル・本文にエスケープしたNULや単独のサロゲートがあればフィールド付きの422を返す。2節に列挙したNext.jsの対応メソッドのうち、対象ルートで未定義のメソッドに405と `Allow` を返す。`HEAD` は本文なしで確認する |
@@ -677,7 +683,7 @@ MutationResult.versionはresourceが示す対象の版とする。複数の対�
 | 08 安全管理・監査 | RP・US・PR・AQの全条件と引継ぎ、学校専用取得、採用する場合はLOG |
 | 09 通知・ホーム | COM-02・NTを含め全導線を接続 |
 | 10 総合検証・実演 | 17節の条件を架空データとAPI・DBで検証し、実演手順を確認 |
-| アカウント発行・パスワード・パスキー（#167、2026-12-23追加） | #169（API-COM-03、MeState、ログインIDごとの制限）→ #170（API-US-07〜09）→ #171（API-AUTH-04〜07、API-COM-04〜05）の順。20節の受入確認を含む |
+| アカウント発行・パスワード・パスキー（#167、2026-12-23追加） | #169（API-COM-03、MeState、ログインIDごとの制限）→ #170（API-US-07〜09、API-SET-01〜02）→ #171（API-AUTH-04〜07、API-COM-04〜05）の順。20節の受入確認を含む |
 | チャンネル（#130、2026-12-18追加） | CH・ACH、MD-01・RP・NTのチャンネル対象。19節の受入確認を含む |
 
 Next.js・Better Auth等の正確な採用バージョンと生成モデルは基盤構築時に固定する。SDKの経路・戻り値・Cookie設定は固定版の公式仕様と照合する。差異があれば認証の接続部分を更新し、本書の業務認可を維持する。
@@ -763,7 +769,7 @@ OP-05等の学校協議事項とOP-08の正式カテゴリー名は原資料で�
 
 ## 20. アカウント発行・パスワード・パスキー（2026-12-23追加）
 
-[#167](https://github.com/after-school-project/team-b/issues/167)の決定（ロードマップCR-15、技術決定書TECH-05〜10）によるAPI。認可は[共通認可条件表](./After_School_Project_PoC_共通認可条件表_v0.1.md)2節・4節、保存は[DB・ER設計書](./After_School_Project_PoC_DB・ER設計書_v0.1.md)3節・7節に従う。在校生・卒業生も学校管理者が発行できるのはPoC限定で、MVPの要件（AUTH-03、要件ID AC-12）は変えない。
+[#167](https://github.com/after-school-project/team-b/issues/167)の決定（ロードマップCR-15、技術決定書TECH-05〜11）によるAPI。認可は[共通認可条件表](./After_School_Project_PoC_共通認可条件表_v0.1.md)2節・4節、保存は[DB・ER設計書](./After_School_Project_PoC_DB・ER設計書_v0.1.md)3節・7節に従う。在校生・卒業生も学校管理者が発行できるのはPoC限定で、MVPの要件（AUTH-03、要件ID AC-12）は変えない。
 
 ### 入力
 
@@ -772,46 +778,63 @@ OP-05等の学校協議事項とOP-08の正式カテゴリー名は原資料で�
 | AccountIssue | `{accounts:[AccountEntry],schoolVerified:true,confirmed:true}`。1〜100人。1人ずつの発行でも同じ形を使う。schoolVerifiedは、全員の利用資格を学校で確認済みであることの確認 |
 | AccountEntry | username、displayName、baseRole、isGraduating、privateRealName、schoolReference、department/null、entryYear/null、graduationYear/null。schoolManager・appManagerなど、これ以外のフィールドは422 |
 | PasswordChange | `{currentPassword?,newPassword}`。currentPasswordを省略できるのは、パスキーでログインしてから10分以内のときだけ |
+| PasswordSetup | `{token,newPassword}`。tokenは、設定用リンクの `#` より後ろの文字列 |
 
 - username：小文字英数字とアンダースコアの3〜30文字。大文字を小文字へ自動で直さず、422とする。同じ要求の中の重複は422（fieldsのcodeは `duplicate`）。
-- displayName：3節と同じ1〜50文字。privateRealName・schoolReference：前後空白除去後1〜100文字。department：同1〜50文字、未設定はnull。いずれも改行・NUL・単独のサロゲートを拒否する。
+- displayName：3節と同じ1〜50文字。privateRealName・schoolReference：前後空白除去後1〜100文字。いずれも改行・NUL・単独のサロゲートを拒否する。
+- department：「高度専門士情報科」「情報技術科」のどちらか。未設定はnull。それ以外は422（fieldsのcodeは `invalid`）。
 - baseRole：student／alumni／staff。isGraduating=trueはstudentだけ。
-- entryYear・graduationYear：4桁の整数。両方あるときは、入学年が卒業年以前であること。
+- entryYear・graduationYear：入学年度・卒業年度を4桁の整数で受け取る。未設定はnull。入学年度は2023から来年度まで、卒業年度は2024から4年度先まで。両方あるときは、入学年度が卒業年度以前であること。年度は日本時間の4月始まりで、受け取った時点の日付から計算する（2026年12月なら、入学は2023〜2027、卒業は2024〜2030）。
+- 学科名と年度の範囲は1か所に定義し、画面の選択肢・CSVの確認・サーバーの検証で共通に使う。DBの列の型と、開発担当のコマンドの入力条件は変えない。
 - newPassword：12〜128文字。文字数は、他の入力と違いUTF-16単位（JavaScriptの `String#length`）で数える。ログイン画面と認証ライブラリの数え方にそろえ、設定できたのにログインできないパスワードを作らないため。API-AUTH-01の入力検証も、#169で同じ数え方へ変更する（技術決定書4節）。拒否する条件は技術決定書4節のとおり。前後の空白を除かず、入力されたまま扱う。
-- API-US-07の本文上限は256 KiBとする。各項目を上限まで入力した100人分は、UTF-8で4バイトの文字だけなら約137 KiB、JSONで `\u0001` のように6バイトで表す制御文字だけでも約196 KiBになり、共通の128 KiBでは正しい入力も413になるため。他の業務APIの上限は変えない。
+- API-US-07の本文上限は256 KiBとする。各項目を上限まで入力した100人分は、UTF-8で4バイトの文字だけなら約120 KiBで共通の128 KiBに近く、JSONで `\u0001` のように6バイトで表す制御文字だけなら約169 KiBになり、受け付ける条件の入力でも413になるため。他の業務APIの上限は変えない。
 
 ### 出力
 
 | DTO | フィールド・返却条件 |
 |---|---|
-| CredentialResult | operation:MutationResult、credentials:[{userId,username,temporaryPassword}]/null、skipped:[{username,reason}]/null。credentialsは最初の成功応答だけで返し、再送ではnull。skippedはAPI-US-09だけで使い、他と再送ではnull |
+| SetupLinkResult | operation:MutationResult、links:[{userId,username,setupUrl}]/null、expiresAt/null、skipped:[{username,reason}]/null。linksとexpiresAtは最初の成功応答だけで返し、再送ではnull。expiresAtは、その操作で発行した全員に共通の期限。skippedはAPI-US-09だけで使い、他と再送ではnull |
 | PasskeySettings | passkeys:[{id,name,createdAt}]、canRegister、currentPasswordRequired、recentLoginExpiresAt/null。canRegisterは、ログインから10分以内で10件未満のときtrue。currentPasswordRequiredは、API-COM-03でcurrentPasswordが必要ならtrue。recentLoginExpiresAtは、ログインから10分の期限で、過ぎていればnull。公開鍵・認証器の識別情報を返さない |
 
-temporaryPasswordは、この応答のほかのどこからも取得できない。サーバーのログ・エラー・監査ログ・再送記録に含めない。
+setupUrlは、アプリの正規URLに `/setup#<トークン>` を付けたもの。この応答のほかのどこからも取得できない。サーバーのログ・エラー・監査ログ・再送記録に、リンクとトークンを含めない。
 
 ### 発行（API-US-07）
 
 - 全員分を1つのトランザクションで確定する。1人でも条件に合わなければ、誰も発行しない。
 - 入力の誤りは422、発行済みのログインIDは409 USERNAME_TAKENとし、fieldsの `path` に `accounts.3.username` の形で該当箇所を示す（先頭は0）。誤りは最初の1件で止めず、まとめて返す。同じログインIDの発行が並行しても、一方だけが成功する。
-- 作成する利用者は、学校確認済み・発行完了・「パスワード変更が必要」の状態とし、学校管理者・アプリ管理者の権限を付けない。アプリ管理者にするときは、発行後にAPI-US-06を使う。
+- 作成する利用者は、学校確認済み・発行完了の状態とし、学校管理者・アプリ管理者の権限を付けない。パスワードには、だれも知らない乱数のハッシュを設定し（技術決定書4節）、本人が設定用リンクで決めるまでログインできないようにする。「パスワード変更が必要」の状態にはしない。アプリ管理者にするときは、発行後にAPI-US-06を使う。
 - 同じ学校の照会情報を持つ利用者がいても拒否しない。画面は、同じCSVの中で照会情報が重複していれば注意を示す。
 - 監査ログ（`account.issued`）を対象者ごとに1件、操作者とbatchIdを付けて記録する。通知は作らない。
 
 ### 再発行（API-US-08・09）
 
-- 仮パスワードへの更新、「パスワード変更が必要」の設定、対象者の全セッションとパスキーの削除、監査ログ（`account.password_reset`）を、1つのトランザクションで確定する。パスキーの削除は、パスキーの導入（#171）と同時に加える。
+- 今のパスワードの無効化（だれも知らない乱数のハッシュへの更新）、新しい設定用リンクの保存、「パスワード変更が必要」の解除、対象者の全セッションとパスキーの削除、監査ログ（`account.password_reset`）を、1つのトランザクションで確定する。前の設定用リンクは、同時に使えなくなる。パスキーの削除は、パスキーの導入（#171）と同時に加える。
 - 停止中の利用者にも再発行できる。再発行で停止は解除しない。プロフィール・所属・権限・投稿も変えない。
-- API-US-08：expectedVersionは community_users.version とし、再発行で1つ増やす。2人が同時に再発行しても一方は409 VERSION_CONFLICTになり、渡した仮パスワードが気付かないうちに無効になることを防ぐ。対象が学校管理者なら403 FORBIDDEN、発行未完了なら409 STATE_CONFLICT、存在しなければ404。
-- API-US-09：一括発行の結果を受け取れなかったときに使う。usernamesは1〜100件、重複は422。batchIdは、結果を受け取れなかった発行または一括再発行のもの。
-  - 利用者ごとに、今の仮パスワードを発行した一括操作の番号（community_users.credential_batch_id）を保存する。API-US-07・09はその操作のbatchIdを、API-US-08とコマンドはNULLを設定する。
-  - 利用者の行をロックした後に、この番号が入力のbatchIdと一致する利用者だけを再発行し、新しいbatchIdを設定してcommunity_users.versionを1つ増やす。別の管理者が後から再発行して渡した仮パスワードを、無効にしないため。
+- API-US-08：expectedVersionは community_users.version とし、再発行で1つ増やす。2人が同時に再発行しても一方は409 VERSION_CONFLICTになり、渡したリンクが気付かないうちに無効になることを防ぐ。対象が学校管理者なら403 FORBIDDEN、発行未完了なら409 STATE_CONFLICT、存在しなければ404。
+- API-US-09：一括発行の結果を受け取れなかったときと、期限までに設定しなかった人へまとめて発行し直すときに使う。usernamesは1〜100件、重複は422。batchIdは、発行し直したいリンクを作った発行または一括再発行のもの。
+  - 利用者ごとに、今の設定用リンクを発行した操作の番号（password_setup_links.batch_id）を保存する。API-US-07・09はその操作のbatchIdを、API-US-08はNULLを設定する。コマンドの再発行は、リンクの行を削除する。
+  - 利用者の行をロックした後に、リンクが未使用で、この番号が入力のbatchIdと一致する利用者だけを再発行し、新しいbatchIdを設定してcommunity_users.versionを1つ増やす。期限切れのリンクも未使用として扱う。別の管理者が後から発行し直して渡したリンクを、無効にしないため。
   - 画面は、同じ再送キーで送り直した応答のoperation.resource.idからbatchIdを得る。画面を閉じた後は、監査ログ（AD-14）の `account.issued`・`account.password_reset` に記録した一括処理IDを使う。
 - API-US-09は、対象外のログインIDがあっても全体を失敗にせず、skippedで理由を返す。複数に当てはまるときは、次の順で先に当てはまったものを返す。
   - `not_found`：発行されていない
   - `not_allowed`：学校管理者、または発行未完了
-  - `already_changed`：初回の変更が済んでいる。パスワードは変えない
-  - `batch_mismatch`：今の仮パスワードが、batchIdの操作で発行したものではない（その後に再発行された、または別の操作で発行された）。パスワードは変えない
-- API-US-09で再発行できる利用者が1人もいなければ、200でaffectedCount=0、credentialsは空配列とする。
+  - `already_set`：本人が設定用リンクでパスワードを決めている。パスワードは変えない
+  - `batch_mismatch`：今の設定用リンクがbatchIdの操作で発行したものではない、またはリンクがない（その後に再発行された、別の操作で発行された、コマンドで発行・再発行された）。パスワードもリンクも変えない
+- API-US-09で再発行できる利用者が1人もいなければ、200でaffectedCount=0、linksは空配列、expiresAtはnullとする。
+
+### 設定用リンク（API-SET-01・02）
+
+- どちらも未ログインで使える。別のアカウントでログイン中でも、判定にはリンクだけを使い、セッションの利用者を使わない。Originの確認と本文の形式は、ほかの業務APIと同じにする。
+- tokenはJSON本文だけで受け取る。URLに含めず、ログにも出さない。
+- 有効なリンクは、保存した値と一致し、未使用で、期限（発行から7日）を過ぎていないものとする。期限はDBの現在時刻で判定する。それ以外は、形式の不正も含めて同じ404 NOT_FOUNDとし、理由と対象のログインIDを返さない。
+- API-SET-01は、リンクが有効ならログインIDを返す。リンクを使用済みにせず、開いた記録も残さない。
+- API-SET-02の確認の順は、送信元IPごとの制限 → リンクの有効性 → 新しいパスワードの条件とする。ハッシュ計算は、リンクが有効で条件も満たすときだけ行う。無効なリンクを大量に送られても、時間のかかる計算をしないため。
+- 新しいパスワードの条件と422のcodeは、`same_as_current` を除いてAPI-COM-03と同じにする。422ではリンクを使用済みにしない。
+- パスワードの更新、リンクの使用済みへの変更、「パスワード変更が必要」の解除、全セッションの削除、監査ログ（`account.password_setup`）を1つのトランザクションで確定する。利用者の行をロックした後に、リンクの有効性をもう一度確認する。community_users.versionは変えない。
+- 監査ログの操作者は、リンクの対象の利用者とする。リンクを持つ人が本人であることまでは確認できない。
+- 成功してもセッションを作らない。そのログインIDの失敗回数は数え直す。
+- 停止中の利用者も設定できる。停止中であることは返さない。発行未完了の利用者のリンクは404とする。
+- 送信元IPごとの制限は、2つのAPIを別々に数え、それぞれ60秒に300回とする（ログインと同じ値）。
 
 ### パスワード変更（API-COM-03）
 
@@ -847,22 +870,24 @@ temporaryPasswordは、この応答のほかのどこからも取得できない
 
 | API ID | 許可するロールと状態 | 拒否 | 競合 | 再送 |
 |---|---|---|---|---|
-| API-US-07 | 利用中の学校管理者 | 403 FORBIDDEN | 発行済みのログインIDは409 USERNAME_TAKEN | 同じキーなら最初のoperationと201。credentials=null、meta.replayed=true。二重に発行しない |
-| API-US-08 | 利用中の学校管理者。対象は学校管理者以外 | 403 FORBIDDEN、404 | 版の不一致は409 VERSION_CONFLICT | 同じキーなら最初のoperationと200。credentials=null。パスワードを再び変えない |
-| API-US-09 | 利用中の学校管理者 | 403 FORBIDDEN。対象外の利用者はskipped | 本人の変更が先に確定していればskipped（already_changed）、別の再発行が先に確定していればskipped（batch_mismatch） | 同上。skipped=null |
+| API-US-07 | 利用中の学校管理者 | 403 FORBIDDEN | 発行済みのログインIDは409 USERNAME_TAKEN | 同じキーなら最初のoperationと201。links=null、meta.replayed=true。二重に発行しない |
+| API-US-08 | 利用中の学校管理者。対象は学校管理者以外 | 403 FORBIDDEN、404 | 版の不一致は409 VERSION_CONFLICT | 同じキーなら最初のoperationと200。links=null。リンクを再び発行しない |
+| API-US-09 | 利用中の学校管理者 | 403 FORBIDDEN。対象外の利用者はskipped | 本人の設定が先に確定していればskipped（already_set）、別の再発行が先に確定していればskipped（batch_mismatch） | 同上。skipped=null |
 | API-COM-03 | 停止中でない本人。パスワード変更が必要な利用者も可 | 422、429 | 照合後にパスワードが変わっていれば409 STATE_CONFLICT | 同じキー・同じ内容なら最初の結果と200。違うパスワードなら409 IDEMPOTENCY_KEY_REUSED |
 | API-COM-04 | 利用中の本人 | 403 | なし（取得だけ） | なし |
 | API-COM-05 | 利用中の本人、本人のパスキー | 他人・存在しないIDは404 | 別のキーで先に削除されていれば404 | 同じキーなら最初の結果と200 |
+| API-SET-01 | 未ログインで可。有効なリンクを持つ人 | 404、429 | なし（取得だけ） | なし |
+| API-SET-02 | 同上 | 404、422、429 | 同じリンクが並行しても一方だけが成功し、他方は404。再発行が先に確定していれば404 | 同じキー・同じ内容なら最初の結果と200。違うパスワードなら409 IDEMPOTENCY_KEY_REUSED。その後に再発行されていれば404 |
 | API-AUTH-04・05 | 利用中の本人、ログインから10分以内、10件未満 | 上表のとおり | 並行した登録でも10件を超えない | 再送キーを使わない。応答を失ったら、一覧を取得し直して登録の有無を確かめる |
 | API-AUTH-06・07 | 未ログイン | 上表のとおり | チャレンジは1回だけ使える | 再送キーを使わない。もう一度チャレンジから始める |
 
-表のほか、全APIで未ログインは401 AUTH_REQUIRED（06・07を除く）、発行未完了・停止中は403、「パスワード変更が必要」の利用者はAPI-COM-03を除いて403 PASSWORD_CHANGE_REQUIRED。
+表のほか、全APIで未ログインは401 AUTH_REQUIRED（API-AUTH-06・07とAPI-SET-01・02を除く）、発行未完了・停止中は403、「パスワード変更が必要」の利用者はAPI-COM-03を除いて403 PASSWORD_CHANGE_REQUIRED。
 
-仮パスワードを受け取れなかった場合は、再送では取得できない。1人ならAPI-US-08、一括ならAPI-US-09で発行し直す。
+設定用リンクを受け取れなかった場合は、再送では取得できない。1人ならAPI-US-08、一括ならAPI-US-09で発行し直す。
 
 ### 処理の順序
 
-パスワードのハッシュ計算は時間がかかるため、利用者の行をロックする前に済ませる。操作者の資格は計算の前に確認し、ロックの後にもう一度確認する。通報の受付は、担当になる学校管理者の行のロックを最大2秒だけ待つため、発行の間ずっとロックすると、その間の通報が失敗する。
+パスワードのハッシュ計算は時間がかかるため、利用者の行をロックする前に済ませる。発行・再発行では、だれも知らない乱数のハッシュを1回だけ計算する。操作者の資格（API-SET-02ではリンクの有効性）は計算の前に確認し、ロックの後にもう一度確認する。100人分の書き込みは1人ずつ送らずにまとめ、ロックする時間を短くする。通報の受付は、担当になる学校管理者の行のロックを最大2秒だけ待つため、発行の間ずっとロックすると、その間の通報が失敗する。
 
 ### 受入確認
 
@@ -871,13 +896,16 @@ temporaryPasswordは、この応答のほかのどこからも取得できない
 | 発行・再発行の権限 | 学校管理者だけが成功する。アプリ管理者・学校職員・在校生・卒業生・停止中・未ログインはすべて拒否され、DBが変わらない |
 | 権限の付与 | schoolManager・appManagerを入力に加えると422。学校管理者を対象とする再発行は403 |
 | 一括発行 | 1人の誤りで全員が未発行のまま。101人は422。並行した同じログインIDは一方だけ成功 |
-| 仮パスワード | 最初の成功応答だけに含まれる。再送・再送記録・監査ログ・通常ログに残らない |
-| 再発行の効果 | 旧パスワード・全セッション・全パスキーが使えない。初回の変更を済ませた利用者は、一括再発行で変わらない |
-| 一括再発行の対象 | 一括発行の後に個別または一括で再発行した利用者は、元のbatchIdでの一括再発行で変わらず、後から渡した仮パスワードでログインできる。同じbatchIdの一括再発行が並行しても、1人につき一方だけが成功する |
+| 設定用リンクの表示 | 最初の成功応答だけに含まれる。再送・再送記録・監査ログ・通常ログ・DBのどこからも、リンクとトークンを取り出せない |
+| 設定用リンクの利用 | 有効なリンクで設定でき、そのパスワードでログインできる。確認だけでは使用済みにならない。期限切れ・使用済み・発行し直し済み・存在しないリンクは、応答が同じ404で、DBが変わらない。並行した設定は一方だけが成功する |
+| 設定前のログイン | 設定が済むまでログインできない。応答と所要時間の両方で、発行していないログインIDと区別できない |
+| 再発行の効果 | 旧パスワード・全セッション・全パスキー・前の設定用リンクが使えない。パスワードを設定した利用者は、一括再発行で変わらない |
+| 一括再発行の対象 | 一括発行の後に個別または一括で再発行した利用者は、元のbatchIdでの一括再発行で変わらず、後から渡したリンクで設定できる。同じbatchIdの一括再発行が並行しても、1人につき一方だけが成功する |
 | 本文サイズ | 各項目を上限まで4バイトの文字で入力した100人分を発行できる。256 KiBの超過は413。他の業務APIは128 KiBの超過で413のまま |
+| 学科・年度 | 2つの学科名とnull以外は422。年度は範囲の両端を受け付け、その外は422。日本時間の3月31日と4月1日で、選べる上限が変わる |
 | パスワードの文字数 | サロゲートペアを含む入力で、下限と上限の両方を確認する。UTF-16単位で12（コードポイントで11）と128は設定でき、そのパスワードでログインできる。11は `too_short`、129（コードポイントで128）は `too_long`。API-AUTH-01も、UTF-16単位で12〜128の範囲外を、照合の前に400で拒否する |
 | ログインし直しての登録 | ログインから10分を過ぎた利用者が、GE-07の導線でログアウト・再ログインすると、GE-07へ戻りパスキーを登録できる |
-| 変更が必要な状態 | API-COM-01・03とログアウト以外の全APIが403 PASSWORD_CHANGE_REQUIRED。変更後は同じセッションで利用できる |
+| 変更が必要な状態 | API-COM-01・03、API-SET-01・02とログアウト以外の全APIが403 PASSWORD_CHANGE_REQUIRED。変更後は同じセッションで利用できる |
 | パスワード変更 | 他のセッションだけが失効する。途中の失敗で、パスワード・セッション・状態のどれも変わらない |
 | ログインIDごとの制限 | 送信元IPを変えても引き継がれ、15分で解ける。未発行のIDも応答が同じ |
 | ログインIDの表示 | アプリ管理者の一覧・詳細・検索の結果と件数に、ログインIDが影響しない |
