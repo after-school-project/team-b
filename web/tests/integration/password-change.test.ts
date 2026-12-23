@@ -405,6 +405,35 @@ describe("ログインIDごとの失敗回数", () => {
     expect(await failureCount(username)).toBe(1);
   });
 
+  it("確保した後に記録が消えて作り直されたら、同じ時刻でも新しい記録の回数を減らさない", async () => {
+    const now = Date.now();
+    const username = "recreate_test";
+    const attempts = () => loginAttempts(drizzle(pool), process.env.BETTER_AUTH_SECRET!, username, () => now);
+    const stale = attempts();
+    await stale.reserve();
+    await attempts().clear();
+    await attempts().reserve();
+    await stale.release();
+    expect(await failureCount(username)).toBe(1);
+  });
+
+  it("上限に達して拒否した試行は、確保した分を戻した後の失敗回数に含めない", async () => {
+    const username = "rejected_test";
+    const attempts = () => loginAttempts(drizzle(pool), process.env.BETTER_AUTH_SECRET!, username);
+    for (let failure = 1; failure <= max - 2; failure++) expect(await attempts().reserve()).toBeNull();
+    const [first, second] = [attempts(), attempts()];
+    expect([await first.reserve(), await second.reserve()]).toEqual([null, null]);
+    const rejected = attempts();
+    for (let retry = 0; retry < 3; retry++) expect(await rejected.reserve()).toBeGreaterThan(0);
+    // 拒否された試行は何も確保していないため、戻すものがない。
+    await rejected.release();
+    await first.release();
+    expect(await failureCount(username)).toBe(max - 1);
+    await second.release();
+    await second.release();
+    expect(await failureCount(username)).toBe(max - 2);
+  });
+
   it("記録のキーに、入力されたログインIDを残さない", async () => {
     await signIn("typed_by_mistake", "wrong-password-value");
     const { rows } = await target.client.query<{ key: string }>("SELECT key FROM rate_limit WHERE key LIKE 'login-id:%'");
@@ -455,6 +484,34 @@ describe("再送と競合", () => {
     expect((await signIn(username, "wrong-password-value")).status).toBe(401);
     expect((await signIn(username, credentials[username])).status).toBe(429);
     await target.client.query("DELETE FROM rate_limit");
+  });
+
+  it("再送の処理中に別のログインが429になっても、再送の後は実際の失敗回数に戻る（AC-06）", async () => {
+    const username = "poc_staff_mgr";
+    const cookie = await logIn(username);
+    const key = randomUUID();
+    const body = { currentPassword: credentials[username], newPassword: unguessable() };
+    expect((await change(cookie, body, key)).status).toBe(200);
+    credentials[username] = body.newPassword;
+    const failures = loginAttemptLimit.max - 1;
+    for (let attempt = 0; attempt < failures; attempt++) {
+      expect((await signIn(username, "wrong-password-value")).status).toBe(401);
+    }
+
+    // 利用者の行をロックし、再送が1回分を確保した後で止まった状態にする。
+    let replaying: ReturnType<typeof change>;
+    await target.client.query("BEGIN");
+    try {
+      await target.client.query("SELECT 1 FROM community_users WHERE user_id = $1 FOR UPDATE", [await userIdOf(username)]);
+      replaying = change(cookie, body, key);
+      await waitForBlocked(1);
+      expect((await signIn(username, credentials[username])).status).toBe(429);
+    } finally {
+      await target.client.query("COMMIT");
+    }
+    expect(await replaying).toMatchObject({ status: 200, body: { meta: { replayed: true } } });
+    expect(await failureCount(username)).toBe(failures);
+    expect((await signIn(username, credentials[username])).status).toBe(200);
   });
 
   it.each(["本人の変更", "再発行コマンド"])("旧パスワードの照合とセッションの発行の間に%sが確定したら、ログインさせない（AC-01〜03）", async (by) => {

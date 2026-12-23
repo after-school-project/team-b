@@ -2,7 +2,7 @@ import { and, eq, lte, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { rateLimit } from "@/db/auth-schema";
 import { keyedDigest } from "./keyed-digest";
-import { fixedWindowRateLimitStorage } from "./rate-limit-storage";
+import { consumeFixedWindow, type CountedWindow } from "./rate-limit-storage";
 
 /** 同じログインIDで失敗できる回数と時間窓（秒）。最初の失敗を起点に15分で解除する（TECH-08）。 */
 export const loginAttemptLimit: { window: number; max: number } = { window: 15 * 60, max: 10 };
@@ -25,29 +25,31 @@ export function loginAttempts<TSchema extends Record<string, unknown>>(
 ) {
   const key = keyPrefix + keyedDigest(secret, "login-attempt", [username]);
   const windowMs = loginAttemptLimit.window * 1000;
-  /** この試行で1回分を確保した時刻。 */
-  let reservedAt: number | null = null;
+  /** この試行で1回分を確保した記録。 */
+  let reserved: CountedWindow | null = null;
 
   return {
     /** 1回分を確保する。上限に達していれば、解除までの秒数を返す（照合してはいけない）。確保できれば null。 */
     async reserve(): Promise<number | null> {
-      const { allowed, retryAfter } = await fixedWindowRateLimitStorage(database, now).consume(key, loginAttemptLimit);
-      if (allowed) reservedAt = now();
-      return allowed ? null : retryAfter ?? loginAttemptLimit.window;
+      const result = await consumeFixedWindow(database, key, loginAttemptLimit, now());
+      if (!result.allowed) return result.retryAfter;
+      reserved = result.counted;
+      return null;
     },
 
     /**
-     * この試行で確保した1回分だけを戻し、ほかの失敗は残す。確保した後に始まった時間窓の回数は減らさない。
+     * この試行で確保した1回分だけを戻し、ほかの失敗は残す。確保した後に記録が作り直されたり、時間窓が変わったりしていれば何もしない。
      * 戻せなくても処理は済んでいるため止めない（1回多く数えたまま、15分で解除される）。
      */
     async release(): Promise<void> {
-      if (reservedAt === null) return;
-      const reserved = and(eq(rateLimit.key, key), lte(rateLimit.lastRequest, reservedAt));
-      reservedAt = null;
+      if (!reserved) return;
+      const counted = and(eq(rateLimit.id, reserved.id), eq(rateLimit.lastRequest, reserved.windowStart));
+      reserved = null;
       try {
-        await database.update(rateLimit).set({ count: sql`${rateLimit.count} - 1` }).where(reserved);
+        // 上限を超えた値は拒否した試行の印で、照合した回数ではないため、上限に戻してから1回分を引く。
+        await database.update(rateLimit).set({ count: sql`LEAST(${rateLimit.count}, ${loginAttemptLimit.max}) - 1` }).where(counted);
         // 次の失敗を新しい時間窓の起点にするため、0回の記録は残さない。
-        await database.delete(rateLimit).where(and(reserved, lte(rateLimit.count, 0)));
+        await database.delete(rateLimit).where(and(counted, lte(rateLimit.count, 0)));
       } catch {
         console.error("ログインの失敗回数を戻せませんでした。");
       }
