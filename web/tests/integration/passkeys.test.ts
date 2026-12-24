@@ -531,13 +531,17 @@ describe("ログイン", () => {
     expect((await signInWith(authenticator)).status).toBe(200);
     await target.client.query("DELETE FROM rate_limit");
 
+    // 設定の取得だけが先に制限されると、端末で本人確認を始められない。2つの経路は別々に数える。
     const ip = "203.0.113.77";
-    for (let index = 0; index < loginRateLimit.max; index++) {
-      expect((await send(paths.authentication, { ip, body: { response: {} } })).status).toBe(401);
+    for (const [path, body, status] of [
+      [paths.authenticationOptions, undefined, 200], [paths.authentication, { response: {} }, 401],
+    ] as const) {
+      for (let index = 0; index < loginRateLimit.max; index++) expect((await send(path, { ip, body })).status).toBe(status);
+      const limited = await send(path, { ip, body });
+      expect({ status: limited.status, body: limited.body }).toEqual({ status: 429, body: { code: "RATE_LIMITED" } });
+      // 既定の制限（10秒）ではなく、ログインの制限（60秒）で数えている。
+      expect(Number(limited.headers.get("Retry-After"))).toBeGreaterThan(30);
     }
-    const limited = await send(paths.authentication, { ip, body: { response: {} } });
-    expect({ status: limited.status, body: limited.body }).toEqual({ status: 429, body: { code: "RATE_LIMITED" } });
-    expect(Number(limited.headers.get("Retry-After"))).toBeGreaterThan(0);
   });
 
   it("照合の後に再発行でパスキーが消えると、セッションを残さず拒否する", async () => {
@@ -691,13 +695,50 @@ describe("パスキーでログインした後のパスワードの変更", () =
     credentials.poc_s_mgr = newPassword;
   });
 
-  it("確認した後に再発行でセッションが消えると、変更しない", async () => {
-    const { session, userId } = await passkeyLogin("poc_staff_mgr");
+  it("変更できなかったときは、何も変えず、ログインの失敗回数も残す", async () => {
+    const username = "poc_staff_mgr";
+    const { session, userId } = await passkeyLogin(username);
     const hash = async () => (await target.client.query("SELECT password FROM account WHERE user_id = $1", [userId])).rows;
     const before = await hash();
+    await target.client.query("DELETE FROM rate_limit");
+    for (let index = 0; index < loginAttemptLimit.max; index++) {
+      await send("/sign-in/username", { body: { username, password: "wrong-password-123" } });
+    }
+    const expectUnchanged = async () => {
+      expect(await hash()).toEqual(before);
+      expect((await send("/sign-in/username", { body: { username, password: credentials[username] } })).status).toBe(429);
+    };
+
+    expect(await changePassword(session, { newPassword: credentials[username] }))
+      .toMatchObject({ status: 422, fields: [{ path: "newPassword", code: "same_as_current" }] });
+    await expectUnchanged();
+
+    const { result } = await withCapturedLog(() =>
+      withFailingInsert("audit_logs", () => changePassword(session, { newPassword: unguessable() })));
+    expect(result.status).toBe(500);
+    await expectUnchanged();
+
+    // 確認した後に、再発行などでセッションが消えた。
     expect(await whileWaiting(userId, () => changePassword(session, { newPassword: unguessable() }), "DELETE FROM session WHERE user_id = $1"))
       .toMatchObject({ status: 409, code: "STATE_CONFLICT" });
-    expect(await hash()).toEqual(before);
+    await expectUnchanged();
+  });
+
+  it("同時に送った同じ要求は1回だけ変更し、変更した後の失敗回数を再送で消さない", async () => {
+    const username = "poc_staff";
+    const { session, userId } = await passkeyLogin(username);
+    await target.client.query("DELETE FROM rate_limit");
+    const [newPassword, key] = [unguessable(), randomUUID()];
+    const results = await Promise.all([1, 2].map(() => changePassword(session, { newPassword }, key)));
+    expect(results.map(({ status }) => status)).toEqual([200, 200]);
+    expect(await auditCount(userId, "account.password_changed")).toBe(1);
+    credentials[username] = newPassword;
+
+    for (let index = 0; index < loginAttemptLimit.max; index++) {
+      await send("/sign-in/username", { body: { username, password: "wrong-password-123" } });
+    }
+    expect(await changePassword(session, { newPassword }, key)).toMatchObject({ status: 200, replayed: true });
+    expect((await send("/sign-in/username", { body: { username, password: newPassword } })).status).toBe(429);
   });
 });
 

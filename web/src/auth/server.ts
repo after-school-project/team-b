@@ -49,6 +49,8 @@ async function createAuthServer() {
       customStorage: fixedWindowRateLimitStorage(db),
       customRules: {
         [signInPath]: loginRateLimit,
+        // Signing in with a passkey takes both requests. The default limit (100 per 10 seconds) would stop a school first.
+        [passkeyPaths.authenticationOptions]: loginRateLimit,
         [passkeyPaths.authentication]: loginRateLimit,
       },
     },

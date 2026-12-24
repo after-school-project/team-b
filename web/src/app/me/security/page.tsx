@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { loadLoginId } from "@/auth/access";
-import { loadPasskeySettings } from "@/auth/passkeys";
+import { loadPasskeySettings, recentLoginRemaining } from "@/auth/passkeys";
 import { loginPathFor } from "@/auth/return-to";
 import type { ScreenSearchParams } from "@/auth/screen";
 import { getLoginSession } from "@/auth/server";
@@ -38,7 +38,7 @@ export default async function SecurityPage({ searchParams }: { searchParams: Pro
           <p className={styles.loginId}>{username}</p>
           <p className={styles.help}>ログインIDは学校が発行しています。変更はできません。</p>
         </Card>
-        <SecuritySections username={username} settings={settings} />
+        <SecuritySections username={username} settings={settings} recentLoginRemaining={recentLoginRemaining(settings)} />
       </div>
     </AppShell>
   );

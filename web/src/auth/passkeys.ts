@@ -44,6 +44,11 @@ export async function loadPasskeySettings(reader: AccessReader, login: LoginSess
   };
 }
 
+/** 画面（GE-07）に渡す、10分の期限までの残り（ミリ秒）。過ぎていれば null。 */
+export function recentLoginRemaining({ recentLoginExpiresAt }: PasskeySettings): number | null {
+  return recentLoginExpiresAt === null ? null : Date.parse(recentLoginExpiresAt) - Date.now();
+}
+
 export async function getPasskeySettings(login: LoginSession): Promise<PasskeySettings> {
   return loadPasskeySettings(await database(), login);
 }

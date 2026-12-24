@@ -74,6 +74,7 @@ type PasswordChange = {
  *
  * パスキーでログインしてから10分以内なら、現在のパスワードを省略できる（TECH-10）。本人の確認は済んでいるため、省略したときは
  * 回数制限を適用しない。パスワードを忘れて失敗を重ねた本人が、パスキーでログインしても変更できなくなるのを防ぐ。
+ * 失敗回数は、変更が確定した後にだけ数え直す。
  */
 export async function changePassword({ actor, request, currentPassword, newPassword }: PasswordChange) {
   const { userId, sessionId } = actor;
@@ -104,8 +105,8 @@ export async function changePassword({ actor, request, currentPassword, newPassw
   if (!receipt && !currentPassword && !verifiedByPasskey) throw currentPasswordError("required");
   const replacement = receipt ? null : await preparePassword(credential?.password, currentPassword || null, newPassword);
 
-  // 本人を確認できたので、失敗回数を数え直す。
-  if (replacement) await attempts.clear();
+  // 現在のパスワードを確認できたので、ログインに成功したときと同じく、失敗回数を数え直す。
+  if (replacement && currentPassword) await attempts.clear();
   if (replacement?.same) throw newPasswordError("same_as_current");
 
   const result = await commitMutation(db, {
@@ -143,6 +144,8 @@ export async function changePassword({ actor, request, currentPassword, newPassw
   });
   // 再送の内容が一致したら、確保した1回分だけを戻す。最初の変更より後の失敗は、再送で消さない。
   if (!replacement) await attempts.release();
+  // パスワードを照合していないときは、変更できた場合だけ数え直す。再送では、変更より後の失敗を消さない。
+  if (verifiedByPasskey && !result.replayed) await attempts.clear();
   return result;
 }
 

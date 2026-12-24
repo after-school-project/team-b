@@ -8,7 +8,10 @@ const options: PasskeyReply = { verifying: false, status: 200 };
 const verification = (status: number | null): PasskeyReply => ({ verifying: true, status });
 const failure = (code?: string) => ({ data: null, error: { code } });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 
 describe("パスキーでのログインの結果", () => {
   it("サーバーが認めたときだけログインとみなす", () => {
@@ -66,6 +69,8 @@ describe("パスキーの登録の結果", () => {
   });
 
   it("設定の取得のURLに、パスキーの名前を付けない", async () => {
+    // 公式クライアントは、Node.js では環境変数の値を接続先に使う（ブラウザーでは、開いているページ）。
+    vi.stubEnv("BETTER_AUTH_URL", undefined);
     const urls: string[] = [];
     vi.stubGlobal("window", { location: { origin: "https://school.example" } });
     vi.stubGlobal("fetch", async (url: URL) => {

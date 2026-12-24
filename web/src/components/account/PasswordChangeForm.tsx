@@ -56,6 +56,10 @@ export function PasswordChangeForm({
   const focusedError = useFocusedFieldError();
   /** 変更できたか確認できない送信の内容と再送キー。変更が確定したら消す。 */
   const unconfirmed = useRef(new Map<string, string>());
+  /** 現在のパスワードなしで送り、変更できたか確認できていない新しいパスワード。 */
+  const [unconfirmedPassword, setUnconfirmedPassword] = useState<string | null>(null);
+  // 同じ内容で送り直せば結果を確認できるため、その間は10分を過ぎても現在のパスワードの欄を出さない。
+  const asksCurrentPassword = currentPasswordRequired && input.newPassword !== unconfirmedPassword;
   const locked = sending || disabled;
 
   function update(field: keyof PasswordInput, value: string) {
@@ -70,7 +74,10 @@ export function PasswordChangeForm({
     flushSync(() => {
       setSending(false);
       setErrors(found);
-      if (found.currentPassword && !currentPasswordRequired) onCurrentPasswordRequired?.();
+      if (found.currentPassword) {
+        setUnconfirmedPassword(null);
+        if (!currentPasswordRequired) onCurrentPasswordRequired?.();
+      }
       setNotice(first ? { message: "入力内容を確認してください。" } : null);
       focusedError.update(inputId, first && found[first]);
     });
@@ -101,7 +108,7 @@ export function PasswordChangeForm({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (inFlight.current || disabled) return;
-    const found = validatePasswordInput(input, username, currentPasswordRequired);
+    const found = validatePasswordInput(input, username, asksCurrentPassword);
     if (Object.keys(found).length > 0) {
       showErrors(found);
       return;
@@ -115,15 +122,17 @@ export function PasswordChangeForm({
     focusedError.update();
     try {
       const outcome = await send(JSON.stringify({
-        ...(currentPasswordRequired && { currentPassword: input.currentPassword }), newPassword: input.newPassword,
+        ...(asksCurrentPassword && { currentPassword: input.currentPassword }), newPassword: input.newPassword,
       }));
       switch (outcome.kind) {
         case "changed":
           setInput(empty);
+          setUnconfirmedPassword(null);
           setFieldsKey((current) => current + 1);
           onChanged();
           break;
         case "unconfirmed":
+          if (!asksCurrentPassword) setUnconfirmedPassword(input.newPassword);
           setNotice({
             message: `変更できたか確認できませんでした。入力を変えずにもう一度「${submitLabel}」を押すと、同じ変更として確認します。`,
           });
@@ -177,7 +186,7 @@ export function PasswordChangeForm({
       ) : null}
       {/* パスワード管理ソフトが、どのログインIDのパスワードかを判別するための欄。表示も読み上げもしない。 */}
       <input type="text" name="username" autoComplete="username" value={username} readOnly hidden />
-      {currentPasswordRequired ? row("currentPassword", "現在のパスワード", "current-password") : (
+      {asksCurrentPassword ? row("currentPassword", "現在のパスワード", "current-password") : (
         <p className={styles.verified}>パスキーで確認済みのため、現在のパスワードは不要です。</p>
       )}
       {row("newPassword", "新しいパスワード", "new-password", newPasswordHint)}

@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useRef, useState, type ComponentProps, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { useId, useRef, useState, type ComponentProps, type FormEvent, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { OutcomeAlert, type OutcomeAlertMessage } from "@/app/admin/outcome-alert";
 import { outcomeMessage, submitOutcome } from "@/app/admin/submit-outcome";
@@ -24,6 +25,8 @@ type Exclusive = {
 };
 
 type PasskeySectionProps = Exclusive & {
+  /** 使っていた操作がなくなったときに、フォーカスを移す見出し。 */
+  headingRef: RefObject<HTMLHeadingElement | null>;
   passkeys: Passkey[];
   /** ブラウザーが対応しているか。分かるまでは null。 */
   supported: boolean | null;
@@ -58,9 +61,10 @@ function registrationMessage(
 
 /** パスキーの一覧・登録・削除（GE-07。docs/DESIGN.md §9.24）。 */
 export function PasskeySection({
-  passkeys, supported, recentLogin, relogin, onRegistered, onDeleted, onLoginExpired, ...exclusive
+  headingRef, passkeys, supported, recentLogin, relogin, onRegistered, onDeleted, onLoginExpired, ...exclusive
 }: PasskeySectionProps) {
-  const heading = useRef<HTMLHeadingElement>(null);
+  // 一覧はこの画面で更新する。ほかの画面から「戻る」で戻ったときに、変更前の一覧が再利用されないよう、変更の後に読み直す。
+  const router = useRouter();
   const [status, setStatus] = useState("");
   const [alert, setAlert] = useState<OutcomeAlertMessage | null>(null);
 
@@ -74,7 +78,7 @@ export function PasskeySection({
 
   return (
     <Card as="section" stack aria-labelledby="passkey-title">
-      <SectionHeading id="passkey-title" ref={heading} tabIndex={-1} className={styles.focusTarget}>パスキー</SectionHeading>
+      <SectionHeading id="passkey-title" ref={headingRef} tabIndex={-1} className={styles.focusTarget}>パスキー</SectionHeading>
       <p className={styles.help}>この端末の顔・指紋・PINなどでログインできます。学校の共用PCには登録しないでください。</p>
       <p className={styles.status} role="status" aria-live="polite">
         {status ? <><CheckIcon size={18} />{status}</> : null}
@@ -90,7 +94,8 @@ export function PasskeySection({
                   onDeleted(passkey.id);
                   setStatus(`「${passkey.name}」を削除しました。`);
                 });
-                heading.current?.focus();
+                headingRef.current?.focus();
+                router.refresh();
               }} />
           ))}
         </ul>
@@ -117,7 +122,8 @@ export function PasskeySection({
                 setStatus(`「${name}」を登録しました。次からは「パスキーでログイン」を使えます。`);
               });
               // 10件に達すると、フォームがなくなる。
-              if (passkeys.length + 1 >= maxPasskeys) heading.current?.focus();
+              if (passkeys.length + 1 >= maxPasskeys) headingRef.current?.focus();
+              router.refresh();
               return;
             case "cancelled":
               return;

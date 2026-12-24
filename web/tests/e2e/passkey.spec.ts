@@ -282,6 +282,117 @@ test("ログインから10分を過ぎると登録できず、ログインし直
   await page.context().close();
 });
 
+test("画面を開いたまま10分を過ぎると、入力を残したまま表示を切り替える", async ({ browser, baseURL }) => {
+  const username = "e2e_password_passkey_open";
+  const password = randomPassword();
+  await preparePasswordUser(username, password, false);
+  const { page } = await openPasskeyPage(browser, baseURL!);
+  await page.clock.install();
+  await openSecurity(page, username, password);
+  await register(page, "1台目");
+
+  // 登録のフォームは、案内に置き換わる。入力中だったときは、見出しへフォーカスを移す。
+  await page.getByLabel(/^パスキーの名前/).fill("2台目");
+  await page.clock.fastForward("09:00");
+  await expect(page.getByLabel(/^パスキーの名前/)).toBeFocused();
+  await page.clock.fastForward("01:00");
+  await expect(passkeySection(page).getByText("登録するには、もう一度ログインしてください。")).toBeVisible();
+  await expect(page.getByRole("button", { name: "パスキーを登録" })).toHaveCount(0);
+  await expect(passkeySection(page).getByRole("heading", { level: 2, name: "パスキー" })).toBeFocused();
+
+  // ログインし直す。端末の時計はサーバーより10分進んでいるが、期限は過ぎていない。
+  await logOut(page);
+  await page.goto("/login?returnTo=%2Fme%2Fsecurity");
+  await passkeyLogin(page).click();
+  const section = passwordSection(page);
+  await expect(section.getByText(verified)).toBeVisible();
+  await expect(page.getByRole("button", { name: "パスキーを登録" })).toBeVisible();
+
+  // タイマーが止まっていても（スリープなど）、タブに戻ったときに切り替わる。入力とフォーカスは残る。
+  const newPassword = section.getByLabel(/^新しいパスワード(?!（確認）)/);
+  await fillSecret(newPassword, randomPassword());
+  await page.clock.setSystemTime(Date.now() + 21 * 60_000);
+  await expect(section.getByText(verified)).toBeVisible();
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(section.getByLabel(/^現在のパスワード/)).toBeVisible();
+  await expect(section.getByText(verified)).toHaveCount(0);
+  await expect(newPassword).toBeFocused();
+  expect(await newPassword.evaluate((input: HTMLInputElement) => input.value.length > 0)).toBe(true);
+  await page.context().close();
+});
+
+test("ほかの画面から「戻る」で戻っても、最新の一覧を示し、10分の期限を数え直さない", async ({ browser, baseURL }) => {
+  const username = "e2e_password_passkey_back";
+  const password = randomPassword();
+  await preparePasswordUser(username, password, false);
+  const { page } = await openPasskeyPage(browser, baseURL!);
+  await page.clock.install();
+  await openSecurity(page, username, password);
+  /** 変更の後の読み直しを待ってから、ホームへ移って戻る。 */
+  async function leaveAndReturn(change: () => Promise<void>, whileAway = async () => {}) {
+    const reloaded = page.waitForResponse((response) => response.request().method() === "GET" &&
+      new URL(response.url()).pathname === "/me/security" && response.request().headers().rsc !== undefined);
+    await change();
+    await (await reloaded).finished();
+    await page.getByRole("link", { name: "ホーム" }).first().click();
+    await expect(page).toHaveURL("/");
+    await whileAway();
+    await page.goBack();
+    await expect(page).toHaveURL("/me/security");
+  }
+
+  await leaveAndReturn(() => register(page, "端末"));
+  await expect(rows(page)).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "パスキーを登録" })).toBeVisible();
+
+  await leaveAndReturn(async () => {
+    await page.getByRole("button", { name: "「端末」を削除" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "削除する" }).click();
+    await expect(rows(page)).toHaveCount(0);
+  }, () => page.clock.fastForward("10:00"));
+  await expect(passkeySection(page).getByText("登録するには、もう一度ログインしてください。")).toBeVisible();
+  await expect(rows(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "パスキーを登録" })).toHaveCount(0);
+  await page.context().close();
+});
+
+test("変更できたか確認できないまま10分を過ぎても、入力を変えずに送り直して確認できる", async ({ browser, baseURL }) => {
+  const username = "e2e_password_passkey_lost";
+  const [old, chosen] = [randomPassword(), randomPassword()];
+  await preparePasswordUser(username, old, false);
+  const { page } = await openPasskeyPage(browser, baseURL!);
+  await page.clock.install();
+  await openSecurity(page, username, old);
+  await register(page, "端末");
+  await logOut(page);
+  await page.goto("/login?returnTo=%2Fme%2Fsecurity");
+  await passkeyLogin(page).click();
+
+  // サーバーでは変更できたが、応答が届かない。
+  await page.route("**/api/v1/me/password", async (route) => {
+    await route.fetch({ url: baseURL + "/api/v1/me/password", headers: await route.request().allHeaders() });
+    await route.abort();
+  }, { times: 1 });
+  const section = passwordSection(page);
+  await fillSecret(section.getByLabel(/^新しいパスワード(?!（確認）)/), chosen);
+  await fillSecret(section.getByLabel(/^新しいパスワード（確認）/), chosen);
+  await page.getByRole("button", { name: "変更する" }).click();
+  await expect(section.getByRole("alert")).toContainText("変更できたか確認できませんでした。");
+
+  await ageSessions(username, "10 minutes");
+  await page.clock.fastForward("10:00");
+  await expect(passkeySection(page).getByText("登録するには、もう一度ログインしてください。")).toBeVisible();
+  await expect(section.getByLabel(/^現在のパスワード/)).toHaveCount(0);
+  await page.getByRole("button", { name: "変更する" }).click();
+  await expect(section.getByRole("status")).toContainText("パスワードを変更しました。");
+  await expect(section.getByLabel(/^現在のパスワード/)).toBeVisible();
+  await logOut(page);
+  await page.goto("/login");
+  await logIn(page, username, chosen);
+  await expect(page).toHaveURL("/");
+  await page.context().close();
+});
+
 test("学校管理者が設定用リンクを発行し直すと、登録済みのパスキーでログインできない", async ({ browser, page: admin, baseURL }) => {
   const username = "e2e_password_passkey_reset";
   const password = randomPassword();
