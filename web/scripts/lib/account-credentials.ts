@@ -5,8 +5,6 @@ import { Client } from "pg";
 import { requireManagementRole } from "./database-management";
 import { managementDatabaseConfig } from "./management-config";
 
-export const schoolUsernamePattern = /^[a-z0-9_]{3,30}$/;
-
 type Transaction = Parameters<Parameters<ReturnType<typeof drizzle>["transaction"]>[0]>[0];
 
 export async function withAccountCredentials(

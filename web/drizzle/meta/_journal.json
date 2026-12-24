@@ -43,6 +43,13 @@
       "when": 1798035687449,
       "tag": "0005_password-change-required",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798049960045,
+      "tag": "0006_password-setup-links",
+      "breakpoints": true
     }
   ]
 }

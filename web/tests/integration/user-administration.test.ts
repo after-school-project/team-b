@@ -216,6 +216,29 @@ it("AC-02 管理対象の検索・件数・詳細は非公開情報を使わず�
     ["userId", "privateRealName", "schoolReference", "email", "emailVerified", "verificationNote"].sort());
 });
 
+it("#170 AC-12 ログインIDでの検索・件数・詳細の表示は、学校管理者だけに限る", async () => {
+  const search = async (actor: string, q: string) =>
+    (await snapshot(await users(request(actor, `${usersPath}?q=${encodeURIComponent(q)}`), undefined))).body;
+  const found = await search(school, student);
+  expect(found.data.items).toEqual([expect.objectContaining({ userId: id(student) })]);
+  expect(found.meta.page.totalCount).toBe(1);
+  // 一覧の項目には、学校管理者にもログインIDを含めない。
+  expect(JSON.stringify(found.data)).not.toContain(student);
+  expect((await search(school, "POC_S")).meta.page.totalCount).toBeGreaterThan(1);
+  for (const q of [student, "poc_"]) {
+    expect(await search(manager, q)).toMatchObject({ data: { items: [] }, meta: { page: { totalCount: 0 } } });
+  }
+
+  const read = async (actor: string, target: string) =>
+    (await snapshot(await detail(request(actor, `${usersPath}/${id(target)}`), params({ userId: id(target) })))).body.data;
+  expect(await read(school, student)).toMatchObject({ username: student, capabilities: { canResetPassword: true } });
+  // 学校管理者のパスワードは、画面からは再発行できない。
+  expect(await read(school, school)).toMatchObject({ username: school, capabilities: { canResetPassword: false } });
+  const seenByAppManager = await read(manager, student);
+  expect(seenByAppManager).not.toHaveProperty("username");
+  expect(seenByAppManager.capabilities.canResetPassword).toBe(false);
+});
+
 it("AC-03 / SEC-22 学校管理者は理由付きでアプリ管理者を停止・解除し、既存セッションと担当案件に反映する", async () => {
   const assigned = await accountCase(student, manager, false, "profile");
   const source = await accountCase(manager, school, true);

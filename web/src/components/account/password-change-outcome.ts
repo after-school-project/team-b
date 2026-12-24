@@ -12,14 +12,25 @@ export function validatePasswordInput(input: PasswordInput, username: string): P
   const errors: PasswordFieldErrors = {};
   if (!input.currentPassword) errors.currentPassword = currentPasswordErrors.required;
 
-  const length = passwordLengthError(input.newPassword);
-  if (!input.newPassword) errors.newPassword = "新しいパスワードを入力してください。";
-  else if (length) errors.newPassword = newPasswordErrors[length];
-  else if (containsUsername(input.newPassword, username)) errors.newPassword = newPasswordErrors.contains_username;
-  else if (isSamePassword(input.newPassword, input.currentPassword)) errors.newPassword = newPasswordErrors.same_as_current;
+  Object.assign(errors, validateNewPassword(input, username));
+  if (!errors.newPassword && isSamePassword(input.newPassword, input.currentPassword)) {
+    errors.newPassword = newPasswordErrors.same_as_current;
+  }
+  return errors;
+}
 
-  if (!input.confirmation) errors.confirmation = "確認のため、新しいパスワードをもう一度入力してください。";
-  else if (input.confirmation !== input.newPassword) errors.confirmation = "新しいパスワードと一致していません。";
+/** 新しいパスワードと確認の欄の誤り。パスワードの設定（AU-06）と共通。 */
+export function validateNewPassword(
+  { newPassword, confirmation }: Pick<PasswordInput, "newPassword" | "confirmation">, username: string,
+): Pick<PasswordFieldErrors, "newPassword" | "confirmation"> {
+  const errors: Pick<PasswordFieldErrors, "newPassword" | "confirmation"> = {};
+  const length = passwordLengthError(newPassword);
+  if (!newPassword) errors.newPassword = "新しいパスワードを入力してください。";
+  else if (length) errors.newPassword = newPasswordErrors[length];
+  else if (containsUsername(newPassword, username)) errors.newPassword = newPasswordErrors.contains_username;
+
+  if (!confirmation) errors.confirmation = "確認のため、新しいパスワードをもう一度入力してください。";
+  else if (confirmation !== newPassword) errors.confirmation = "新しいパスワードと一致していません。";
   return errors;
 }
 
@@ -40,7 +51,7 @@ export function retryAfterMinutes(retryAfter: string | null): number {
   return seconds > 0 ? Math.ceil(seconds / 60) : 15;
 }
 
-function fieldErrors(body: unknown): PasswordFieldErrors {
+export function passwordFieldErrors(body: unknown): PasswordFieldErrors {
   const fields = (body as { error?: { fields?: unknown } } | null)?.error?.fields;
   const errors: PasswordFieldErrors = {};
   for (const field of Array.isArray(fields) ? fields as Array<{ path?: unknown; code?: unknown } | null> : []) {
@@ -62,7 +73,7 @@ export function passwordChangeOutcome(status: number, body: unknown, retryAfter:
   }
   if (status >= 500) return { kind: "unconfirmed" };
   if (status === 422) {
-    const errors = fieldErrors(body);
+    const errors = passwordFieldErrors(body);
     return Object.keys(errors).length > 0 ? { kind: "invalid", errors } : { kind: "failed" };
   }
   if (status === 429) return { kind: "limited", minutes: retryAfterMinutes(retryAfter) };

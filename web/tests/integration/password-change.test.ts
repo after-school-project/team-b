@@ -210,7 +210,11 @@ describe("パスワードの変更が必要な利用者", () => {
     // 業務APIのルートをすべて読み込み、追加された API も漏れなく確認する。
     type Handler = (request: Request, context: unknown) => Promise<Response>;
     const routes = import.meta.glob<Record<string, Handler>>("../../src/app/api/v1/**/route.ts");
-    const allowed = ["../../src/app/api/v1/me/route.ts", "../../src/app/api/v1/me/password/route.ts"];
+    // 設定用リンクのAPIは、ログイン中のセッションを使わないため対象外。
+    const allowed = [
+      "../../src/app/api/v1/me/route.ts", "../../src/app/api/v1/me/password/route.ts",
+      "../../src/app/api/v1/password-setup/route.ts", "../../src/app/api/v1/password-setup/check/route.ts",
+    ];
     const accepted: string[] = [];
     let refused = 0;
     for (const [file, load] of Object.entries(routes)) {

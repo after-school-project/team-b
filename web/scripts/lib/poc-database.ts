@@ -1,5 +1,15 @@
 import { randomUUID } from "node:crypto";
 import type { Client } from "pg";
+import { applicationTables } from "./database-management";
+
+/** スキーマの定義と同じ数のテーブルがあることを確認し、その数を返す。マイグレーションの適用漏れを公開前に見つける。 */
+export async function verifyTableCount(client: Client): Promise<number> {
+  const { rows: [{ count }] } = await client.query<{ count: number }>(
+    "SELECT count(*)::int AS count FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'",
+  );
+  if (count !== applicationTables.length) throw new Error("schema_mismatch");
+  return count;
+}
 
 // 専用の接続上で実行する。業務テーブル・既存データ・認証セッションには書き込まない。
 export async function verifyDatabaseRoundTrip(client: Client): Promise<void> {

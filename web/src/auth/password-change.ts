@@ -41,7 +41,7 @@ export async function requirePasswordChangeActor(headers: Headers): Promise<Pass
   return actor;
 }
 
-function newPasswordError(code: NewPasswordErrorCode): ApiError {
+export function newPasswordError(code: NewPasswordErrorCode): ApiError {
   return new ApiError("VALIDATION_FAILED", { fields: [{ path: "newPassword", code, message: newPasswordErrors[code] }] });
 }
 

@@ -36,7 +36,7 @@ docker compose exec app cat .seed/accounts.json
 ```
 
 PostgreSQL のデータと開発用パスワードは名前付きボリュームに保存されます。通常の再起動では既存アカウント・権限・パスワードが維持されます。
-[http://localhost:3000/login](http://localhost:3000/login) から上記のアカウントでログインできます。
+[http://localhost:3000/login](http://localhost:3000/login) から上記のアカウントでログインできます。新しいアカウントは、`poc_school` の「ユーザー管理」→「アカウントを発行」から追加できます。
 パスワードは、画面共有・チャット・Issue・PRなどに載せないでください。
 
 ## デモ

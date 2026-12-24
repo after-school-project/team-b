@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { Client } from "pg";
 import { neonMigrationTarget } from "./lib/neon-migration";
-import { verifyApplicationRoundTrip, verifyDatabaseRoundTrip } from "./lib/poc-database";
+import { verifyApplicationRoundTrip, verifyDatabaseRoundTrip, verifyTableCount } from "./lib/poc-database";
 import { requireApplicationRole } from "../src/db/permissions";
 import { databaseConfig } from "../src/db/config";
 import { productionPocConfig, shouldVerifyProduction } from "./lib/poc-environment";
@@ -31,10 +31,7 @@ async function main() {
   try {
     await client.connect();
     phase = "tables";
-    const tables = await client.query<{ count: number }>(
-      "SELECT count(*)::int AS count FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'",
-    );
-    if (tables.rows[0].count !== 34) throw new Error("schema_mismatch");
+    const tableCount = await verifyTableCount(client);
     if (databaseOnly) {
       phase = "migrations";
       const migrations = await client.query<{ count: number }>("SELECT count(*)::int AS count FROM drizzle.__drizzle_migrations");
@@ -51,7 +48,7 @@ async function main() {
       phase = "round-trip";
       await verifyApplicationRoundTrip(client);
     }
-    console.info("PoC DB確認成功: TLS有効、34テーブル、書き込み・読み取り・後片付け成功。");
+    console.info(`PoC DB確認成功: TLS有効、${tableCount}テーブル、書き込み・読み取り・後片付け成功。`);
     if (databaseOnly) console.info("ローカルから管理用接続を確認しました。Vercel上のアプリ用接続・認証設定は別途確認が必要です。");
   } catch {
     // ドライバー例外には接続先・SQL・秘密値が含まれる可能性がある。

@@ -20,14 +20,18 @@ const version = z.number().int().positive();
 const visibilityFields = { publicationState: z.enum(["public", "hidden"]), version };
 const graduationRole = z.enum(["student", "alumni"]);
 const graduationFields = { baseRole: graduationRole, isGraduating: z.boolean(), version, batchId: z.uuid() };
+/** 発行・一括再発行の番号（一括処理ID）。利用者ごとの再発行と開発担当のコマンドでは記録しない。 */
+const accountBatchFields = { batchId: z.uuid() };
 const accountFields = { accountStatus: z.enum(["active", "suspended"]), version };
 const appManagerFields = { appManager: z.boolean(), version };
 const caseStatus = z.enum(["unhandled", "in_progress", "closed"]);
 
 /** 操作ごとの対象の種類と、before/after に入れてよい項目とその値。 */
 export const auditOperations = {
-  "account.issued": { targetType: "user", fields: {} },
-  "account.password_reset": { targetType: "user", fields: {} },
+  "account.issued": { targetType: "user", fields: accountBatchFields },
+  "account.password_reset": { targetType: "user", fields: accountBatchFields },
+  /** 設定用リンクによるパスワードの設定（API-SET-02）。操作者はリンクの対象の利用者とする。リンクもトークンも記録しない。 */
+  "account.password_setup": { targetType: "user", fields: {} },
   /** 本人によるパスワードの変更（API-COM-03）。パスワードやハッシュは記録しない。 */
   "account.password_changed": { targetType: "user", fields: {} },
   "account.suspended": { targetType: "user", fields: accountFields },

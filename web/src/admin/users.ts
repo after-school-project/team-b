@@ -13,14 +13,15 @@ export const readyAdminUser = and(
   eq(communityUsers.provisioningStatus, "ready"), eq(communityUsers.eligibilityStatus, "verified"),
 )!;
 
-const displayName = sql<string | null>`case when ${communityUsers.profileState} = 'public' then ${profileRevisions.displayName} end`;
+/** 管理画面に出す表示名。プロフィール非表示中は、審査前の表示名を返さず null にする。 */
+export const displayName = sql<string | null>`case when ${communityUsers.profileState} = 'public' then ${profileRevisions.displayName} end`;
 
 function userSource(reader: AccessReader) {
   return reader.select({
     userId: communityUsers.userId, displayName, baseRole: communityUsers.baseRole, isGraduating: communityUsers.isGraduating,
     accountStatus: communityUsers.accountStatus, profileState: communityUsers.profileState,
     schoolManager: communityUsers.schoolManager, appManager: communityUsers.appManager, version: communityUsers.version,
-  }).from(communityUsers).innerJoin(profiles, eq(profiles.userId, communityUsers.userId))
+  }).from(communityUsers).innerJoin(user, eq(user.id, communityUsers.userId)).innerJoin(profiles, eq(profiles.userId, communityUsers.userId))
     .innerJoin(profileRevisions, and(eq(profileRevisions.id, profiles.currentRevisionId), eq(profileRevisions.userId, profiles.userId)));
 }
 
@@ -63,7 +64,11 @@ export async function listAdminUsers(
   return queryListPage({
     authorized: readyAdminUser,
     filters: and(
-      q === undefined ? undefined : or(ilike(displayName, containing(q)), ilike(communityUsers.userId, containing(q))),
+      q === undefined ? undefined : or(
+        ilike(displayName, containing(q)), ilike(communityUsers.userId, containing(q)),
+        // アプリ管理者には、件数やページ送りからもログインIDを推測できないようにする。
+        hasAdminScope(viewer, "school") ? ilike(user.username, containing(q)) : undefined,
+      ),
       baseRole === undefined ? undefined : eq(communityUsers.baseRole, baseRole),
       accountStatus === undefined ? undefined : eq(communityUsers.accountStatus, accountStatus),
       managerRole === undefined ? undefined : roleFilters[managerRole],
@@ -98,12 +103,15 @@ export async function loadAdminUser(reader: AccessReader, viewer: Viewer, userId
   }).from(accountRestrictions).where(and(eq(accountRestrictions.userId, userId), eq(accountRestrictions.action, "suspend")))
     .orderBy(desc(accountRestrictions.createdAt), desc(accountRestrictions.id)).limit(1) : [];
   const school = hasAdminScope(viewer, "school");
+  // ログインIDは学校管理者にだけ返す。
+  const [login] = school ? await reader.select({ username: user.username }).from(user).where(eq(user.id, userId)) : [];
   return {
-    ...summary,
+    ...summary, ...login,
     capabilities: {
       canSuspend: canManage && !suspended, canResume: canManage && suspended,
       canHideProfile: canManage && row.profileState === "public",
       canChangeAppManager: school && !row.schoolManager, canViewIdentity: school,
+      canResetPassword: school && !row.schoolManager,
     },
     suspensionReason: reason ?? null,
   };

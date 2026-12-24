@@ -16,7 +16,7 @@ export const { GET, HEAD, OPTIONS, POST, PUT, DELETE, PATCH } = defineApiRoute({
 
 - `Allow` には対象ルートで定義した業務メソッドが入ります。Next.jsが対応する7メソッドが業務APIの405の適用範囲です。`HEAD` のHTTP応答には本文が付きません。
 - `parsePathParams` にNext.jsのデコード済みパス変数とIDのスキーマを渡します。クエリーは `parseQuery` で検証します。
-- 更新のOrigin、Content-Type、再送キーはRoute Handlerの共通処理が確認します。確認の順序は[ログイン後の業務API](#ログイン後の業務api)を参照してください。本文は `readJson` で読み、入れ子の各オブジェクトに `z.strictObject` を使います。DB保存と再送照合には、検証・正規化した値を渡します。`isoDateTime` はISO 8601の入力をUTCへ正規化します。
+- 更新のOrigin、Content-Type、再送キーはRoute Handlerの共通処理が確認します。確認の順序は[ログイン後の業務API](#ログイン後の業務api)を参照してください。本文は `readJson` で読み、入れ子の各オブジェクトに `z.strictObject` を使います。本文の上限は128 KiBです。API設計書が別の上限を定めるAPI（アカウントの発行）だけ、`maxBytes` を渡します。DB保存と再送照合には、検証・正規化した値を渡します。`isoDateTime` はISO 8601の入力をUTCへ正規化します。
 - タイトルと本文には `title`・`longText`・`shortText` を使います。NUL（U+0000）や単独のUTF-16サロゲートを含む値には、該当フィールドを示す422を返します。
 - Q&Aの本文（制限Markdown）には、`longText`・`shortText` の代わりに [`longMarkdown`・`shortMarkdown`](../../web/src/markdown/input.ts) を使います。生HTML、HTTP／HTTPS以外のURL、画像、[上限](../../web/src/markdown/restricted-markdown.ts)（入れ子・行数・記号の数など）の超過を、`markdown_html`・`markdown_url`・`markdown_image`・`markdown_too_complex` の422で拒否します。表示には [`RestrictedMarkdown`](../../web/src/components/markdown/RestrictedMarkdown.tsx) を使い、`headingLevel` を画面の見出し階層に合わせます。上限は、解析器のスタック溢れと長い処理を防ぐためのものです。ほかの方法で本文を解析・描画しないでください。
 - 項目ごとに決めた案内を返す場合は、Zodの検証で `params: { fieldError: { code, message } }` を渡します。`message` は固定の文言にし、送信された値を含めません。

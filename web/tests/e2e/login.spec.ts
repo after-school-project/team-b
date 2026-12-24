@@ -56,11 +56,15 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
-const contactNotice = "パスワードを忘れた場合やログインできない場合は、開発担当へ連絡してください。";
+const forgotten = "パスワードを忘れた場合";
+const contactNotice = "学校の窓口で本人確認を受けてください。新しいパスワードを自分で決めるための「設定用リンク」を受け取れます。";
 
-test("再発行の連絡先案内をフォームと停止時の案内の両方に表示する", async ({ page }) => {
+test("忘れた場合の案内を、フォームと停止時の案内の両方で開ける", async ({ page }) => {
   await mockSuccessfulSignIn(page, { status: 200, body: suspendedBody });
   await page.goto("/login");
+  await expect(page.getByText(contactNotice)).toBeHidden();
+  await page.getByText(forgotten, { exact: true }).focus();
+  await page.keyboard.press("Enter");
   await expect(page.getByText(contactNotice)).toBeVisible();
 
   await submitValidCredentials(page);
