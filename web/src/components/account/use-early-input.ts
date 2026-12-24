@@ -35,6 +35,7 @@ export function useEarlyInput<Name extends string>(names: readonly Name[], adopt
 
 /**
  * textarea の値を持つ state。`id` は textarea の ID。画面が動き始めるときは、欄に入っている値から始める。`useEarlyInput` と一緒に使う。
+ * 値を state で持たないフォームでは、最初の値だけを `defaultValue` に渡す（この場合は `useEarlyInput` は不要）。
  *
  * 空でない初期値を持つ textarea だけは、動き始める処理の中で React が state の値を書き込むため、`useEarlyInput` で読む前に入力が消える。
  * 後から値を戻しても、日本語の変換中の状態とカーソルの位置は戻らない。最初の描画から欄と同じ値にして、書き換えが起きないようにする。

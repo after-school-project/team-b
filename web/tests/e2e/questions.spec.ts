@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { createQuestions, removeQuestions } from "./database";
 import { expectErrorAnnouncedOnEnter, expectErrorAtFocus, recordFieldFocus } from "./dialog";
+import { holdScripts } from "./hydration";
+import { composeText } from "./ime";
 import { canonicalOrigin, signIn } from "./session";
 
 /**
@@ -93,20 +95,79 @@ test("AC-03・AC-04 モバイルで質問を投稿・編集し、競合時に入
     try {
       await otherTab.goto(page.url());
       await otherTab.getByRole("textbox", { name: "タイトル" }).fill("先に保存した質問");
+      await otherTab.getByRole("textbox", { name: "本文" }).fill(`先に保存した本文\n\n${marker}`);
       await otherTab.getByRole("button", { name: "保存する" }).click();
       await expect(otherTab.getByRole("heading", { name: "先に保存した質問" })).toBeVisible();
     } finally {
       await otherTab.close();
     }
     await title.fill("保存前の入力");
+    await body.fill("保存前の本文");
     await page.getByRole("button", { name: "保存する" }).click();
     await expect(page.getByRole("main").getByRole("alert")).toContainText("質問が更新されています");
     await expect(title).toHaveValue("保存前の入力");
+    await expect(body).toHaveValue("保存前の本文");
     await page.getByRole("button", { name: "最新の内容を読み込む" }).click();
     await expect(title).toHaveValue("先に保存した質問");
+    await expect(body).toHaveValue(`先に保存した本文\n\n${marker}`);
   } finally {
     await removeQuestions(marker, "poc_s001");
   }
+});
+
+test("編集画面が動き始める前に書き換えた値とカーソルの位置を保ち、続きをキーボードで入力して保存できる", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const [id] = await createQuestions(marker, [{ title: "早い編集", body: "元の本文" }]);
+  await signIn(page, baseURL!, "poc_s001");
+  const origin = canonicalOrigin ?? new URL(baseURL!).origin;
+  await page.route(/\/api\/v1\/questions\/[^/?]+$/, async (route) => {
+    if (route.request().method() === "GET") return route.continue();
+    await route.fulfill({ response: await route.fetch({ headers: { ...await route.request().allHeaders(), origin } }) });
+  });
+  const startScripts = await holdScripts(page);
+  await page.goto(`/questions/${id}/edit`, { waitUntil: "commit" });
+  const title = page.getByRole("textbox", { name: /タイトル/ });
+  const category = page.getByRole("combobox", { name: /カテゴリー/ });
+  const body = page.getByRole("textbox", { name: /本文/ });
+  const original = `元の本文\n\n${marker}`;
+  await expect(body).toHaveValue(original);
+  await title.fill("早い編集（更新）");
+  await category.selectOption("career");
+  await body.focus();
+  await page.keyboard.press("Control+Home");
+  await page.keyboard.type("変更した");
+
+  await startScripts();
+  await expect(body).toBeFocused();
+  await page.keyboard.type("、");
+  await expect(body).toHaveValue(`変更した、${original}`);
+  // 入力の誤りで描画し直した後も、書き換えた値が残る。
+  await title.fill("");
+  await title.press("Enter");
+  await expect(page.getByText("入力内容を確認してください。")).toBeVisible();
+  await expect(category).toHaveValue("career");
+  await expect(body).toHaveValue(`変更した、${original}`);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+
+  await title.fill("早い編集（更新）");
+  await title.press("Enter");
+  await expect(page).toHaveURL(`/questions/${id}`);
+  await expect(page.getByRole("heading", { level: 1, name: "早い編集（更新）" })).toBeVisible();
+  await expect(page.getByText("変更した、元の本文")).toBeVisible();
+});
+
+test("日本語の変換中に編集画面が動き始めても、変換を続けられ、入力が重複しない", async ({ page, baseURL }) => {
+  const [id] = await createQuestions(marker, [{ title: "変換中の編集", body: "元の本文" }]);
+  await signIn(page, baseURL!, "poc_s001");
+  const startScripts = await holdScripts(page);
+  await page.goto(`/questions/${id}/edit`, { waitUntil: "commit" });
+  const body = page.getByRole("textbox", { name: /本文/ });
+  await body.focus();
+  await page.keyboard.press("Control+Home");
+  const commit = await composeText(page, "へん");
+  await startScripts();
+  await commit("変");
+  await expect(body).toHaveValue(`変元の本文\n\n${marker}`);
 });
 
 test("入力の誤りがあるときは、エラーを関連付けてから最初の誤りの欄へフォーカスを移す", async ({ page, baseURL }) => {
