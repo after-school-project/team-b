@@ -10,6 +10,7 @@ import {
 } from "./password-change-outcome";
 import styles from "./PasswordChangeForm.module.css";
 import { PasswordField } from "./PasswordField";
+import { useEarlyInput } from "./use-early-input";
 
 const empty: PasswordInput = { currentPassword: "", newPassword: "", confirmation: "" };
 const fieldOrder = ["currentPassword", "newPassword", "confirmation"] as const;
@@ -61,6 +62,7 @@ export function PasswordChangeForm({
   // 同じ内容で送り直せば結果を確認できるため、その間は10分を過ぎても現在のパスワードの欄を出さない。
   const asksCurrentPassword = currentPasswordRequired && input.newPassword !== unconfirmedPassword;
   const locked = sending || disabled;
+  const form = useEarlyInput(fieldOrder, update);
 
   function update(field: keyof PasswordInput, value: string) {
     setInput((current) => ({ ...current, [field]: value }));
@@ -172,7 +174,7 @@ export function PasswordChangeForm({
 
   return (
     // method="post": JavaScript が動く前に送信されても、パスワードを URL に含めない。
-    <form className={styles.form} method="post" onSubmit={submit} noValidate aria-labelledby={labelledBy}>
+    <form ref={form} className={styles.form} method="post" onSubmit={submit} noValidate aria-labelledby={labelledBy}>
       {notice ? (
         <div key={focusedError.attempt} className={styles.formError} role="alert">
           <p>

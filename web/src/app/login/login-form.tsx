@@ -8,6 +8,7 @@ import { passwordLengthError } from "@/auth/password-rules";
 import { PasswordChangeForm } from "@/components/account/PasswordChangeForm";
 import { PasswordInputRow } from "@/components/account/PasswordInputRow";
 import { retryAfterMinutes } from "@/components/account/password-change-outcome";
+import { useEarlyInput } from "@/components/account/use-early-input";
 import { Button, Field, FieldError, FieldLabel, TextInput } from "@/components/ui";
 import styles from "./page.module.css";
 
@@ -137,6 +138,10 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
   const authRequestInFlight = useRef(false);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const form = useEarlyInput(["username", "password"], (name, value) => {
+    if (name === "username") setUsername(value);
+    else setPassword(value);
+  });
   /** パスワードの欄を空にしたときに変え、欄を作り直して表示の切り替えも既定（非表示）に戻す。 */
   const [passwordFieldKey, setPasswordFieldKey] = useState(0);
   /** 仮パスワードの変更が必要な本人のログインID（`/me` の応答の値）。 */
@@ -472,7 +477,7 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
         </section>
       )}
       {/* method="post": JavaScript が動く前に送信されても、認証情報を URL に含めない。 */}
-      <form className={styles.form} method="post" onSubmit={submit} noValidate aria-labelledby="login-title">
+      <form ref={form} className={styles.form} method="post" onSubmit={submit} noValidate aria-labelledby="login-title">
         {fieldErrorCount > 1 && (
           <p className={styles.summary} role="alert">
             {fieldErrorCount}件の入力内容を確認してください。

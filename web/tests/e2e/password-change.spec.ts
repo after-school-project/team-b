@@ -1,5 +1,6 @@
 import { expect, type Browser, type Page } from "@playwright/test";
 import { preparePasswordUser } from "./database";
+import { holdScripts } from "./hydration";
 import { expectSecretValue, fillSecret, randomPassword, test } from "./secret";
 import { canonicalOrigin } from "./session";
 
@@ -177,6 +178,36 @@ test("誤りは欄ごとに示して最初の欄へ移り、入力を残す。�
   await expect(current(page)).toBeFocused();
   await expectSecretValue(next(page), chosen);
   await expectNoHorizontalOverflow(page);
+});
+
+test("画面が動き始める前に入力した値を保ち、ログインとパスワードの変更ができる", async ({ page, baseURL }) => {
+  const username = "e2e_password_early";
+  const [old, chosen] = [randomPassword(), randomPassword()];
+  await preparePasswordUser(username, old, false);
+  await sendCanonicalOrigin(page, baseURL!);
+
+  const startLogin = await holdScripts(page);
+  await page.goto("/login?returnTo=%2Fme%2Fsecurity", { waitUntil: "commit" });
+  await page.getByLabel("ログインID").fill(username);
+  await fillSecret(page.getByLabel(/^パスワード/), old);
+  await startLogin();
+  // パスキーの対応を判定して描画し直した後も、値が残る。
+  await expect(page.getByRole("button", { name: "パスキーでログイン" })).toBeVisible();
+  await expect(page.getByLabel("ログインID")).toHaveValue(username);
+  await expectSecretValue(page.getByLabel(/^パスワード/), old);
+  await page.getByRole("button", { name: "ログイン", exact: true }).click();
+  await expect(page).toHaveURL("/me/security");
+
+  const startSecurity = await holdScripts(page);
+  await page.reload({ waitUntil: "commit" });
+  await fillChange(page, { current: old, next: chosen });
+  await startSecurity();
+  await expect(page.getByLabel(/^パスキーの名前/)).toBeVisible();
+  await expectSecretValue(current(page), old);
+  await expectSecretValue(next(page), chosen);
+  await expectSecretValue(confirmation(page), chosen);
+  await confirmation(page).press("Enter");
+  await expect(page.getByRole("status").filter({ hasText: "パスワードを変更しました。" })).toBeVisible();
 });
 
 test("変更できたか確認できないときは入力を残し、同じ再送キーで確認する", async ({ page, baseURL }) => {
