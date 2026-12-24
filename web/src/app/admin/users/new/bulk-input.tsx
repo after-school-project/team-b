@@ -89,6 +89,10 @@ export function BulkInput({ csv, alert, reissuing, onPick, onConfirm, onReissue 
           <div>
             <h3>1. ひな形に入力する</h3>
             <FieldHint>1行に1人ずつ、1回に{maxAccountsPerBatch}人まで発行できます。</FieldHint>
+            {/* 保存したCSVには先頭の0が残らず、画面では消えたことに気づけないため、入力の前に案内する。 */}
+            <FieldHint>
+              Excelで0から始まる番号を入力すると、先頭の0が消えます。入力する前に、セルの表示形式を「文字列」にしてください。保存したCSVをExcelで開き直したときも消えるため、次の確認の画面で番号を確かめてください。
+            </FieldHint>
           </div>
           <div>
             <Button type="button" variant="text"

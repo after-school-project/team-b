@@ -228,6 +228,7 @@ test("CSVの誤りを直して選び直し、全員分を発行して配布用CS
   await openIssue(page, baseURL!);
   const [first, second] = [newId("bulk"), newId("bulk")];
   await openBulk(page, [row(first, "はな"), `${second.toUpperCase()},,教員,,架空,DEMO-2,,,`]);
+  await expect(page.getByText("Excelで0から始まる番号を入力すると、先頭の0が消えます。")).toBeVisible();
   const alert = page.getByRole("main").getByRole("alert");
   await expect(alert).toBeFocused();
   await expect(alert).toContainText("3か所に誤りがあります。");
@@ -256,6 +257,7 @@ test("CSVの誤りを直して選び直し、全員分を発行して配布用CS
   const lines = (await readFile(await file.path(), "utf8")).trim().split("\r\n");
   expect(lines).toHaveLength(3);
   expect(lines[1]).toMatch(new RegExp(`^"架空 はな","${first}","https://[^"]+/setup#[A-Za-z0-9_-]{43}","\\d{4}年\\d+月\\d+日 \\d+:\\d{2}"$`));
+  await expect(page.getByText("本人に伝えるログインIDは、下の一覧で確かめてください。")).toBeVisible();
   await expect(page.getByText("配布用CSVのダウンロードを始めました。")).toBeVisible();
   await page.getByRole("button", { name: "保存を確認した" }).press("Enter");
   await expect(page.getByText("配布用CSVを保存しました。送り終えたら、ファイルを削除してください。")).toBeFocused();

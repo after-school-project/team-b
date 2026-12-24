@@ -128,6 +128,9 @@ export function Result({ result, single, onSaveState, onAgain, onLeave }: {
             <p className={styles.csvHelp}>
               実名・ログインID・設定用リンク・期限が、1人1行で入ります。リンクの期限は{expiry}（7日間）です。
             </p>
+            <p className={styles.csvHelp}>
+              Excelで開くと、先頭の0が消えるなど、ログインIDの表示が変わることがあります（例：001234 → 1234）。本人に伝えるログインIDは、下の一覧で確かめてください。
+            </p>
           </div>
           {confirming ? (
             <div className={cx(styles.notice, styles.saveCheck)}>
