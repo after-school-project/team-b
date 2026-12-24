@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, type ReactNode, type Ref } from "react";
+import { useEffect, useRef, type ReactNode, type Ref } from "react";
 import { decodeCsv, maxCsvBytes } from "@/admin/account-csv";
 import { Button } from "@/components/ui";
 import styles from "./account-issue.module.css";
@@ -21,8 +21,32 @@ async function readFile(file: File): Promise<Exclude<CsvFile, { reading: true }>
   }
 }
 
+/**
+ * 選んだCSVを読み込む。続けて選んだとき、先に選んだファイルの読み込みが後から終わっても使わない。
+ * タブの切り替えで選択欄が作り直されても順序を保てるよう、読み込んだ内容を持つコンポーネントで使う。
+ * `onPick` は、選んだ直後（`reading`）と、読み込みが終わったときに呼ぶ。
+ */
+export function useCsvReader(onPick: (file: CsvFile) => void) {
+  const latest = useRef(0);
+  // 読み込みの間に画面が変わっていても、今の状態で処理する。
+  const picked = useRef(onPick);
+  useEffect(() => { picked.current = onPick; });
+  return {
+    async read(file: File) {
+      const order = ++latest.current;
+      picked.current({ name: file.name, reading: true });
+      const result = await readFile(file);
+      if (order === latest.current) picked.current(result);
+    },
+    /** 読み込み中の内容を使わない。読み込んだ内容を消すときに呼ぶ。 */
+    cancel() {
+      latest.current++;
+    },
+  };
+}
+
 /** CSVを選ぶボタンと、選んだファイルの表示。ファイルはブラウザーの中だけで読み、サーバーへ送らない。 */
-export function CsvPicker({ name, buttonLabel, children, disabled = false, buttonRef, describedBy, onPick }: {
+export function CsvPicker({ name, buttonLabel, children, disabled = false, buttonRef, describedBy, onSelect }: {
   /** 選択欄の名前。同じ画面に2つあるため、読み上げで区別できるようにする。 */
   name: string;
   buttonLabel: string;
@@ -31,24 +55,18 @@ export function CsvPicker({ name, buttonLabel, children, disabled = false, butto
   disabled?: boolean;
   buttonRef?: Ref<HTMLButtonElement>;
   describedBy?: string;
-  /** 選んだ直後（`reading`）と、読み込みが終わったときに呼ぶ。 */
-  onPick: (file: CsvFile) => void;
+  onSelect: (file: File) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  /** 続けて選んだとき、先に選んだファイルの読み取りが後から終わっても使わない。 */
-  const latest = useRef(0);
   return (
     <div className={styles.file}>
       <div className={styles.fileText} role="status">{children}</div>
-      <input ref={input} type="file" accept=".csv,text/csv" hidden aria-label={name} onChange={async (event) => {
+      <input ref={input} type="file" accept=".csv,text/csv" hidden aria-label={name} onChange={(event) => {
         const file = event.target.files?.[0];
         if (!file) return;
-        const order = ++latest.current;
         // 直して保存した同じファイルを、もう一度選べるようにする。
         event.target.value = "";
-        onPick({ name: file.name, reading: true });
-        const read = await readFile(file);
-        if (order === latest.current) onPick(read);
+        onSelect(file);
       }} />
       <Button ref={buttonRef} type="button" variant="secondary" disabled={disabled} aria-describedby={describedBy}
         onClick={() => input.current?.click()}>{buttonLabel}</Button>

@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { expect, test as base, type Locator, type Page } from "@playwright/test";
+import { redact } from "./redact";
 
 /**
  * パスワードと設定用リンクを扱うE2Eの共通処理。trace・screenshot・video を無効にしても、Playwright は次の3か所に値を残す。
@@ -7,9 +8,8 @@ import { expect, test as base, type Locator, type Page } from "@playwright/test"
  * - 失敗の内容：`toHaveValue`・`toHaveURL`・`toBe` などの期待値と実際の値 → 一致したかどうかだけを検査する
  * - 失敗時のページの内容（error-context）：画面に出ている設定用リンクと入力値 → `test` のフィクスチャで残さない
  * これらの値を扱うテストファイルでは、`@playwright/test` ではなく、ここの `test` を使う。
+ * 使い忘れに備え、手順の名前とエラーに残った値は redact-reporter.ts でも伏せる。
  */
-const secretPattern = /kaze-[0-9a-f]{20}|#[A-Za-z0-9_-]{43}/g;
-const redact = (text: string) => text.replace(secretPattern, "（省略）");
 
 export const test = base.extend<{ secretsOutOfReport: void }>({
   // page に依存させ、ページの内容が記録される（コンテキストを閉じる）前に後始末をする。
@@ -26,7 +26,7 @@ export const test = base.extend<{ secretsOutOfReport: void }>({
   }, { auto: true }],
 });
 
-/** 実行ごとに違うパスワード。形を変えるときは `secretPattern` もそろえる。 */
+/** 実行ごとに違うパスワード。形を変えるときは redact.ts の `secretPattern` もそろえる。 */
 export const randomPassword = () => "kaze-" + randomBytes(10).toString("hex");
 
 /** 入力欄の値を置き換える。`fill` と同じ入力イベントが起きる。 */
@@ -44,6 +44,11 @@ export async function fillSecret(field: Locator, value: string) {
 /** 入力欄の値が一致するまで待つ。 */
 export async function expectSecretValue(field: Locator, value: string) {
   await expect.poll(async () => await field.inputValue() === value, { message: "入力欄の値が一致する" }).toBe(true);
+}
+
+/** 設定用リンクを開いたタブの移動を待つ。`toHaveURL` は失敗時にURL全体を記録するため、パスだけを比べる。 */
+export async function expectPath(page: Page, path: string) {
+  await expect.poll(() => new URL(page.url()).pathname, { message: `${path} へ移動する` }).toBe(path);
 }
 
 /** 設定用リンクのパス（`/setup#…`）を取り出す。 */

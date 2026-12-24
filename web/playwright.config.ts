@@ -8,7 +8,8 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
   workers: process.env.CI ? 1 : undefined,
-  reporter: [["list"], ["html", { open: "never" }]],
+  // 秘密の値を伏せてからほかのレポーターへ渡すため、redact-reporter.ts を先頭に置く。
+  reporter: [["./tests/e2e/redact-reporter.ts"], ["list"], ["html", { open: "never" }]],
   use: {
     baseURL,
     trace: "retain-on-failure",

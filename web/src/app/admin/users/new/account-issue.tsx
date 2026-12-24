@@ -20,7 +20,7 @@ import { useLeaveGuard } from "../use-leave-guard";
 import styles from "./account-issue.module.css";
 import { BulkInput, type ReissueInput, type SelectedCsv } from "./bulk-input";
 import { Confirm } from "./confirm";
-import type { CsvFile } from "./csv-picker";
+import { useCsvReader, type CsvFile } from "./csv-picker";
 import { ErrorNotice, stepErrorId, StepTitle, stepTitleId } from "./parts";
 import { Result, type IssueResult, type SaveState } from "./result";
 import { SingleInput } from "./single-input";
@@ -103,10 +103,7 @@ export function AccountIssue({ years }: { years: YearRanges }) {
       setStep({ name: "input" });
       setAlert(null);
       setFormErrors({});
-      if (!keepInput) {
-        setForm(emptyAccountForm);
-        setCsv(null);
-      }
+      if (!keepInput) clearInput();
     });
   }
 
@@ -138,8 +135,17 @@ export function AccountIssue({ years }: { years: YearRanges }) {
     }
     const result = "error" in file ? { kind: "unreadable" as const, message: file.error } : readAccounts(file.text, years);
     const selected = { name: file.name, result };
-    if (result.kind === "accounts") setCsv(selected);
+    // ほかの画面を開いている間に読み終えたら、フォーカスを動かさない。
+    if (result.kind === "accounts" || mode !== "bulk" || step.name !== "input") setCsv(selected);
     else show(() => setCsv(selected), stepErrorId);
+  }
+
+  const csvReader = useCsvReader(pickCsv);
+
+  function clearInput() {
+    setForm(emptyAccountForm);
+    setCsv(null);
+    csvReader.cancel();
   }
 
   /** 発行が拒否された理由を、入力の画面に示す。1人でも発行できない人がいれば、誰も発行していない。 */
@@ -180,8 +186,7 @@ export function AccountIssue({ years }: { years: YearRanges }) {
           const { links, expiresAt, skipped } = outcome;
           setStep({ name: "result", result: { reissued, links, expiresAt, skipped }, save: "none" });
           setAlert(null);
-          setForm(emptyAccountForm);
-          setCsv(null);
+          clearInput();
         });
         return;
       case "replayed":
@@ -240,7 +245,7 @@ export function AccountIssue({ years }: { years: YearRanges }) {
             });
           }} />
         ) : (
-          <BulkInput csv={csv} alert={alert} reissuing={reissueRequest.sending} onPick={pickCsv} onReissue={setAsking}
+          <BulkInput csv={csv} alert={alert} reissuing={reissueRequest.sending} onSelect={(file) => void csvReader.read(file)} onReissue={setAsking}
             onConfirm={() => {
               if (csv?.result.kind !== "accounts") return;
               const { accounts } = csv.result;

@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { expect, type Browser, type Locator, type Page } from "@playwright/test";
 import { expectErrorAtFocus, openWithEnter, recordFieldFocus } from "./dialog";
 import { latestAuditLogIdOf, userIdOf } from "./database";
-import { expectSecretValue, fillSecret, openSetupLink, randomPassword, setupPath, test } from "./secret";
+import { expectPath, expectSecretValue, fillSecret, openSetupLink, randomPassword, setupPath, test } from "./secret";
 import { canonicalOrigin, signIn } from "./session";
 
 /**
@@ -47,12 +47,16 @@ async function chooseCsv(page: Page, name: string, rows: string[], fileName = "�
     .setInputFiles({ name: fileName, mimeType: "text/csv", buffer: Buffer.from([header, ...rows].join("\r\n")) });
 }
 
-async function openBulk(page: Page, rows: string[]) {
+async function openBulkTab(page: Page) {
   const tab = page.getByRole("button", { name: "まとめて" });
   await expect(async () => {
     await tab.click();
     await expect(tab).toHaveAttribute("aria-current", "page", { timeout: 1000 });
   }).toPass({ timeout: 10000 });
+}
+
+async function openBulk(page: Page, rows: string[]) {
+  await openBulkTab(page);
   await chooseCsv(page, "発行するCSV", rows);
 }
 
@@ -210,16 +214,16 @@ test("1人ずつの発行から、本人のパスワードの設定とログイ�
   expect(own.url().includes("#")).toBe(false);
   await expectNoHorizontalOverflow(own);
   await own.getByRole("button", { name: "ログイン画面へ" }).press("Enter");
-  await expect(own).toHaveURL("/login");
+  await expectPath(own, "/login");
   await own.getByLabel("ログインID").fill(username);
   await fillSecret(own.getByLabel(/^パスワード/), password);
   await own.getByRole("button", { name: "ログイン", exact: true }).click();
-  await expect(own).toHaveURL("/");
+  await expectPath(own, "/");
 
   const again = await newPage(browser, baseURL!, path);
   await expect(unusable(again)).toBeFocused();
   await again.getByRole("link", { name: "ログイン画面へ" }).click();
-  await expect(again).toHaveURL("/login");
+  await expectPath(again, "/login");
 });
 
 test("CSVの誤りを直して選び直し、全員分を発行して配布用CSVを保存できる（AC-02・03・16）", async ({ page, baseURL }) => {
@@ -443,7 +447,7 @@ test("設定用リンクの確認・設定の失敗を、使えないリンク�
   await page.getByRole("button", { name: "ログイン画面へ" }).click();
   await expect(alert).toContainText("ログアウトできませんでした。");
   await page.getByRole("button", { name: "ログイン画面へ" }).click();
-  await expect(page).toHaveURL("/login");
+  await expectPath(page, "/login");
   await page.goto("/setup");
   await expect(unusable(page)).toBeVisible();
 });
@@ -509,6 +513,42 @@ test("CSVを選び直している間は、前に選んだCSVで確認へ進む�
   await expect(dialog.getByRole("heading", { name: "2人の設定用リンクを発行し直しますか？" })).toBeVisible();
   await dialog.getByRole("button", { name: "キャンセル" }).click();
   await next.click();
+  await expect(page.getByRole("table").getByRole("row", { name: new RegExp(after) })).toBeVisible();
+  await expect(page.getByText(before)).toHaveCount(0);
+});
+
+test("タブを切り替えて別のCSVを選んだ後に、前のCSVの読み込みが終わっても使わない", async ({ page, baseURL }) => {
+  await openIssue(page, baseURL!);
+  const [before, after] = [newId("before"), newId("after")];
+  // 「遅い.csv」の読み込みだけを、合図するまで止める。
+  await page.evaluate(() => {
+    const read = File.prototype.arrayBuffer;
+    let release = () => {};
+    const released = new Promise<void>((resolve) => { release = resolve; });
+    const finished = new Promise<void>((resolve) => {
+      File.prototype.arrayBuffer = async function (this: File) {
+        if (this.name !== "遅い.csv") return read.call(this);
+        await released;
+        const content = await read.call(this);
+        // 読み込んだ後の処理が終わってから知らせる。
+        setTimeout(resolve, 200);
+        return content;
+      };
+    });
+    Object.assign(window, { finishSlowFile: () => { release(); return finished; } });
+  });
+  await openBulkTab(page);
+  await chooseCsv(page, "発行するCSV", [row(before, "はな")], "遅い.csv");
+  await expect(page.getByText("読み込んでいます…")).toBeVisible();
+  await page.getByRole("button", { name: "1人ずつ" }).click();
+  await openBulkTab(page);
+  await chooseCsv(page, "発行するCSV", [row(after, "そら"), row(newId("after"), "うみ")], "新しい.csv");
+  await expect(page.getByText("2人分を読み込みました。")).toBeVisible();
+
+  await page.evaluate(() => (window as unknown as { finishSlowFile: () => Promise<void> }).finishSlowFile());
+  await expect(page.getByText("新しい.csv")).toBeVisible();
+  await expect(page.getByText("遅い.csv")).toHaveCount(0);
+  await page.getByRole("button", { name: "確認へ進む" }).click();
   await expect(page.getByRole("table").getByRole("row", { name: new RegExp(after) })).toBeVisible();
   await expect(page.getByText(before)).toHaveCount(0);
 });

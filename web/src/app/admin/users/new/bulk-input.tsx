@@ -8,7 +8,7 @@ import { Button, Field, FieldError, FieldHint, FieldLabel, TextInput } from "@/c
 import { OutcomeAlert, type OutcomeAlertMessage } from "../../outcome-alert";
 import { downloadTextFile } from "../link-output";
 import styles from "./account-issue.module.css";
-import { CsvPicker, type CsvFile } from "./csv-picker";
+import { CsvPicker, useCsvReader, type CsvFile } from "./csv-picker";
 import { DataTable, ErrorNotice, StepTitle, WarningNotice } from "./parts";
 
 /** 選んだCSVと、読み取り・確認の結果。`refused` は、発行の要求が拒否された理由（発行済みのログインIDなど）。 */
@@ -74,12 +74,12 @@ function fileNote({ result, refused }: SelectedCsv): string {
 }
 
 /** 「まとめて」の入力（AD-12）。CSVの誤りは画面で編集せず、直したCSVを選び直してもらう。 */
-export function BulkInput({ csv, alert, reissuing, onPick, onConfirm, onReissue }: {
+export function BulkInput({ csv, alert, reissuing, onSelect, onConfirm, onReissue }: {
   csv: SelectedCsv | null;
   /** 「前回の結果を受け取れなかった場合」の発行し直しが確定しなかった案内。 */
   alert: OutcomeAlertMessage | null;
   reissuing: boolean;
-  onPick: (file: CsvFile) => void;
+  onSelect: (file: File) => void;
   onConfirm: () => void;
   onReissue: (input: ReissueInput) => void;
 }) {
@@ -107,7 +107,7 @@ export function BulkInput({ csv, alert, reissuing, onPick, onConfirm, onReissue 
             <h3>2. CSVを選ぶ</h3>
             <FieldHint>文字コードはUTF-8とShift_JISに対応しています。Excelで保存したCSVもそのまま選べます。</FieldHint>
           </div>
-          <CsvPicker name="発行するCSV" buttonLabel={csv ? "CSVを選び直す" : "CSVを選ぶ"} disabled={reissuing} onPick={onPick}>
+          <CsvPicker name="発行するCSV" buttonLabel={csv ? "CSVを選び直す" : "CSVを選ぶ"} disabled={reissuing} onSelect={onSelect}>
             <p>{csv ? csv.name : "CSVを選んでください。"}</p>
             <p className={styles.small}>{csv ? fileNote(csv) : "選んだだけでは発行されません。"}</p>
           </CsvPicker>
@@ -152,6 +152,7 @@ function RecoverPanel({ alert, sending, onReissue }: {
     setErrors((current) => ({ ...current, csv: "message" in read ? read.message : undefined }));
   }
 
+  const reader = useCsvReader(pick);
   const reading = csv !== null && csv.usernames === null;
 
   function submit() {
@@ -188,7 +189,7 @@ function RecoverPanel({ alert, sending, onReissue }: {
         <Field>
           <FieldLabel id={`${id}-csv`} required>前回と同じCSV</FieldLabel>
           {errors.csv ? <FieldError id={`${id}-csv-error`}>{errors.csv}</FieldError> : null}
-          <CsvPicker name="前回と同じCSV" buttonLabel="CSVを選ぶ" disabled={sending} buttonRef={picker} onPick={pick}
+          <CsvPicker name="前回と同じCSV" buttonLabel="CSVを選ぶ" disabled={sending} buttonRef={picker} onSelect={(file) => void reader.read(file)}
             describedBy={`${id}-csv${errors.csv ? ` ${id}-csv-error` : ""}`}>
             <p>{csv ? `${csv.name}（${csv.usernames ? `${csv.usernames.length}人分` : "読み込んでいます…"}）` : "まだ選んでいません。"}</p>
           </CsvPicker>
