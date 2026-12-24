@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { holdScripts } from "./hydration";
 
 const authenticationError =
   "ログインできませんでした。ログインIDとパスワードを確認し、時間をおいてもう一度お試しください。";
@@ -302,6 +303,33 @@ test("利用状態APIの401では認証エラーとログインフォームを�
   await expect(page.getByRole("main").getByRole("alert")).toHaveText(authenticationError);
   await expect(page.getByLabel("ログインID")).toBeVisible();
   await expect(page).toHaveURL("/login");
+});
+
+test("画面が動き始める前に入力した値を保ち、続きをキーボードで入力してログインできる", async ({ page }) => {
+  await mockSuccessfulSignIn(page, { status: 200, body: '{"data":{"access":"active"}}' });
+  await page.setViewportSize({ width: 375, height: 812 });
+  const startScripts = await holdScripts(page);
+  await page.goto("/login", { waitUntil: "commit" });
+  const username = page.getByLabel("ログインID");
+  const password = page.getByLabel("パスワード");
+  await username.pressSequentially("poc_s001");
+  await page.keyboard.press("Tab");
+  await expect(password).toBeFocused();
+  await page.keyboard.type("correct-horse");
+
+  await startScripts();
+  // パスキーの対応を判定して描画し直すと、このボタンが出る。描画し直した後も、値とフォーカスが残る。
+  await expect(page.getByRole("button", { name: "パスキーでログイン" })).toBeVisible();
+  await expect(username).toHaveValue("poc_s001");
+  await expect(password).toHaveValue("correct-horse");
+  await expect(password).toBeFocused();
+
+  await page.keyboard.type("-battery");
+  const signInRequest = page.waitForRequest("**/api/auth/sign-in/username");
+  const navigated = homeNavigation(page);
+  await page.keyboard.press("Enter");
+  expect((await signInRequest).postDataJSON()).toEqual({ username: "poc_s001", password: "correct-horse-battery" });
+  await navigated;
 });
 
 test.describe("JavaScriptが動かない状態", () => {
