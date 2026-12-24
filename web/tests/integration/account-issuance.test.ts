@@ -197,9 +197,9 @@ async function failureCount(username: string) {
   return rows[0]?.count ?? 0;
 }
 
-async function waitForBlocked(connections: number, timeout = 5_000) {
+async function waitForBlocked(connections: number, timeout = 5_000, signal?: AbortSignal) {
   const deadline = Date.now() + timeout;
-  for (;;) {
+  while (!signal?.aborted) {
     const { rows: [{ blocked }] } = await pool.query<{ blocked: number }>(`SELECT count(*)::int AS blocked FROM pg_stat_activity
       WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`);
     if (blocked >= connections) return;
@@ -764,7 +764,15 @@ describe("設定用リンク（API-SET-01・02）", () => {
         BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET!,
       });
       // 対象がいないと分かった時点で終わる場合は、ロックを待たない。
-      await Promise.race([running, waitForBlocked(1, 30_000)]);
+      const finished = new AbortController();
+      const blocked = waitForBlocked(1, 30_000, finished.signal);
+      try {
+        await Promise.race([running, blocked]);
+      } finally {
+        // コマンドが先に終わったら、ロックの確認も止める。
+        finished.abort();
+        await blocked;
+      }
       const { data } = await issueAccounts(tx as never, {
         actorId: await schoolId(), request: { requestKey: randomUUID(), method: "POST", path: issuePath },
         body: { accounts: [entry(username)], schoolVerified: true, confirmed: true } as never,

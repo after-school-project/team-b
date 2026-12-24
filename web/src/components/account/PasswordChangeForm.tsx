@@ -4,12 +4,12 @@ import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { useFocusedFieldError } from "@/app/focused-field-error";
 import { newPasswordHint } from "@/auth/password-rules";
-import { Button, Field, FieldError, FieldHint, FieldLabel, VisuallyHidden } from "@/components/ui";
+import { Button, VisuallyHidden } from "@/components/ui";
 import {
   passwordChangeOutcome, validatePasswordInput, type PasswordChangeOutcome, type PasswordFieldErrors, type PasswordInput,
 } from "./password-change-outcome";
 import styles from "./PasswordChangeForm.module.css";
-import { PasswordInputRow } from "./PasswordInputRow";
+import { PasswordField } from "./PasswordField";
 
 const empty: PasswordInput = { currentPassword: "", newPassword: "", confirmation: "" };
 const fieldOrder = ["currentPassword", "newPassword", "confirmation"] as const;
@@ -148,26 +148,10 @@ export function PasswordChangeForm({
   }
 
   function row(field: keyof PasswordInput, label: string, autoComplete: string, hint?: string) {
-    const id = `${formId}-${field}`;
-    const describedBy = [hint && `${id}-help`, errors[field] && `${id}-error`].filter(Boolean).join(" ") || undefined;
     return (
-      <Field>
-        <FieldLabel htmlFor={id} required>{label}</FieldLabel>
-        <PasswordInputRow
-          key={fieldsKey}
-          id={id}
-          name={field}
-          label={label}
-          autoComplete={autoComplete}
-          value={input[field]}
-          aria-invalid={Boolean(errors[field])}
-          aria-describedby={describedBy}
-          disabled={locked}
-          onChange={(event) => update(field, event.target.value)}
-        />
-        {hint ? <FieldHint id={`${id}-help`}>{hint}</FieldHint> : null}
-        {errors[field] ? <FieldError id={`${id}-error`}>{errors[field]}</FieldError> : null}
-      </Field>
+      <PasswordField key={`${field}-${fieldsKey}`} id={`${formId}-${field}`} name={field} label={label} hint={hint}
+        autoComplete={autoComplete} value={input[field]} error={errors[field]} disabled={locked}
+        onChange={(value) => update(field, value)} />
     );
   }
 

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { adminUserBaseRoles, adminUserManagerRoles, adminUserStatuses, listAdminUsers, parseAdminUsers } from "@/admin/users";
 import { ApiError } from "@/api/response";
 import listStyles from "@/app/notices/notices.module.css";
@@ -7,10 +8,13 @@ import type { ScreenSearchParams } from "@/auth/screen";
 import { AdminAccessDenied } from "@/components/app-shell/AdminAccessDenied";
 import { AppShell } from "@/components/app-shell/AppShell";
 import { requireAdminScreen } from "@/components/app-shell/screen";
+import { PlusIcon } from "@/components/icons/Icons";
+import { buttonClassName } from "@/components/ui";
 import { readForScreen } from "@/db/screen-read";
 import { readAdminListUrl, selectedOption } from "../admin-list";
 import { AdminHeader, AdminListError, AdminResults, AdminRow } from "../admin-parts";
 import { accountStatusLabels, baseRoleLabels, managerRoleLabels } from "../labels";
+import manageStyles from "../manage.module.css";
 import { UserBadges, userName } from "./user-badges";
 import { UserSearchForm } from "./user-search-form";
 
@@ -55,9 +59,15 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
 
   return (
     <AppShell viewer={shell} bleed>
-      <AdminHeader label="USERS" title="ユーザー管理" backHref="/admin" backLabel="管理エリアへ" />
+      <AdminHeader label="USERS" title="ユーザー管理" backHref="/admin" backLabel="管理エリアへ"
+        actions={viewer.roles.schoolManager ? (
+          <Link href="/admin/users/new" className={buttonClassName({ variant: "secondary", className: manageStyles.bandButton })}>
+            <PlusIcon size={18} />アカウントを発行
+          </Link>
+        ) : null} />
       <div className={listStyles.page}>
         <UserSearchForm key={JSON.stringify([q, ...fields.map(({ value }) => value)])} path={path} q={q} summary={summary}
+          searchesUsername={viewer.roles.schoolManager}
           applied={fields.some(({ value }) => value !== "")} fields={fields} />
         {!result ? (
           <AdminListError message="検索条件またはページを確認してください。" firstHref={path} linkLabel="条件を解除する" />

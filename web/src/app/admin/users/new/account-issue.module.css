@@ -1,0 +1,484 @@
+/*
+ * AD-12 アカウント発行（docs/DESIGN.md §9.23）。承認済みのモックに従う。
+ * 帯の下の幅・余白は管理エリアの一覧（notices/notices.module.css の .page）とそろえる。
+ */
+
+.page {
+  display: grid;
+  gap: var(--space-8);
+  max-width: calc(var(--layout-content-width) + var(--space-6) * 2);
+  margin-inline: auto;
+  padding: var(--space-6) var(--space-6) var(--space-16);
+}
+
+.page > * {
+  min-width: 0;
+}
+
+/* 下線のタブ（§8.3）。URLを変えずに切り替えるため、リンクではなくボタンにする。 */
+.tabs {
+  display: flex;
+  gap: 0 var(--space-6);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.tabs button {
+  min-height: var(--control-min-size);
+  padding: 0;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  color: var(--color-text-muted);
+  background: none;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tabs button:hover {
+  color: var(--color-heading);
+}
+
+.tabs button[aria-current] {
+  border-bottom-color: var(--brand-blue);
+  color: var(--color-heading);
+}
+
+/* ---------- 段階 ---------- */
+
+.section,
+.fullSection {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.section {
+  max-width: 800px;
+}
+
+.section > *,
+.fullSection > * {
+  min-width: 0;
+}
+
+.step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+}
+
+.step h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.5;
+}
+
+.step h2:focus {
+  outline: none;
+}
+
+.stepCount {
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.lead {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 15px;
+}
+
+.panel,
+.verify {
+  display: grid;
+  gap: var(--space-6);
+  min-width: 0;
+  padding: var(--space-6) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+.verify {
+  gap: var(--space-4);
+}
+
+.panel > *,
+.verify > * {
+  min-width: 0;
+}
+
+.panel h3,
+.skipped h3 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.group {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.group[hidden] {
+  display: none;
+}
+
+.group > * {
+  min-width: 0;
+}
+
+.group + .group {
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--color-border);
+}
+
+.twoColumns {
+  display: grid;
+  align-items: start;
+  gap: var(--space-6);
+}
+
+.roles {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.roles legend {
+  margin-bottom: var(--space-2);
+}
+
+.roleOptions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+}
+
+.roleOptions label {
+  gap: var(--space-2);
+}
+
+/* 1つだけ選ぶラジオボタンを、四角のチェックの印で示す（2026-12-24 決定）。 */
+.roleOptions .checkMark {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--color-control-border);
+  border-radius: 3px;
+  background: var(--color-surface);
+  cursor: pointer;
+}
+
+.roleOptions .checkMark:checked {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+}
+
+.roleOptions .checkMark:checked::before {
+  content: "";
+  width: 11px;
+  height: 6px;
+  margin-top: -3px;
+  border-bottom: 2px solid var(--color-on-primary);
+  border-left: 2px solid var(--color-on-primary);
+  transform: rotate(-45deg);
+}
+
+/* 強制カラーでは背景と枠の色が消えるため、ブラウザーの既定のラジオボタンに戻す。 */
+@media (forced-colors: active) {
+  .roleOptions .checkMark {
+    appearance: auto;
+  }
+
+  .roleOptions .checkMark:checked::before {
+    content: none;
+  }
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+/* ---------- 案内 ---------- */
+
+.notice {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.notice p {
+  margin: 0;
+}
+
+.notice:focus {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.error {
+  border-left: 3px solid var(--color-danger);
+  color: var(--color-danger);
+  background: var(--color-danger-bg);
+}
+
+.error p {
+  color: var(--color-text);
+}
+
+.warning {
+  color: var(--color-warning);
+  background: var(--color-warning-bg);
+}
+
+.success {
+  color: var(--color-success);
+  background: var(--color-success-bg);
+  font-weight: 600;
+}
+
+/* 配布用CSVを保存できたかの確認。 */
+.saveCheck {
+  gap: var(--space-3);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+/* ---------- CSV ---------- */
+
+.file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-subtle);
+}
+
+.fileText {
+  min-width: 0;
+}
+
+.fileText p {
+  margin: 0;
+}
+
+.small {
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+/* 「前回の結果を受け取れなかった場合」の説明。文字の操作の押せる範囲（44px）と重ならないように離す。 */
+.group p.recoverHint {
+  margin-top: var(--space-3);
+}
+
+.textLink {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.textLink a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-min-size);
+}
+
+/* 確認のダイアログを開く危険な操作。面の中で押せることが分かるよう枠を付ける。 */
+.group button.outlined {
+  border-color: var(--color-danger);
+}
+
+/* ---------- 表・まとまり ---------- */
+
+.table {
+  width: 100%;
+  table-layout: fixed;
+  border: 1px solid var(--color-border);
+  border-spacing: 0;
+  border-collapse: separate;
+  border-radius: var(--radius-card);
+  overflow: clip;
+  background: var(--color-surface);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.table th,
+.table td {
+  padding: var(--space-3);
+  overflow-wrap: anywhere;
+  text-align: left;
+  vertical-align: top;
+}
+
+.table thead th {
+  color: var(--color-heading);
+  background: var(--color-surface-subtle);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.table tbody th,
+.table tbody td {
+  border-top: 1px solid var(--color-border);
+}
+
+.table tbody th {
+  color: var(--color-heading);
+  font-weight: 700;
+}
+
+.table.middle tbody th,
+.table.middle tbody td {
+  vertical-align: middle;
+}
+
+/* 広い画面は表、狭い画面は1人ずつのまとまりで示す。 */
+.wide {
+  display: none;
+}
+
+.cards {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+.card h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.cardFacts,
+.facts {
+  display: grid;
+  margin: 0;
+}
+
+.cardFacts {
+  gap: var(--space-1);
+  font-size: 14px;
+}
+
+.cardFacts > div,
+.facts > div {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.facts > div {
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border);
+  font-size: 15px;
+}
+
+.facts > div:last-child {
+  border-bottom: 0;
+}
+
+.cardFacts dt,
+.facts dt {
+  color: var(--color-text-muted);
+}
+
+.cardFacts dd,
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.line {
+  display: block;
+}
+
+.table .loginId,
+.cardFacts .loginId,
+.facts .loginId {
+  color: var(--color-heading);
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+
+.facts .setupUrl {
+  color: var(--color-link);
+  font-size: 14px;
+  user-select: all;
+}
+
+.csvHelp {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.skipped {
+  display: grid;
+  gap: var(--space-3);
+}
+
+@media (max-width: 767px) {
+  .fullOnNarrow {
+    width: 100%;
+  }
+}
+
+@media (min-width: 768px) {
+  .wide {
+    display: block;
+  }
+
+  .cards {
+    display: none;
+  }
+
+  .twoColumns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .panel,
+  .verify {
+    padding: var(--space-8);
+  }
+
+  .roleOptions {
+    gap: 0 var(--space-6);
+  }
+}

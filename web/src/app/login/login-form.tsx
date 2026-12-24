@@ -309,7 +309,7 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
     }
   }
 
-  /** 見出しとフォーム（または案内）、下の連絡先。変更フォームでは、使える操作を変更とログアウトだけにするため連絡先を出さない。 */
+  /** 見出しとフォーム（または案内）、下の忘れた場合の案内。変更フォームでは、使える操作を変更とログアウトだけにするため案内を出さない。 */
   function panel(content: ReactNode) {
     const changing = view === "password-change";
     return (
@@ -328,11 +328,15 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
           </p>
         </header>
         {content}
-        {/* 再発行の連絡先案内（AU-01）。具体的な連絡先は実演準備（#21）で差し替える。 */}
+        {/* 忘れた場合の案内（AU-01）。申請のフォームは置かない。窓口の具体名は、学校と協議して決まるまで「学校の窓口」とする。 */}
         {changing ? null : (
-          <p className={styles.contact}>
-            パスワードを忘れた場合やログインできない場合は、開発担当へ連絡してください。
-          </p>
+          <details className={styles.help}>
+            <summary>パスワードを忘れた場合</summary>
+            <p>
+              学校の窓口で本人確認を受けてください。新しいパスワードを自分で決めるための「設定用リンク」を受け取れます。
+            </p>
+            <p>ログインIDが分からない場合や、ログインできない場合も、学校の窓口へ連絡してください。</p>
+          </details>
         )}
       </>
     );
