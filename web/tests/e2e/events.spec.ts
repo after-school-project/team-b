@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { createEventRequests, createEvents, eventRequestsOf, eventRevisionsOf, removeEvents } from "./database";
 import { expectErrorAnnouncedOnEnter, expectErrorAtFocus, recordFieldFocus } from "./dialog";
+import { holdScripts } from "./hydration";
 import { canonicalOrigin, routeFormSignIn, signIn } from "./session";
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
@@ -400,6 +401,92 @@ test("編集していない日時の精度と、形式を変えない編集で�
     // createEvents は分の境界に開始17.832秒・終了7秒（と500マイクロ秒）を足して作る。
     expect([original.startsAt % 60_000, original.endsAt! % 60_000]).toEqual([17_832, 7_000]);
     expect(edited).toEqual({ ...original, title: `${marker} 精度確認（更新）` });
+  } finally {
+    await removeEvents(marker);
+  }
+});
+
+test("画面が動き始める前に入力した値と選んだ開催形式を保ち、続きをキーボードで入力してイベントを作成できる", async ({ page, baseURL }) => {
+  const marker = `e2e-event-early-${Date.now()}`;
+  try {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await signInForEventForms(page, baseURL!, "poc_school");
+    const startScripts = await holdScripts(page);
+    await page.goto("/events/new", { waitUntil: "commit" });
+    const title = page.getByRole("textbox", { name: /タイトル/ });
+    const description = page.getByRole("textbox", { name: /概要/ });
+    const venue = page.getByRole("textbox", { name: /開催場所/ });
+    const hybrid = page.getByRole("radio", { name: "ハイブリッド" });
+    await title.pressSequentially(`${marker} 早い入力`);
+    await page.keyboard.press("Tab");
+    await expect(description).toBeFocused();
+    await page.keyboard.type("1行目");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("2行目");
+    await page.getByLabel(/開始日時/).fill(jstInput(7, "10:00"));
+    await page.getByLabel(/終了日時/).fill(jstInput(7, "12:00"));
+    await hybrid.focus();
+    await page.keyboard.press("Space");
+    await page.keyboard.press("Tab");
+    await expect(venue).toBeFocused();
+    await page.keyboard.type("講堂");
+
+    await startScripts();
+    // 選んだ形式に合わせて描画し直すと、参加方法の欄が出る。描画し直した後も、値とフォーカスが残る。
+    const participation = page.getByRole("textbox", { name: /参加方法/ });
+    await expect(participation).toBeVisible();
+    await expect(hybrid).toBeChecked();
+    await expect(title).toHaveValue(`${marker} 早い入力`);
+    await expect(description).toHaveValue("1行目\n2行目");
+    await expect(page.getByLabel(/開始日時/)).toHaveValue(jstInput(7, "10:00"));
+    await expect(page.getByLabel(/終了日時/)).toHaveValue(jstInput(7, "12:00"));
+    await expect(venue).toBeFocused();
+    await page.keyboard.type("（架空）");
+    await expect(venue).toHaveValue("講堂（架空）");
+    await page.keyboard.press("Tab");
+    await expect(participation).toBeFocused();
+    await page.keyboard.type("前日にURLを案内します。");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+    await page.getByRole("button", { name: "公開する" }).press("Enter");
+
+    await expect(page).toHaveURL(/\/events\/[0-9a-f-]{36}$/);
+    await expect(page.getByRole("heading", { level: 1, name: `${marker} 早い入力` })).toBeVisible();
+    await expect(page.getByText(/1行目\s+2行目/)).toBeVisible();
+    await expect(page.getByText("講堂（架空）")).toBeVisible();
+    await expect(page.getByText("前日にURLを案内します。")).toBeVisible();
+  } finally {
+    await removeEvents(marker);
+  }
+});
+
+test("編集画面が動き始める前に書き換えた値とカーソルの位置を保ち、触れていない項目は変えない", async ({ page, baseURL }) => {
+  const marker = `e2e-event-early-edit-${Date.now()}`;
+  const [eventId] = await createEvents(marker, [{ title: "確認", participationInfo: "当日に配信URLを案内" }]);
+  try {
+    await signInForEventForms(page, baseURL!, "poc_s001");
+    const startScripts = await holdScripts(page);
+    await page.goto(`/me/events/${eventId}/edit`, { waitUntil: "commit" });
+    const description = page.getByRole("textbox", { name: /概要/ });
+    await expect(description).toHaveValue("e2eのイベント本文");
+    // 任意の項目を空にした場合も、書き換えとして保つ。
+    await page.getByLabel(/終了日時/).fill("");
+    await description.focus();
+    await page.keyboard.press("Control+Home");
+    await page.keyboard.type("変更した");
+
+    await startScripts();
+    await expect(description).toBeFocused();
+    await page.keyboard.type("、");
+    await expect(description).toHaveValue("変更した、e2eのイベント本文");
+    await expect(page.getByLabel(/終了日時/)).toHaveValue("");
+    await expect(page.getByRole("textbox", { name: /タイトル/ })).toHaveValue(`${marker} 確認`);
+    await expect(page.getByRole("textbox", { name: /開催場所/ })).toHaveValue("e2eの会場");
+    await page.getByRole("button", { name: "審査に提出する" }).press("Enter");
+    await expect(page.getByRole("heading", { level: 1, name: "編集申請" })).toBeVisible();
+    await expect(page.getByText("変更した、e2eのイベント本文")).toBeVisible();
+
+    const [original, edited] = await eventRevisionsOf(eventId);
+    expect(edited).toEqual({ ...original, endsAt: null });
   } finally {
     await removeEvents(marker);
   }

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { createChannel, retireChannels, userIdOf } from "./database";
 import { expectErrorAtFocus, openWithEnter, recordFieldFocus } from "./dialog";
+import { holdScripts } from "./hydration";
 import { canonicalOrigin, signIn } from "./session";
 
 /**
@@ -177,6 +178,35 @@ test("匿名の記号を確保できないときは、匿名のまま送信を�
   await send.click();
   await expect(commentWith(page, "名前を出したくない")).toContainText(/匿名#[0-9a-f]{4}（あなた）/);
   expect(posts).toEqual([{ body: "名前を出したくない", anonymous: true }]);
+});
+
+test("画面が動き始める前に入力した書き込みを保ち、欄の高さを合わせ、続きをキーボードで入力して送信できる", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const { channelId } = await createChannel(`${prefix}早い入力`, "poc_s001");
+  await signIn(page, baseURL!, "poc_s001");
+  await allowMutations(page, baseURL!);
+  const startScripts = await holdScripts(page);
+  await page.goto(`/channels/${channelId}`, { waitUntil: "commit" });
+  const field = page.getByRole("textbox", { name: /に書き込む$/ });
+  await field.pressSequentially("1行目");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("2行目");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("3行目");
+
+  await startScripts();
+  // 入力した行がすべて見える高さになる。
+  await expect.poll(() => field.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(0);
+  await expect(field).toBeFocused();
+  await page.keyboard.type("の続き");
+  await expect(field).toHaveValue("1行目\n2行目\n3行目の続き");
+  expect(await overflows(page)).toBe(false);
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  const posted = commentWith(page, "3行目の続き");
+  await expect(posted).toContainText("1行目");
+  await expect(posted).toContainText("2行目");
+  await expect(field).toHaveValue("");
 });
 
 test("過去の書き込みから匿名で書き込むと最新の表示へ移り、匿名はオンのまま。別のチャンネルではオフから始まる", async ({ page, baseURL }) => {

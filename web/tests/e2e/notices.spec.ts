@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { expectErrorAnnouncedOnEnter, expectErrorAtFocus, recordFieldFocus } from "./dialog";
+import { holdScripts } from "./hydration";
 import { canonicalOrigin, signIn } from "./session";
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
@@ -130,6 +131,50 @@ test("学校職員の即時公開編集から公開詳細を開く", async ({ pa
   await page.getByRole("button", { name: "公開する", exact: true }).click();
   await expect(page).toHaveURL(publicPath);
   await expect(page.getByRole("heading", { level: 1, name: title + " 更新" })).toBeVisible();
+});
+
+test("作成・編集の画面が動き始める前に入力した値を保ち、続きをキーボードで入力して公開できる", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await signInForNotices(page, baseURL!, "poc_school");
+  const marker = "早い入力 " + randomUUID();
+  const title = page.getByRole("textbox", { name: "タイトル" });
+  const body = page.getByRole("textbox", { name: "本文" });
+  const publish = page.getByRole("button", { name: "公開する", exact: true });
+
+  const startCreate = await holdScripts(page);
+  await page.goto("/notices/new", { waitUntil: "commit" });
+  await title.pressSequentially(marker);
+  await page.keyboard.press("Tab");
+  await expect(body).toBeFocused();
+  await page.keyboard.type("最初の");
+  await startCreate();
+  await expect(body).toBeFocused();
+  await page.keyboard.type("本文");
+  await expect(title).toHaveValue(marker);
+  await expect(body).toHaveValue("最初の本文");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await publish.press("Enter");
+  await expect(page).toHaveURL(/\/notices\/[\da-f-]+$/);
+  await expect(page.getByRole("heading", { level: 1, name: marker })).toBeVisible();
+  await expect(page.getByText("最初の本文", { exact: true })).toBeVisible();
+  const publicPath = new URL(page.url()).pathname;
+
+  // 編集画面では、書き換えた本文とカーソルの位置を保ち、触れていないタイトルは変えない。
+  const startEdit = await holdScripts(page);
+  await page.goto(`/me/notices/${publicPath.split("/").at(-1)}/edit`, { waitUntil: "commit" });
+  await expect(body).toHaveValue("最初の本文");
+  await body.focus();
+  await page.keyboard.press("Control+Home");
+  await page.keyboard.type("更新：");
+  await startEdit();
+  await expect(body).toBeFocused();
+  await page.keyboard.type("学校の");
+  await expect(body).toHaveValue("更新：学校の最初の本文");
+  await expect(title).toHaveValue(marker);
+  await publish.press("Enter");
+  await expect(page).toHaveURL(publicPath);
+  await expect(page.getByRole("heading", { level: 1, name: marker })).toBeVisible();
+  await expect(page.getByText("更新：学校の最初の本文", { exact: true })).toBeVisible();
 });
 
 test("管理者がモバイル幅で申請詳細を開き、キーボードで承認・強制非表示・復元できる", async ({ browser, page, baseURL }) => {

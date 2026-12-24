@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 import { channelCommentMaxLength } from "@/channels/limits";
+import { useEarlyInput } from "@/components/account/use-early-input";
 import { Button, FieldError, TextArea, VisuallyHidden } from "@/components/ui";
 import { cx } from "@/components/ui/cx";
 import { get, post, type PendingPost } from "./channel-client";
@@ -35,13 +36,16 @@ export function Composer({ channelId, channelName, myAlias, canBeAnonymous, anon
   onClosed: () => void;
 }) {
   const id = useId();
-  const form = useRef<HTMLFormElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const pending: PendingPost = useRef(null);
   const pendingAlias: PendingPost = useRef(null);
   const inFlight = useRef(false);
   const reserving = useRef(false);
   const [value, setValue] = useState("");
+  const form = useEarlyInput(["body"], (_, entered) => {
+    setValue(entered);
+    fit();
+  });
   const [reserved, setReserved] = useState<string | null>(null);
   /** 記号を確保できなかったか。匿名のまま、記号がない状態で開き直したときも、やり直せるようにする。 */
   const [aliasFailed, setAliasFailed] = useState(anonymous && myAlias === null);
@@ -66,7 +70,7 @@ export function Composer({ channelId, channelName, myAlias, canBeAnonymous, anon
     });
     observer.observe(composer);
     return () => observer.disconnect();
-  }, []);
+  }, [form]);
 
   /** 入力に合わせて高さを変える（最大160px）。 */
   function fit() {
@@ -167,7 +171,7 @@ export function Composer({ channelId, channelName, myAlias, canBeAnonymous, anon
             <span className={styles.switchState} aria-hidden="true">{anonymous ? "オン" : "オフ"}</span>
           </button>
         ) : null}
-        <TextArea ref={field} id={`${id}-body`} rows={1} value={value} readOnly={sending} className={styles.composerInput}
+        <TextArea ref={field} id={`${id}-body`} name="body" rows={1} value={value} readOnly={sending} className={styles.composerInput}
           aria-invalid={error ? true : undefined}
           aria-describedby={[`${id}-limit`, anonymous ? `${id}-anonymous` : "", error ? `${id}-error` : ""].filter(Boolean).join(" ")}
           onChange={(event) => {
