@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { expectErrorAnnouncedOnEnter, expectErrorAtFocus, recordFieldFocus } from "./dialog";
 import { holdScripts } from "./hydration";
+import { composeText } from "./ime";
 import { canonicalOrigin, signIn } from "./session";
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
@@ -175,6 +176,54 @@ test("作成・編集の画面が動き始める前に入力した値を保ち�
   await expect(page).toHaveURL(publicPath);
   await expect(page.getByRole("heading", { level: 1, name: marker })).toBeVisible();
   await expect(page.getByText("更新：学校の最初の本文", { exact: true })).toBeVisible();
+});
+
+/** 本文が「元の本文」のお知らせを作り、動き始める前の編集画面を開いて、本文の先頭へカーソルを移す。返す処理を呼ぶと動き始める。 */
+async function openEarlyEdit(page: Page, baseURL: string) {
+  await signInForNotices(page, baseURL, "poc_school");
+  await page.goto("/notices/new");
+  const body = page.getByRole("textbox", { name: "本文" });
+  await page.getByRole("textbox", { name: "タイトル" }).fill("カーソルの確認 " + randomUUID());
+  await body.fill("元の本文");
+  await page.getByRole("button", { name: "公開する", exact: true }).click();
+  await expect(page).toHaveURL(/\/notices\/[\da-f-]+$/);
+
+  const startScripts = await holdScripts(page);
+  await page.goto(`/me/notices/${new URL(page.url()).pathname.split("/").at(-1)}/edit`, { waitUntil: "commit" });
+  await expect(body).toHaveValue("元の本文");
+  await body.focus();
+  await page.keyboard.press("Control+Home");
+  return { body, startScripts };
+}
+
+test("日本語の変換中に編集画面が動き始めても、変換を続けられ、入力が重複しない", async ({ page, baseURL }) => {
+  const { body, startScripts } = await openEarlyEdit(page, baseURL!);
+  const commit = await composeText(page, "へん");
+  await startScripts();
+  await commit("変");
+  await expect(body).toHaveValue("変元の本文");
+});
+
+test("編集画面が動き始める前に別の欄へ移っても、本文へ戻ると続きから入力できる", async ({ page, baseURL }) => {
+  const { body, startScripts } = await openEarlyEdit(page, baseURL!);
+  await page.keyboard.type("前");
+  await page.keyboard.press("Tab");
+  await expect(body).not.toBeFocused();
+  await startScripts();
+  await page.keyboard.press("Shift+Tab");
+  await expect(body).toBeFocused();
+  await page.keyboard.type("半");
+  await expect(body).toHaveValue("前半元の本文");
+});
+
+test("編集画面が動き始めても、右から左へ選択した向きを保つ", async ({ page, baseURL }) => {
+  const { body, startScripts } = await openEarlyEdit(page, baseURL!);
+  await page.keyboard.type("前半");
+  await page.keyboard.press("Shift+ArrowLeft");
+  await startScripts();
+  await page.keyboard.press("Shift+ArrowLeft");
+  await page.keyboard.type("新しい");
+  await expect(body).toHaveValue("新しい元の本文");
 });
 
 test("管理者がモバイル幅で申請詳細を開き、キーボードで承認・強制非表示・復元できる", async ({ browser, page, baseURL }) => {

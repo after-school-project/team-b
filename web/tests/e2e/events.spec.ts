@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { createEventRequests, createEvents, eventRequestsOf, eventRevisionsOf, removeEvents } from "./database";
 import { expectErrorAnnouncedOnEnter, expectErrorAtFocus, recordFieldFocus } from "./dialog";
 import { holdScripts } from "./hydration";
+import { composeText } from "./ime";
 import { canonicalOrigin, routeFormSignIn, signIn } from "./session";
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
@@ -487,6 +488,34 @@ test("編集画面が動き始める前に書き換えた値とカーソルの�
 
     const [original, edited] = await eventRevisionsOf(eventId);
     expect(edited).toEqual({ ...original, endsAt: null });
+  } finally {
+    await removeEvents(marker);
+  }
+});
+
+test("日本語の変換中に編集画面が動き始めても、変換を続けられ、入力が重複しない", async ({ page, baseURL }) => {
+  const marker = `e2e-event-early-ime-${Date.now()}`;
+  const [eventId] = await createEvents(marker, [{ title: "確認" }]);
+  try {
+    await signInForEventForms(page, baseURL!, "poc_s001");
+    for (const [name, original] of [["概要", "e2eのイベント本文"], ["開催場所", "e2eの会場"]] as const) {
+      const startScripts = await holdScripts(page);
+      await page.goto(`/me/events/${eventId}/edit`, { waitUntil: "commit" });
+      const field = page.getByRole("textbox", { name: new RegExp(name) });
+      await expect(field).toHaveValue(original);
+      await field.focus();
+      await page.keyboard.press("Control+Home");
+      const commit = await composeText(page, "へん");
+      await expect(field).toHaveValue(`へん${original}`);
+
+      await startScripts();
+      await commit("変");
+      await expect(field).toHaveValue(`変${original}`);
+      await page.keyboard.type("更");
+      // 別の欄への入力で描画し直した後も残る。
+      await page.getByRole("textbox", { name: /外部URL/ }).fill("https://example.com/apply");
+      await expect(field).toHaveValue(`変更${original}`);
+    }
   } finally {
     await removeEvents(marker);
   }
