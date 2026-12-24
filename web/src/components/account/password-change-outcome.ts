@@ -7,13 +7,18 @@ import {
 export type PasswordInput = { currentPassword: string; newPassword: string; confirmation: string };
 export type PasswordFieldErrors = Partial<Record<keyof PasswordInput, string>>;
 
-/** 送信の前に画面で分かる誤り。よく使われるパスワードかどうかは、一覧を持つサーバーだけが判定する。 */
-export function validatePasswordInput(input: PasswordInput, username: string): PasswordFieldErrors {
+/**
+ * 送信の前に画面で分かる誤り。よく使われるパスワードかどうかは、一覧を持つサーバーだけが判定する。
+ * パスキーで確認済みで現在のパスワードの欄がないときは、今と同じかどうかもサーバーだけが判定する。
+ */
+export function validatePasswordInput(
+  input: PasswordInput, username: string, currentPasswordRequired = true,
+): PasswordFieldErrors {
   const errors: PasswordFieldErrors = {};
-  if (!input.currentPassword) errors.currentPassword = currentPasswordErrors.required;
+  if (currentPasswordRequired && !input.currentPassword) errors.currentPassword = currentPasswordErrors.required;
 
   Object.assign(errors, validateNewPassword(input, username));
-  if (!errors.newPassword && isSamePassword(input.newPassword, input.currentPassword)) {
+  if (currentPasswordRequired && !errors.newPassword && isSamePassword(input.newPassword, input.currentPassword)) {
     errors.newPassword = newPasswordErrors.same_as_current;
   }
   return errors;

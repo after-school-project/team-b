@@ -116,12 +116,32 @@ export async function preparePasswordUser(username: `e2e_password_${string}`, pa
     await client.query(`INSERT INTO community_users (user_id, base_role, eligibility_status, provisioning_status, password_change_required)
       VALUES ($1, 'staff', 'verified', 'ready', $2)
       ON CONFLICT (user_id) DO UPDATE SET password_change_required = EXCLUDED.password_change_required`, [username, changeRequired]);
+    await client.query(`INSERT INTO identity_records (user_id, private_real_name, school_reference)
+      VALUES ($1, '架空 e2eの利用者', $1) ON CONFLICT (user_id) DO NOTHING`, [username]);
     await client.query(`WITH revision AS (
         INSERT INTO profile_revisions (user_id, revision_no, display_name) VALUES ($1, 1, 'e2eの利用者')
         ON CONFLICT (user_id, revision_no) DO NOTHING RETURNING id)
       INSERT INTO profiles (user_id, current_revision_id) SELECT $1, id FROM revision`, [username]);
+    await client.query("DELETE FROM passkey WHERE user_id = $1", [username]);
     await client.query("DELETE FROM session WHERE user_id = $1", [username]);
   });
+}
+
+/** ログインからの時間が過ぎたことにする。 */
+export async function ageSessions(userId: string, interval: string) {
+  await withDatabase((client) =>
+    client.query("UPDATE session SET created_at = created_at - $2::interval WHERE user_id = $1", [userId, interval]));
+}
+
+/** ほかの端末でパスキーを登録・削除したことにする。一覧と件数の確認だけに使い、このパスキーではログインできない。 */
+export async function addPasskeyElsewhere(userId: string, name: string) {
+  await withDatabase((client) => client.query(
+    `INSERT INTO passkey (id, name, public_key, user_id, credential_id, counter, device_type, backed_up, created_at)
+      VALUES (gen_random_uuid(), $2, 'e2e', $1, gen_random_uuid(), 0, 'singleDevice', false, now())`, [userId, name]));
+}
+
+export async function deletePasskeyElsewhere(userId: string, name: string) {
+  await withDatabase((client) => client.query("DELETE FROM passkey WHERE user_id = $1 AND name = $2", [userId, name]));
 }
 
 /** 別の更新があったときと同じように、利用者の版番号だけを進める。 */

@@ -34,6 +34,9 @@ export const auditOperations = {
   "account.password_setup": { targetType: "user", fields: {} },
   /** 本人によるパスワードの変更（API-COM-03）。パスワードやハッシュは記録しない。 */
   "account.password_changed": { targetType: "user", fields: {} },
+  /** 本人によるパスキーの登録（API-AUTH-05）と削除（API-COM-05）。名前・公開鍵・認証器の識別情報は記録しない。 */
+  "passkey.registered": { targetType: "user", fields: {} },
+  "passkey.deleted": { targetType: "user", fields: {} },
   "account.suspended": { targetType: "user", fields: accountFields },
   "account.resumed": { targetType: "user", fields: accountFields },
   "app_manager.assigned": { targetType: "user", fields: appManagerFields },

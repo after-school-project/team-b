@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { signInWithPasskey, usePasskeySupport } from "@/auth/passkey-client";
 import { requestSignOut, signOutError as logoutError } from "@/auth/sign-out";
 import { passwordLengthError } from "@/auth/password-rules";
 import { PasswordChangeForm } from "@/components/account/PasswordChangeForm";
@@ -15,6 +16,8 @@ const authenticationError =
 /** 発行済みのIDかどうかに触れず、待つ時間の目安だけを示す（§9.1）。 */
 const limitedError = (minutes: number) =>
   `試行回数が多いため、しばらくログインできません。約${minutes}分後にもう一度お試しください。`;
+/** 端末側の失敗も含め、原因を区別しない（§9.1）。 */
+const passkeyError = "パスキーでログインできませんでした。IDとパスワードでログインしてください。";
 const processingError = "ログイン処理を完了できませんでした。時間をおいてもう一度お試しください。";
 
 type LoginFormProps = {
@@ -25,6 +28,9 @@ type FieldErrors = {
   username?: string;
   password?: string;
 };
+
+/** 認証の結果。`error` は失敗の案内で、端末側で取り消したときは空にして入力の状態に戻す。 */
+type SignInResult = { signedIn: true } | { signedIn: false; error: string };
 
 type View = "form" | "checking" | "not-ready" | "suspended" | "logout-required" | "password-change";
 
@@ -86,6 +92,20 @@ function validate(username: string, password: string): FieldErrors {
   return errors;
 }
 
+async function signInWithPassword(username: string, password: string): Promise<SignInResult> {
+  const response = await fetch("/api/auth/sign-in/username", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password }),
+  });
+  if (response.ok) return { signedIn: true };
+  if (response.status === 401) return { signedIn: false, error: authenticationError };
+  if (response.status === 429) {
+    return { signedIn: false, error: limitedError(retryAfterMinutes(response.headers.get("Retry-After"))) };
+  }
+  return { signedIn: false, error: processingError };
+}
+
 async function fetchAccess(signal?: AbortSignal): Promise<Access> {
   const response = await fetch("/api/v1/me", { signal, cache: "no-store" });
   if (response.status === 401) return { kind: "unauthenticated" };
@@ -128,6 +148,9 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
   const [signOutError, setSignOutError] = useState("");
   const [publicReason, setPublicReason] = useState("");
   const [view, setView] = useState<View>("form");
+  const passkeySupported = usePasskeySupport();
+  /** パスキーでのログインを進めているか（`view` は `checking`）。 */
+  const [usingPasskey, setUsingPasskey] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   /** 仮パスワードの変更を送信中か。 */
   const [changing, setChanging] = useState(false);
@@ -191,7 +214,7 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
     setPasswordFieldKey((current) => current + 1);
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (authRequestInFlight.current) return;
     const errors = validate(username, password);
@@ -199,7 +222,24 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
     setFormError("");
     setSignOutError("");
     if (Object.keys(errors).length > 0) return;
+    void signIn(() => signInWithPassword(username, password), authenticationError);
+  }
 
+  async function submitPasskey() {
+    if (authRequestInFlight.current) return;
+    setFieldErrors({});
+    setFormError("");
+    setSignOutError("");
+    setUsingPasskey(true);
+    await signIn(async () => {
+      const { kind } = await signInWithPasskey();
+      return kind === "signed-in" ? { signedIn: true } : { signedIn: false, error: kind === "cancelled" ? "" : passkeyError };
+    }, passkeyError);
+    setUsingPasskey(false);
+  }
+
+  /** 認証してから利用状態を確かめ、戻り先へ移動するか、状態に応じた案内を出す。ログインの方法によらず同じにする。 */
+  async function signIn(authenticate: () => Promise<SignInResult>, unauthenticatedError: string) {
     authRequestInFlight.current = true;
     // 確認中の結果で、これから行うログインの結果を上書きしない。認証に失敗したら確認をやり直す。
     const interruptedCheck = sessionCheck.current !== null;
@@ -226,22 +266,9 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
     }
 
     try {
-      const signInResponse = await fetch("/api/auth/sign-in/username", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password }),
-      });
-
-      if (signInResponse.status === 401) {
-        failBeforeSignIn(authenticationError);
-        return;
-      }
-      if (signInResponse.status === 429) {
-        failBeforeSignIn(limitedError(retryAfterMinutes(signInResponse.headers.get("Retry-After"))));
-        return;
-      }
-      if (!signInResponse.ok) {
-        failBeforeSignIn(processingError);
+      const result = await authenticate();
+      if (!result.signedIn) {
+        failBeforeSignIn(result.error);
         return;
       }
 
@@ -251,7 +278,7 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
       const access = await fetchAccess();
       if (access.kind === "unauthenticated") {
         setView("form");
-        setFormError(authenticationError);
+        setFormError(unauthenticatedError);
         return;
       }
       if (access.kind === "not-ready") {
@@ -332,9 +359,16 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
         {changing ? null : (
           <details className={styles.help}>
             <summary>パスワードを忘れた場合</summary>
-            <p>
-              学校の窓口で本人確認を受けてください。新しいパスワードを自分で決めるための「設定用リンク」を受け取れます。
-            </p>
+            <dl>
+              <dt>パスキーを登録している場合</dt>
+              <dd>
+                パスキーでログインし、「ログインとセキュリティ」で新しいパスワードを設定してください。ログインから10分以内なら、現在のパスワードは不要です。
+              </dd>
+              <dt>パスキーを登録していない場合</dt>
+              <dd>
+                学校の窓口で本人確認を受けてください。新しいパスワードを自分で決めるための「設定用リンク」を受け取れます。
+              </dd>
+            </dl>
             <p>ログインIDが分からない場合や、ログインできない場合も、学校の窓口へ連絡してください。</p>
           </details>
         )}
@@ -496,9 +530,25 @@ export default function LoginForm({ returnTo }: LoginFormProps) {
         )}
 
         <Button type="submit" pill className={styles.submit} disabled={formLocked}>
-          {checking ? "確認中..." : "ログイン"}
+          {checking && !usingPasskey ? "確認中..." : "ログイン"}
         </Button>
       </form>
+      {passkeySupported && (
+        <div className={styles.alternative}>
+          <p className={styles.separator}>または</p>
+          {/* 端末側で取り消したときに押し直せるよう、確認中もフォーカスを保つ。 */}
+          <Button
+            type="button"
+            variant="secondary"
+            pill
+            disabled={loggingOut || (checking && !usingPasskey)}
+            aria-disabled={usingPasskey || undefined}
+            onClick={submitPasskey}
+          >
+            {usingPasskey ? "確認中..." : "パスキーでログイン"}
+          </Button>
+        </div>
+      )}
     </>,
   );
 }

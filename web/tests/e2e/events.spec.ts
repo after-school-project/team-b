@@ -235,7 +235,7 @@ test("未ログインで詳細を開くと戻り先付きでログインへ移�
   await routeFormSignIn(page, baseURL!, "poc_s002");
   await page.getByLabel("ログインID").fill("poc_s002");
   await page.getByLabel("パスワード").fill("dummy-password-for-e2e");
-  await page.getByRole("button", { name: "ログイン" }).click();
+  await page.getByRole("button", { name: "ログイン", exact: true }).click();
   await expect(page).toHaveURL(path);
   await expect(page.getByRole("heading", { level: 1, name: "学校と卒業生の交流会" })).toBeVisible();
   await expect(page.getByRole("link", { name: "イベント一覧へ" }))

@@ -50,6 +50,13 @@
       "when": 1798049960045,
       "tag": "0006_password-setup-links",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798097875853,
+      "tag": "0007_passkeys",
+      "breakpoints": true
     }
   ]
 }

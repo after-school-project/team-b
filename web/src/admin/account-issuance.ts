@@ -9,7 +9,7 @@ import { provisionAccounts, UsernameTakenError } from "@/auth/account-provisioni
 import { authorizeAdminEntry } from "@/auth/admin";
 import { getAuthSecret } from "@/auth/server";
 import { createSetupLinks, unusablePasswordHash } from "@/auth/setup-links";
-import { account, session, user } from "@/db/auth-schema";
+import { account, passkey, session, user } from "@/db/auth-schema";
 import type { db } from "@/db/client";
 import { communityUsers, identityRecords, passwordSetupLinks, profileRevisions, profiles } from "@/db/schema";
 import type { AccountIssue, PasswordReset, PasswordResetBatch } from "./account-input";
@@ -117,8 +117,8 @@ export async function issueAccounts(database: Database, { actorId, request, body
 }
 
 /**
- * ロック済みの利用者のパスワードを使えない値に替え、新しい設定用リンクを発行する。旧パスワード・全セッション・前のリンクは
- * この時点で使えなくなる。停止・所属・権限・プロフィールは変えない。
+ * ロック済みの利用者のパスワードを使えない値に替え、新しい設定用リンクを発行する。旧パスワード・全セッション・登録済みのパスキー・
+ * 前のリンクは、この時点で使えなくなる。停止・所属・権限・プロフィールは変えない。
  */
 async function resetCredentials(
   { tx, now }: Context, userIds: readonly string[],
@@ -130,6 +130,8 @@ async function resetCredentials(
   const credentials = await tx.update(account).set({ password: passwordHash })
     .where(and(inArray(account.userId, ids), eq(account.providerId, "credential"))).returning({ id: account.id });
   if (credentials.length !== ids.length) throw new Error("再発行の対象の認証情報が揃っていません。");
+  // 第三者が登録したパスキーでログインされ続けないよう、すべて消す。セッションより先に消す（sign-in-check.ts）。
+  await tx.delete(passkey).where(inArray(passkey.userId, ids));
   await tx.delete(session).where(inArray(session.userId, ids));
   await recordAuditLogs(tx, ids.map((targetId) => ({
     action: "account.password_reset" as const, actorId, targetId, at: now, ...(batchId && { after: { batchId } }),

@@ -14,7 +14,7 @@ type MockResponse = { status: number; body: string };
 async function submitValidCredentials(page: Page) {
   await page.getByLabel("ログインID").fill("poc_s001");
   await page.getByLabel("パスワード").fill("correct-horse-battery");
-  await page.getByRole("button", { name: "ログイン" }).click();
+  await page.getByRole("button", { name: "ログイン", exact: true }).click();
 }
 
 /**
@@ -77,13 +77,13 @@ test("未入力と形式違反を項目ごとに案内し、入力値を保つ",
 
   await expect(page.getByText("小文字英数字とアンダースコア、3〜30文字")).toHaveCount(0);
   await expect(page.getByText("12〜128文字")).toHaveCount(0);
-  await page.getByRole("button", { name: "ログイン" }).click();
+  await page.getByRole("button", { name: "ログイン", exact: true }).click();
   await expect(page.getByText("ログインIDを入力してください")).toBeVisible();
   await expect(page.getByText("パスワードを入力してください")).toBeVisible();
 
   await page.getByLabel("ログインID").fill("UPPER");
   await page.getByLabel("パスワード").fill("short");
-  await page.getByRole("button", { name: "ログイン" }).click();
+  await page.getByRole("button", { name: "ログイン", exact: true }).click();
   await expect(page.getByText("ログインIDは小文字英数字とアンダースコアの3〜30文字で入力してください。")).toBeVisible();
   await expect(page.getByText("パスワードは12〜128文字で入力してください。")).toBeVisible();
   await expect(page.getByLabel("ログインID")).toHaveValue("UPPER");
@@ -138,7 +138,7 @@ for (const credentials of [
     await page.goto("/login");
     await page.getByLabel("ログインID").fill(credentials.username);
     await page.getByLabel("パスワード").fill(credentials.password);
-    await page.getByRole("button", { name: "ログイン" }).click();
+    await page.getByRole("button", { name: "ログイン", exact: true }).click();
 
     await expect(page.getByRole("main").getByRole("alert")).toHaveText(authenticationError);
   });
@@ -160,7 +160,7 @@ test("送信中は二重送信を防ぎ、入力どおりの値だけを認証AP
   await page.goto("/login");
   await page.getByLabel("ログインID").fill("poc_s001");
   await page.getByLabel("パスワード").fill(" password 123 ");
-  await page.getByRole("button", { name: "ログイン" }).click();
+  await page.getByRole("button", { name: "ログイン", exact: true }).click();
 
   const submitButton = page.getByRole("button", { name: "確認中..." });
   await expect(submitButton).toBeDisabled();
@@ -253,11 +253,11 @@ for (const me of [
 
 test("複数の入力エラーはフォーム上部にも件数を案内する", async ({ page }) => {
   await page.goto("/login");
-  await page.getByRole("button", { name: "ログイン" }).click();
+  await page.getByRole("button", { name: "ログイン", exact: true }).click();
 
   await expect(page.getByText("2件の入力内容を確認してください。")).toBeVisible();
   await page.getByLabel("ログインID").fill("poc_s001");
-  await page.getByRole("button", { name: "ログイン" }).click();
+  await page.getByRole("button", { name: "ログイン", exact: true }).click();
   await expect(page.getByText("2件の入力内容を確認してください。")).toHaveCount(0);
   await expect(page.getByText("パスワードを入力してください")).toBeVisible();
 });
@@ -284,12 +284,12 @@ test("パスワードの文字数は認証サーバーと同じUTF-16単位で�
   await page.getByLabel("ログインID").fill("poc_s001");
 
   await page.getByLabel("パスワード").fill("😀".repeat(65));
-  await page.getByRole("button", { name: "ログイン" }).click();
+  await page.getByRole("button", { name: "ログイン", exact: true }).click();
   await expect(page.getByText("パスワードは12〜128文字で入力してください。")).toBeVisible();
   expect(requests).toBe(0);
 
   await page.getByLabel("パスワード").fill("😀".repeat(64));
-  await page.getByRole("button", { name: "ログイン" }).click();
+  await page.getByRole("button", { name: "ログイン", exact: true }).click();
   await expect(page.getByRole("main").getByRole("alert")).toHaveText(authenticationError);
   expect(requests).toBe(1);
 });
@@ -319,7 +319,7 @@ test.describe("JavaScriptが動かない状態", () => {
     await page.getByLabel("パスワード").fill("correct-horse-battery");
 
     const submitted = page.waitForRequest((request) => request.isNavigationRequest() && request.url().includes("/login"));
-    await page.getByRole("button", { name: "ログイン" }).click();
+    await page.getByRole("button", { name: "ログイン", exact: true }).click();
     const request = await submitted;
 
     expect(request.method()).toBe("POST");

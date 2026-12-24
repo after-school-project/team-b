@@ -21,11 +21,23 @@ function errorChain(reason: unknown): Error[] {
   return chain;
 }
 
-function failureCode(reason: unknown): string {
+/** SQLSTATE・接続エラーのコード・`E_` で始まるアプリの原因コード。 */
+function systemCode(reason: unknown): string | null {
   for (const error of errorChain(reason)) {
     const code = "code" in error ? error.code : undefined;
     if (typeof code === "string" && /^(?:[0-9A-Z]{5}|E[A-Z_]{2,30})$/.test(code)) return code;
   }
+  return null;
+}
+
+/** DBや通信の失敗か。入力の検証の失敗など、コードのない例外と区別する。 */
+export function hasFailureCode(reason: unknown): boolean {
+  return systemCode(reason) !== null;
+}
+
+function failureCode(reason: unknown): string {
+  const code = systemCode(reason);
+  if (code) return code;
   return reason instanceof Error && /^[A-Za-z]{1,40}$/.test(reason.name) ? reason.name : "UNKNOWN";
 }
 
