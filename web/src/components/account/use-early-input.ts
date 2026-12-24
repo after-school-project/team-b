@@ -1,18 +1,51 @@
-import { useEffectEvent, useLayoutEffect, useRef } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+
+const subscribe = () => () => {};
+
+/** 初期値から変わっている欄の値。変わっていなければ undefined。ラジオボタンは、選ばれている選択肢の値を返す。 */
+function changedValue(field: Element | RadioNodeList | null | undefined) {
+  if (field instanceof RadioNodeList) {
+    for (const option of field) {
+      if (option instanceof HTMLInputElement && option.checked && !option.defaultChecked) return option.value;
+    }
+  } else if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
+    if (field.value !== field.defaultValue) return field.value;
+  }
+}
 
 /**
  * 画面が動き始める（ハイドレーション）前に、フォームの欄へ入力された値を `adopt` に渡す。返す ref を form に付ける。
- * React は動き始めるときに欄の値を変えないが、値を持つ state は空のままなので、次に描画し直したときに欄も空に戻る。
+ * 1行・複数行の入力欄とラジオボタンを扱う。初期値から変わっていない欄は渡さない（編集画面で、触れていない項目を変えないため）。
+ * 空でない初期値を持つ textarea では、値を持つ state に `useEarlyText` も使う。
+ *
+ * React は動き始めるときに欄の値を変えないが、値を持つ state は初期値のままなので、次に描画し直したときに欄も初期値に戻る。
  * 描画し直す前に state へ取り込む必要があるため、`useEffect` ではなく `useLayoutEffect` を使う。
  */
 export function useEarlyInput<Name extends string>(names: readonly Name[], adopt: (name: Name, value: string) => void) {
   const form = useRef<HTMLFormElement>(null);
   const adoptEntered = useEffectEvent(() => {
     for (const name of names) {
-      const field = form.current?.elements.namedItem(name);
-      if (field instanceof HTMLInputElement && field.value) adopt(name, field.value);
+      const value = changedValue(form.current?.elements.namedItem(name));
+      if (value !== undefined) adopt(name, value);
     }
   });
   useLayoutEffect(() => adoptEntered(), []);
   return form;
+}
+
+/**
+ * textarea の値を持つ state。`id` は textarea の ID。画面が動き始めるときは、欄に入っている値から始める。`useEarlyInput` と一緒に使う。
+ *
+ * 空でない初期値を持つ textarea だけは、動き始める処理の中で React が state の値を書き込むため、`useEarlyInput` で読む前に入力が消える。
+ * 後から値を戻しても、日本語の変換中の状態とカーソルの位置は戻らない。最初の描画から欄と同じ値にして、書き換えが起きないようにする。
+ * 値によって表示が変わる欄に使うと、サーバーの描画と食い違うため使わない。
+ */
+export function useEarlyText(id: string, initial: string) {
+  // サーバーの描画と、それを引き継ぐ最初の描画だけ true になる。画面の中の移動で開いたときは、前の画面の欄を読まないよう初期値を使う。
+  const starting = useSyncExternalStore(subscribe, () => false, () => true);
+  return useState(() => {
+    if (!starting || typeof document === "undefined") return initial;
+    const field = document.getElementById(id);
+    return field instanceof HTMLTextAreaElement ? field.value : initial;
+  });
 }

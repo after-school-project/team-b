@@ -10,6 +10,7 @@ import {
 import {
   Button, buttonClassName, Field, FieldError, FieldHint, FieldLabel, TextArea, TextInput, VisuallyHidden,
 } from "@/components/ui";
+import { useEarlyInput, useEarlyText } from "@/components/account/use-early-input";
 import { useFocusedFieldError } from "@/app/focused-field-error";
 import { NOTICE_CATEGORY } from "@/notices/category";
 import type { NoticeContent } from "@/notices/notices";
@@ -117,7 +118,11 @@ export function NoticeForm(props: FormProps) {
   const { mode, submission, cancelHref } = props;
   const initialContent = mode === "create" ? undefined : props.initialContent;
   const [title, setTitle] = useState(initialContent?.title ?? "");
-  const [body, setBody] = useState(initialContent?.body ?? "");
+  const [body, setBody] = useEarlyText("notice-body", initialContent?.body ?? "");
+  const form = useEarlyInput(["title", "body"], (name, value) => {
+    if (name === "title") setTitle(value);
+    else setBody(value);
+  });
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const focusedError = useFocusedFieldError();
   const [error, setError] = useState<string | null>(null);
@@ -207,7 +212,7 @@ export function NoticeForm(props: FormProps) {
   const hasFieldError = Boolean(fieldErrors.title || fieldErrors.body);
   return (
     <div className={formStyles.layout}>
-      <form className={formStyles.form} method="post" onSubmit={submit} aria-busy={busy}>
+      <form ref={form} className={formStyles.form} method="post" onSubmit={submit} aria-busy={busy}>
         {hasFieldError || error ? (
           <p key={focusedError.attempt} className={formStyles.formError} role="alert">
             {error ?? "入力内容を確認してください。"}

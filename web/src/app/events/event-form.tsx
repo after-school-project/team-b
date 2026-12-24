@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { EventContent } from "@/events/event-detail";
 import { requiredPlaceFields, type EventFormat } from "@/events/event-format";
 import { useFocusedFieldError } from "@/app/focused-field-error";
+import { useEarlyInput, useEarlyText } from "@/components/account/use-early-input";
 import formStyles from "@/app/questions/question-form.module.css";
 import noticeFormStyles from "@/app/notices/notice-form.module.css";
 import {
@@ -189,13 +190,20 @@ export function EventForm(props: FormProps) {
   const { mode, submission, cancelHref, listPosition } = props;
   const initial = mode === "create" ? undefined : props.initialContent;
   const [title, setTitle] = useState(initial?.title ?? "");
-  const [description, setDescription] = useState(initial?.description ?? "");
+  const [description, setDescription] = useEarlyText(fieldIds.description, initial?.description ?? "");
   const [format, setFormat] = useState<EventFormat>(initial?.format ?? "in_person");
   const [startsAt, setStartsAt] = useState(toJstInput(initial?.startsAt));
   const [endsAt, setEndsAt] = useState(toJstInput(initial?.endsAt));
-  const [venue, setVenue] = useState(initial?.venue ?? "");
-  const [participationInfo, setParticipationInfo] = useState(initial?.participationInfo ?? "");
+  const [venue, setVenue] = useEarlyText(fieldIds.venue, initial?.venue ?? "");
+  const [participationInfo, setParticipationInfo] = useEarlyText(fieldIds.participationInfo, initial?.participationInfo ?? "");
   const [externalUrl, setExternalUrl] = useState(initial?.externalUrl ?? "");
+  /** 欄の name と、その値を持つ state の対応。 */
+  const setters = {
+    title: setTitle, description: setDescription, startsAt: setStartsAt, endsAt: setEndsAt,
+    "event-format": (value: string) => setFormat(value as EventFormat),
+    venue: setVenue, participationInfo: setParticipationInfo, externalUrl: setExternalUrl,
+  };
+  const form = useEarlyInput(Object.keys(setters) as (keyof typeof setters)[], (name, value) => setters[name](value));
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const focusedError = useFocusedFieldError();
@@ -301,7 +309,7 @@ export function EventForm(props: FormProps) {
     <>
       <p className={styles.lead}>{leadText(mode, submission, hidden)}</p>
       <div className={formStyles.layout}>
-        <form className={formStyles.form} method="post" onSubmit={submit} aria-busy={busy}>
+        <form ref={form} className={formStyles.form} method="post" onSubmit={submit} aria-busy={busy}>
           {error ? (
             <p key={focusedError.attempt} className={formStyles.formError} role="alert">
               {error}
