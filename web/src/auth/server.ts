@@ -1,16 +1,16 @@
 import "server-only";
-import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { betterAuth } from "better-auth";
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { z } from "zod";
-import * as schema from "@/db/auth-schema";
 import { receiveAuthLog } from "./failure";
 import { loginAttempts } from "./login-attempt-limit";
 import { loginRateLimit } from "./login-rate-limit";
-import { authOptions } from "./options";
+import { authOptions, type LoginMethod } from "./options";
+import { deleteExpiredChallenges } from "./passkey-challenges";
+import { authenticationBody, registrationBody, registrationOptionsQuery } from "./passkey-input";
 import { passwordLengthError } from "./password-rules";
 import { fixedWindowRateLimitStorage } from "./rate-limit-storage";
-import { keepSessionOfCurrentPassword } from "./sign-in-check";
+import { keepSessionOfCurrentPassword, keepSessionOfRegisteredPasskey } from "./sign-in-check";
 import { authWebOptions } from "./web-config";
 
 const loginBody = z.strictObject({
@@ -19,11 +19,27 @@ const loginBody = z.strictObject({
   password: z.string().refine((value) => passwordLengthError(value) === null),
 });
 const signInPath = "/sign-in/username";
+const passkeyPaths = {
+  registrationOptions: "/passkey/generate-register-options",
+  registration: "/passkey/verify-registration",
+  authenticationOptions: "/passkey/generate-authenticate-options",
+  authentication: "/passkey/verify-authentication",
+} as const;
 
 async function createAuthServer() {
   const webOptions = authWebOptions();
-  const { db } = await import("@/db/client");
-  const options = authOptions(drizzleAdapter(db, { provider: "pg", schema }));
+  // Loaded here because the access checks used by the passkey registration read sessions through this module.
+  const [{ db }, { authDatabase, authorizeRegistrant }] = await Promise.all([
+    import("@/db/client"), import("./passkey-registration"),
+  ]);
+  const options = authOptions(authDatabase(db));
+
+  /** Allows only an active user who signed in recently to register, and returns the login ID shown by the authenticator. */
+  async function authorizeRegistration(context: Parameters<typeof getSessionFromCtx>[0]): Promise<string> {
+    const login = await getSessionFromCtx(context);
+    if (!login) throw new APIError("UNAUTHORIZED", { code: "AUTH_REQUIRED" });
+    return authorizeRegistrant(db, { userId: login.user.id, sessionId: login.session.id });
+  }
 
   return betterAuth({
     ...options,
@@ -33,15 +49,51 @@ async function createAuthServer() {
       customStorage: fixedWindowRateLimitStorage(db),
       customRules: {
         [signInPath]: loginRateLimit,
+        [passkeyPaths.authentication]: loginRateLimit,
       },
     },
     // SDK database errors may contain SQL parameters with authentication secrets, so nothing may print them:
     // the logger only hands errors to the HTTP entry, and the router rethrows instead of printing (# SERVER_ERROR).
     logger: { level: "error", log: receiveAuthLog },
     onAPIError: { throw: true },
+    databaseHooks: {
+      session: {
+        create: {
+          async before(session, context) {
+            const loginMethod: LoginMethod = context?.path === passkeyPaths.authentication ? "passkey" : "password";
+            return { data: { ...session, loginMethod } };
+          },
+        },
+      },
+    },
     hooks: {
       before: createAuthMiddleware(async (context) => {
-        if (context.path !== signInPath) return;
+        switch (context.path) {
+          case passkeyPaths.registrationOptions: {
+            const query = registrationOptionsQuery.safeParse(context.query);
+            if (!query.success) throw new APIError("BAD_REQUEST");
+            const loginId = await authorizeRegistration(context);
+            await deleteExpiredChallenges(db);
+            // The SDK would show the internal email address on the device. It takes the user name from this field.
+            return { context: { query: { name: loginId } } };
+          }
+          case passkeyPaths.registration: {
+            await authorizeRegistration(context);
+            const body = registrationBody.safeParse(context.body);
+            if (!body.success) throw new APIError("BAD_REQUEST");
+            return { context: { body: body.data } };
+          }
+          case passkeyPaths.authenticationOptions:
+            await deleteExpiredChallenges(db);
+            return;
+          case passkeyPaths.authentication:
+            if (!authenticationBody.safeParse(context.body).success) throw new APIError("BAD_REQUEST");
+            return;
+          case signInPath:
+            break;
+          default:
+            return;
+        }
         const body = loginBody.safeParse(context.body);
         if (!body.success) throw new APIError("BAD_REQUEST");
         // Reserve an attempt before the password is verified, for issued and unknown login IDs alike.
@@ -52,7 +104,17 @@ async function createAuthServer() {
       }),
       after: createAuthMiddleware(async (context) => {
         const issued = context.context.newSession;
-        if (context.path !== signInPath || !issued) return;
+        if (!issued) return;
+        if (context.path === passkeyPaths.authentication) {
+          // The passkey may have been deleted between its verification and this session.
+          const kept = await keepSessionOfRegisteredPasskey(db, {
+            sessionId: issued.session.id, userId: issued.user.id,
+            credentialId: authenticationBody.parse(context.body).response.id,
+          });
+          if (!kept) throw new APIError("UNAUTHORIZED");
+          return;
+        }
+        if (context.path !== signInPath) return;
         const { username, password } = loginBody.parse(context.body);
         // The password may have been changed between its verification and this session. Answer like a wrong password.
         const kept = await keepSessionOfCurrentPassword(db, {
@@ -85,10 +147,16 @@ export async function getAuthSecret(): Promise<string> {
   return (await (await getAuthServer()).$context).secret;
 }
 
-/** Returns the IDs of the current session and its user, for operations that keep only this session. */
-export async function getAuthSessionIds(headers: Headers): Promise<{ sessionId: string; userId: string } | null> {
+/** The current session: whose it is, and when and how that user signed in. */
+export type LoginSession = { sessionId: string; userId: string; loggedInAt: Date; loginMethod: LoginMethod };
+
+/** Returns the current session for operations that keep only this session or depend on how the user signed in. */
+export async function getLoginSession(headers: Headers): Promise<LoginSession | null> {
   const result = await (await getAuthServer()).api.getSession({ headers });
-  return result && { sessionId: result.session.id, userId: result.user.id };
+  return result && {
+    sessionId: result.session.id, userId: result.user.id, loggedInAt: result.session.createdAt,
+    loginMethod: result.session.loginMethod === "passkey" ? "passkey" : "password",
+  };
 }
 
 /** Returns the current DB-backed authentication session for the incoming request. */

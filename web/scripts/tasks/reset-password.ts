@@ -2,7 +2,7 @@ import { hashPassword } from "better-auth/crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { parseArgs } from "node:util";
 import { usernamePattern } from "../../src/admin/account-options";
-import { account, session, user } from "../../src/db/auth-schema";
+import { account, passkey, session, user } from "../../src/db/auth-schema";
 import { auditLogs } from "../../src/db/moderation-schema";
 import { communityUsers, passwordSetupLinks } from "../../src/db/schema";
 import { withAccountCredentials } from "../lib/account-credentials";
@@ -59,6 +59,8 @@ async function main() {
     await tx.update(communityUsers)
       .set({ passwordChangeRequired: !skipPasswordChange, version: sql`${communityUsers.version} + 1` })
       .where(eq(communityUsers.userId, target.id));
+    // 画面からの再発行と同じく、登録済みのパスキーも使えなくする。セッションより先に消す（src/auth/sign-in-check.ts）。
+    await tx.delete(passkey).where(eq(passkey.userId, target.id));
     await tx.delete(session).where(eq(session.userId, target.id));
     await tx.insert(auditLogs).values({
       systemAction: true,

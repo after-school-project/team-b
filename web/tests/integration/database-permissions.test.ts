@@ -54,7 +54,7 @@ it("公開前のDB確認は、全マイグレーションの適用後に成功�
   }
 });
 
-it("アプリ用ロールは全35テーブルを読み書きでき、監査は追記・参照だけ、チャンネルは物理削除できない", async () => {
+it("アプリ用ロールは全36テーブルを読み書きでき、監査は追記・参照だけ、チャンネルは物理削除できない", async () => {
   await expect(requireApplicationRole(app)).resolves.toBeUndefined();
   await expect(requireApplicationRole(target.client)).rejects.toThrow("専用アプリ用ロール");
   for (const table of applicationTables) {

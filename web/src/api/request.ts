@@ -164,6 +164,10 @@ export const shortText = bodyText(2_000);
 /** プロフィールの公開表示名。前後空白除去後1〜50文字、改行なし（API設計書 §3）。 */
 export const displayName = storableText.trim().refine((value) => value.length > 0 &&
   [...value].length <= 50 && !/[\r\n\u2028\u2029]/.test(value));
+/** パスキーの名前。条件は公開表示名と同じ（API設計書 §20）。 */
+export const passkeyName = displayName;
+/** パスキーのID。Better Auth が作る英数字の値。 */
+export const passkeyId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 
 /**
  * プロフィールの任意項目の値（API設計書 §3 OptionalProfileField）。空文字列を許可し、改行はLFへ正規化する。

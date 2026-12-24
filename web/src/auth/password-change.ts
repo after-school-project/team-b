@@ -17,13 +17,12 @@ import {
   containsUsername, currentPasswordErrors, isSamePassword, newPasswordErrors, passwordLengthError,
   type CurrentPasswordErrorCode, type NewPasswordErrorCode,
 } from "./password-rules";
-import { getAuthSecret, getAuthSessionIds } from "./server";
+import { isRecentPasskeyLogin } from "./passkeys";
+import { getAuthSecret, getLoginSession, type LoginSession } from "./server";
 import { credentialOf } from "./sign-in-check";
 
 /** 条件の判定はすべて `changePassword` で行う。Zod の min・max は文字数の数え方が違うため使わない。 */
 export const passwordChangeSchema = z.object({ currentPassword: z.string().optional(), newPassword: z.string() });
-
-export type PasswordChangeActor = { userId: string; sessionId: string };
 
 async function database() {
   return (await import("@/db/client")).db;
@@ -34,8 +33,8 @@ async function requireChangeable(reader: AccessReader, userId: string): Promise<
   requireNotSuspended(await loadAccessState(reader, userId));
 }
 
-export async function requirePasswordChangeActor(headers: Headers): Promise<PasswordChangeActor> {
-  const actor = await getAuthSessionIds(headers);
+export async function requirePasswordChangeActor(headers: Headers): Promise<LoginSession> {
+  const actor = await getLoginSession(headers);
   if (!actor) throw new ApiError("AUTH_REQUIRED");
   await requireChangeable(await database(), actor.userId);
   return actor;
@@ -60,7 +59,7 @@ export function findNewPasswordError(newPassword: string, username: string): New
 }
 
 type PasswordChange = {
-  actor: PasswordChangeActor;
+  actor: LoginSession;
   request: MutationRequest;
   currentPassword: string | undefined;
   newPassword: string;
@@ -72,6 +71,9 @@ type PasswordChange = {
  * 確認の順は、利用状態（`requirePasswordChangeActor`）→ 回数制限 → 新しいパスワードの条件 → 現在のパスワード。
  * ハッシュの計算は時間がかかるため、利用者の行をロックする前に済ませる。ロックの後に、利用状態と、照合したハッシュから
  * 変わっていないことを確認し直す。パスワードの更新・「変更が必要」の解除・他のセッションの削除・監査は同時に確定する。
+ *
+ * パスキーでログインしてから10分以内なら、現在のパスワードを省略できる（TECH-10）。本人の確認は済んでいるため、省略したときは
+ * 回数制限を適用しない。パスワードを忘れて失敗を重ねた本人が、パスキーでログインしても変更できなくなるのを防ぐ。
  */
 export async function changePassword({ actor, request, currentPassword, newPassword }: PasswordChange) {
   const { userId, sessionId } = actor;
@@ -79,14 +81,17 @@ export async function changePassword({ actor, request, currentPassword, newPassw
   const [secret, username] = await Promise.all([getAuthSecret(), loadLoginId(db, userId)]);
   const attempts = loginAttempts(db, secret, username);
 
-  const limited = await attempts.retryAfter();
-  if (limited !== null) throw rateLimited(limited);
+  const verifiedByPasskey = !currentPassword && isRecentPasskeyLogin(actor, new Date());
+  if (!verifiedByPasskey) {
+    const limited = await attempts.retryAfter();
+    if (limited !== null) throw rateLimited(limited);
+  }
   const invalid = findNewPasswordError(newPassword, username);
   if (invalid) throw newPasswordError(invalid);
-  if (!currentPassword) throw currentPasswordError("required");
-
-  const reserved = await attempts.reserve();
-  if (reserved !== null) throw rateLimited(reserved);
+  if (currentPassword) {
+    const reserved = await attempts.reserve();
+    if (reserved !== null) throw rateLimited(reserved);
+  }
 
   // 認証情報は操作記録より先に読む。記録がなければ、読んだハッシュは同じ再送キーの変更が確定する前のものだと分かる
   // （逆順だと、並行した最初の要求が間で確定したとき、正しい再送を「現在のパスワードが違う」と判定してしまう）。
@@ -95,17 +100,20 @@ export async function changePassword({ actor, request, currentPassword, newPassw
   const [receipt] = await db.select({ id: operationReceipts.id }).from(operationReceipts).where(and(
     eq(operationReceipts.actorId, userId), eq(operationReceipts.requestKey, request.requestKey),
   ));
-  const replacement = receipt ? null : await preparePassword(credential?.password, currentPassword, newPassword);
+  // 省略した要求の再送は、10分を過ぎていても、最初の結果を返せるように記録との一致で判定する。
+  if (!receipt && !currentPassword && !verifiedByPasskey) throw currentPasswordError("required");
+  const replacement = receipt ? null : await preparePassword(credential?.password, currentPassword || null, newPassword);
 
-  // 現在のパスワードを確認できたので、失敗回数を数え直す。
+  // 本人を確認できたので、失敗回数を数え直す。
   if (replacement) await attempts.clear();
-  if (replacement && isSamePassword(currentPassword, newPassword)) throw newPasswordError("same_as_current");
+  if (replacement?.same) throw newPasswordError("same_as_current");
 
   const result = await commitMutation(db, {
     actorId: userId,
     request,
     // 操作記録の照合用のハッシュからパスワードを推測できないよう、秘密値で変換した値だけを渡す。
-    body: { passwords: keyedDigest(secret, "password-change", [userId, currentPassword, newPassword]) },
+    // 省略した要求は値の数が違うため、現在のパスワードを付けた要求と一致しない。
+    body: { passwords: keyedDigest(secret, "password-change", [userId, ...(currentPassword ? [currentPassword] : []), newPassword]) },
     authorizeEntry: (tx) => requireChangeable(tx, userId),
     async authorizeReplay(_context, original) {
       if (original.resource.type !== "user" || original.resource.id !== userId) throw new ApiError("NOT_FOUND");
@@ -117,6 +125,12 @@ export async function changePassword({ actor, request, currentPassword, newPassw
         .where(credentialOf(userId)).for("update");
       // 照合の後に、再発行など別の処理でパスワードが変わっていれば上書きしない。
       if (!replacement || !current || current.password !== replacement.verifiedHash) throw new ApiError("STATE_CONFLICT");
+      if (verifiedByPasskey) {
+        // 照合したパスワードの代わりに、このセッションが本人の確認になる。再発行などで消されていれば変更しない。
+        const [login] = await tx.select({ id: session.id }).from(session)
+          .where(and(eq(session.id, sessionId), eq(session.userId, userId)));
+        if (!login) throw new ApiError("STATE_CONFLICT");
+      }
 
       await tx.update(account).set({ password: replacement.newHash }).where(eq(account.id, current.id));
       // 管理者が開いている画面の操作と競合させないため、version は変えない。
@@ -132,9 +146,14 @@ export async function changePassword({ actor, request, currentPassword, newPassw
   return result;
 }
 
-/** 現在のパスワードを照合し、新しいパスワードのハッシュを計算する。誤りは422とし、確保した1回分を失敗として残す。 */
-async function preparePassword(hash: string | null | undefined, currentPassword: string, newPassword: string) {
+/**
+ * 現在のパスワードを照合し、新しいパスワードのハッシュを計算する。誤りは422とし、確保した1回分を失敗として残す。
+ * パスキーで確認済みなら `currentPassword` は null で、今と同じパスワードかどうかだけを調べる。
+ */
+async function preparePassword(hash: string | null | undefined, currentPassword: string | null, newPassword: string) {
   if (!hash) throw new Error("利用者の認証情報が見つかりません。");
-  if (!await verifyPassword({ hash, password: currentPassword })) throw currentPasswordError("incorrect");
-  return { verifiedHash: hash, newHash: await hashPassword(newPassword) };
+  if (currentPassword !== null && !await verifyPassword({ hash, password: currentPassword })) throw currentPasswordError("incorrect");
+  const same = currentPassword === null
+    ? await verifyPassword({ hash, password: newPassword }) : isSamePassword(currentPassword, newPassword);
+  return { verifiedHash: hash, newHash: await hashPassword(newPassword), same };
 }

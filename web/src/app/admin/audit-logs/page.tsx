@@ -27,6 +27,8 @@ const actions: Record<string, string> = {
   "account.password_reset": "パスワードを再発行",
   "account.password_setup": "設定用リンクからパスワードを設定",
   "account.password_changed": "パスワードを変更",
+  "passkey.registered": "パスキーを登録",
+  "passkey.deleted": "パスキーを削除",
   "account.suspended": "アカウントを停止",
   "account.resumed": "アカウントの停止を解除",
   "app_manager.assigned": "アプリ管理者権限を付与",
