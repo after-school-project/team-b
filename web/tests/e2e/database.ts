@@ -133,6 +133,17 @@ export async function ageSessions(userId: string, interval: string) {
     client.query("UPDATE session SET created_at = created_at - $2::interval WHERE user_id = $1", [userId, interval]));
 }
 
+/** ほかの端末でパスキーを登録・削除したことにする。一覧と件数の確認だけに使い、このパスキーではログインできない。 */
+export async function addPasskeyElsewhere(userId: string, name: string) {
+  await withDatabase((client) => client.query(
+    `INSERT INTO passkey (id, name, public_key, user_id, credential_id, counter, device_type, backed_up, created_at)
+      VALUES (gen_random_uuid(), $2, 'e2e', $1, gen_random_uuid(), 0, 'singleDevice', false, now())`, [userId, name]));
+}
+
+export async function deletePasskeyElsewhere(userId: string, name: string) {
+  await withDatabase((client) => client.query("DELETE FROM passkey WHERE user_id = $1 AND name = $2", [userId, name]));
+}
+
 /** 別の更新があったときと同じように、利用者の版番号だけを進める。 */
 export async function bumpUserVersion(userId: string) {
   await withDatabase((client) => client.query("UPDATE community_users SET version = version + 1 WHERE user_id = $1", [userId]));

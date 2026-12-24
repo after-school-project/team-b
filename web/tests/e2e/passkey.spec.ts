@@ -1,5 +1,5 @@
 import { expect, type Browser, type CDPSession, type Page } from "@playwright/test";
-import { ageSessions, preparePasswordUser } from "./database";
+import { addPasskeyElsewhere, ageSessions, deletePasskeyElsewhere, preparePasswordUser } from "./database";
 import { fillSecret, randomPassword, test } from "./secret";
 import { canonicalOrigin, signIn } from "./session";
 
@@ -353,6 +353,37 @@ test("ほかの画面から「戻る」で戻っても、最新の一覧を示�
   await expect(passkeySection(page).getByText("登録するには、もう一度ログインしてください。")).toBeVisible();
   await expect(rows(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "パスキーを登録" })).toHaveCount(0);
+  await page.context().close();
+});
+
+test("ほかの端末での登録と削除も、登録・削除の後の一覧に反映する", async ({ browser, baseURL }) => {
+  const username = "e2e_password_passkey_multi";
+  const password = randomPassword();
+  await preparePasswordUser(username, password, false);
+  const { page } = await openPasskeyPage(browser, baseURL!);
+  await openSecurity(page, username, password);
+  const heading = passkeySection(page).getByRole("heading", { level: 2, name: "パスキー" });
+  await register(page, "PC");
+  await expect(rows(page)).toHaveCount(1);
+
+  // 開いたままの画面で最後の1件を削除しても、ほかの端末で登録したものが残っていることが分かる。
+  await addPasskeyElsewhere(username, "スマートフォン");
+  await page.getByRole("button", { name: "「PC」を削除" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "削除する" }).click();
+  await expect(passkeySection(page).getByRole("status")).toContainText("「PC」を削除しました。");
+  await expect(rows(page)).toHaveText([/スマートフォン/]);
+  await expect(heading).toBeFocused();
+
+  // ほかの端末で削除したものは消え、合わせて10件になったら、登録のフォームの代わりに理由を示す。
+  await deletePasskeyElsewhere(username, "スマートフォン");
+  for (let index = 1; index <= 9; index++) await addPasskeyElsewhere(username, `端末${index}`);
+  await register(page, "新しいPC");
+  await expect(rows(page)).toHaveCount(10);
+  await expect(rows(page).filter({ hasText: "スマートフォン" })).toHaveCount(0);
+  await expect(rows(page).filter({ hasText: "新しいPC" })).toHaveCount(1);
+  await expect(passkeySection(page).getByText("登録できるのは10件までです。")).toBeVisible();
+  await expect(page.getByRole("button", { name: "パスキーを登録" })).toHaveCount(0);
+  await expect(heading).toBeFocused();
   await page.context().close();
 });
 

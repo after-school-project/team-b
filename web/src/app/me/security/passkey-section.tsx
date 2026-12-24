@@ -1,7 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useId, useRef, useState, type ComponentProps, type FormEvent, type RefObject } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ComponentProps, type FormEvent, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { OutcomeAlert, type OutcomeAlertMessage } from "@/app/admin/outcome-alert";
 import { outcomeMessage, submitOutcome } from "@/app/admin/submit-outcome";
@@ -25,8 +24,6 @@ type Exclusive = {
 };
 
 type PasskeySectionProps = Exclusive & {
-  /** 使っていた操作がなくなったときに、フォーカスを移す見出し。 */
-  headingRef: RefObject<HTMLHeadingElement | null>;
   passkeys: Passkey[];
   /** ブラウザーが対応しているか。分かるまでは null。 */
   supported: boolean | null;
@@ -61,10 +58,10 @@ function registrationMessage(
 
 /** パスキーの一覧・登録・削除（GE-07。docs/DESIGN.md §9.24）。 */
 export function PasskeySection({
-  headingRef, passkeys, supported, recentLogin, relogin, onRegistered, onDeleted, onLoginExpired, ...exclusive
+  passkeys, supported, recentLogin, relogin, onRegistered, onDeleted, onLoginExpired, ...exclusive
 }: PasskeySectionProps) {
-  // 一覧はこの画面で更新する。ほかの画面から「戻る」で戻ったときに、変更前の一覧が再利用されないよう、変更の後に読み直す。
-  const router = useRouter();
+  /** 使っていた行やフォームがなくなったときに、フォーカスを移す見出し。 */
+  const heading = useRef<HTMLHeadingElement>(null);
   const [status, setStatus] = useState("");
   const [alert, setAlert] = useState<OutcomeAlertMessage | null>(null);
 
@@ -78,7 +75,7 @@ export function PasskeySection({
 
   return (
     <Card as="section" stack aria-labelledby="passkey-title">
-      <SectionHeading id="passkey-title" ref={headingRef} tabIndex={-1} className={styles.focusTarget}>パスキー</SectionHeading>
+      <SectionHeading id="passkey-title" ref={heading} tabIndex={-1} className={styles.focusTarget}>パスキー</SectionHeading>
       <p className={styles.help}>この端末の顔・指紋・PINなどでログインできます。学校の共用PCには登録しないでください。</p>
       <p className={styles.status} role="status" aria-live="polite">
         {status ? <><CheckIcon size={18} />{status}</> : null}
@@ -94,8 +91,7 @@ export function PasskeySection({
                   onDeleted(passkey.id);
                   setStatus(`「${passkey.name}」を削除しました。`);
                 });
-                headingRef.current?.focus();
-                router.refresh();
+                heading.current?.focus();
               }} />
           ))}
         </ul>
@@ -114,16 +110,13 @@ export function PasskeySection({
           <Relogin {...relogin} />
         </div>
       ) : (
-        <RegistrationForm {...exclusive} onStart={start} onFinished={(outcome, name) => {
+        <RegistrationForm {...exclusive} heading={heading} onStart={start} onFinished={(outcome, name) => {
           switch (outcome.kind) {
             case "registered":
               flushSync(() => {
                 onRegistered({ id: outcome.id, name, createdAt: new Date().toISOString() });
                 setStatus(`「${name}」を登録しました。次からは「パスキーでログイン」を使えます。`);
               });
-              // 10件に達すると、フォームがなくなる。
-              if (passkeys.length + 1 >= maxPasskeys) headingRef.current?.focus();
-              router.refresh();
               return;
             case "cancelled":
               return;
@@ -189,14 +182,24 @@ function nameError(name: string): string {
   return [...name].length > passkeyNameMaxLength ? `パスキーの名前は${passkeyNameMaxLength}文字以内で入力してください。` : "";
 }
 
-function RegistrationForm({ disabled, onStart, onSettled, onFinished }: Exclusive & {
+function RegistrationForm({ heading, disabled, onStart, onSettled, onFinished }: Exclusive & {
+  heading: RefObject<HTMLHeadingElement | null>;
   onFinished: (outcome: PasskeyRegistrationOutcome, name: string) => void;
 }) {
   const id = useId();
+  const form = useRef<HTMLFormElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [registering, setRegistering] = useState(false);
+
+  // 10件に達したときや10分を過ぎたときは、フォームごとなくなる。使っている途中だったら、見出しへフォーカスを移す。
+  useLayoutEffect(() => {
+    const [element, fallback] = [form.current, heading.current];
+    return () => {
+      if (element?.contains(document.activeElement)) fallback?.focus();
+    };
+  }, [heading]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -218,7 +221,7 @@ function RegistrationForm({ disabled, onStart, onSettled, onFinished }: Exclusiv
   }
 
   return (
-    <form className={styles.registration} onSubmit={submit} noValidate aria-labelledby="passkey-title" aria-busy={registering}>
+    <form ref={form} className={styles.registration} onSubmit={submit} noValidate aria-labelledby="passkey-title" aria-busy={registering}>
       <Field>
         <FieldLabel htmlFor={`${id}-name`} required>パスキーの名前</FieldLabel>
         <TextInput ref={input} id={`${id}-name`} name="name" type="text" autoComplete="off" value={name} readOnly={registering}

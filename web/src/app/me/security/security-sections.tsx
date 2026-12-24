@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { useRouter } from "next/navigation";
+import { startTransition, useEffect, useEffectEvent, useOptimistic, useRef, useState } from "react";
 import { usePasskeySupport } from "@/auth/passkey-client";
 import type { PasskeySettings } from "@/auth/passkey-rules";
 import { PasskeySection } from "./passkey-section";
 import { PasswordSection } from "./password-section";
 
+type Passkeys = PasskeySettings["passkeys"];
 type Operation = "password" | "passkey" | "sign-out";
 
 /**
@@ -20,7 +21,16 @@ export function SecuritySections({ username, settings, recentLoginRemaining }: {
   recentLoginRemaining: number | null;
 }) {
   const supported = usePasskeySupport();
-  const [passkeys, setPasskeys] = useState(settings.passkeys);
+  const router = useRouter();
+  // 登録・削除はすぐ一覧に示し、読み直しが終わったら、ほかの端末での変更も含むサーバーの一覧に置き換える。
+  // 読み直しておけば、ほかの画面から「戻る」で戻ったときにも、変更前の一覧は出ない。
+  const [passkeys, showPasskeys] = useOptimistic(settings.passkeys);
+  function changePasskeys(change: (current: Passkeys) => Passkeys) {
+    startTransition(() => {
+      showPasskeys(change);
+      router.refresh();
+    });
+  }
   const [recentLogin, setRecentLogin] = useState(recentLoginRemaining !== null);
   const [currentPasswordRequired, setCurrentPasswordRequired] = useState(settings.currentPasswordRequired);
   /** 進行中の操作。ログアウトとパスワードの変更などを、同時に進めない。 */
@@ -47,14 +57,8 @@ export function SecuritySections({ username, settings, recentLoginRemaining }: {
     setCurrentPasswordRequired(true);
   }
 
-  const passkeyHeading = useRef<HTMLHeadingElement>(null);
   // 進行中の操作の表示は変えず、終わってから切り替える。
-  useRecentLoginExpiry(settings.recentLoginExpiresAt, recentLoginRemaining, recentLogin && active === null, () => {
-    const focused = document.activeElement;
-    flushSync(expireRecentLogin);
-    // 登録のフォームを使っていたときは、フォームごとなくなるため、見出しへフォーカスを移す。
-    if (focused && !focused.isConnected) passkeyHeading.current?.focus();
-  });
+  useRecentLoginExpiry(settings.recentLoginExpiresAt, recentLoginRemaining, recentLogin && active === null, expireRecentLogin);
 
   return (
     <>
@@ -63,9 +67,9 @@ export function SecuritySections({ username, settings, recentLoginRemaining }: {
         disabled={blocked("password")} onStart={() => start("password")} onSettled={settle}
         // パスキーでログインし直せるのは、登録済みで、このブラウザーが対応しているときだけ。
         relogin={!recentLogin && passkeys.length > 0 && supported ? relogin : null} />
-      <PasskeySection headingRef={passkeyHeading} passkeys={passkeys} supported={supported} recentLogin={recentLogin} relogin={relogin}
-        onRegistered={(passkey) => setPasskeys((current) => [...current, passkey])}
-        onDeleted={(id) => setPasskeys((current) => current.filter((passkey) => passkey.id !== id))}
+      <PasskeySection passkeys={passkeys} supported={supported} recentLogin={recentLogin} relogin={relogin}
+        onRegistered={(added) => changePasskeys((current) => [...current.filter(({ id }) => id !== added.id), added])}
+        onDeleted={(deletedId) => changePasskeys((current) => current.filter(({ id }) => id !== deletedId))}
         onLoginExpired={expireRecentLogin}
         disabled={blocked("passkey")} onStart={() => start("passkey")} onSettled={settle} />
     </>
