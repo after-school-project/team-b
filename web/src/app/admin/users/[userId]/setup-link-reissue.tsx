@@ -166,7 +166,7 @@ export function SetupLinkReissue({ userId, name, username, version, disabled, on
         <DialogTitle ref={title} id={`${id}-title`} tabIndex={-1}>設定用リンクを発行し直す</DialogTitle>
         <DialogSubject>対象：{name}（ログインID：{username}）</DialogSubject>
         <ul id={`${id}-description`} className={manageStyles.notes}>
-          <li>今のパスワードと、前に発行したリンクは使えなくなります。</li>
+          <li>今のパスワード・登録済みのパスキー・前に発行したリンクは使えなくなります。</li>
           <li>ログイン中の端末は、すべてログアウトされます。</li>
           <li>本人は、新しいリンクでパスワードを決めるまでログインできません。</li>
         </ul>

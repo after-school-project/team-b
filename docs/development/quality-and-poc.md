@@ -42,7 +42,7 @@ docker run -d --name team-b-e2e-db -e POSTGRES_DB=team_b_dev -e POSTGRES_USER=te
 cd web
 export DATABASE_URL_DIRECT='postgresql://team_b:<管理ロールの開発用パスワード>@127.0.0.1:5432/team_b_dev'
 export DATABASE_URL='postgresql://team_b_app:<アプリ用ロールの開発用パスワード>@127.0.0.1:5432/team_b_dev'
-export BETTER_AUTH_URL='https://127.0.0.1:3100'
+export BETTER_AUTH_URL='https://localhost:3100'
 export BETTER_AUTH_SECRET='<32文字以上の開発用の値>'
 
 # 3. TCP接続の受付を最大60秒待つ。docker run は受付前に戻り、db:setup は再試行しないため。
@@ -74,12 +74,14 @@ docker rm -f team-b-e2e-db
 | `DATABASE_URL_DIRECT` | `db:setup` だけが使う管理ロールの接続 |
 | `DATABASE_URL` | E2Eで起動するアプリのアプリ用ロールの接続 |
 | `BETTER_AUTH_SECRET` | 32文字以上の開発用の値 |
-| `BETTER_AUTH_URL` | `https://127.0.0.1:3100`。本番ビルドはHTTPSの正規オリジンだけを受け付けます。E2Eは同じオリジンを `Origin` に送ります |
+| `BETTER_AUTH_URL` | `https://localhost:3100`。本番ビルドはHTTPSの正規オリジンだけを受け付けます。E2Eは同じオリジンを `Origin` に送ります。パスキーはIPアドレスのページでは使えないため、ホスト名は `localhost` にします（アプリは `127.0.0.1:3100` で待ち受けます） |
 | `E2E_ACCOUNTS_FILE` | `accounts.json` のパス。既定は `web/.seed/accounts.json` です。ファイルがない場合、実セッションのテストは失敗し、この変数の確認を案内します |
 
 `web/.seed/accounts.json` が残っている場合、`db:setup` はそのパスワードを再利用してアカウントを作成します。そのため、DBを作り直しても同じファイルを使えます。
 
 実セッションのテストは、パスワードを画面に入力せず要求コンテキストからサインインし、トレース・スクリーンショット・動画を無効にします。失敗時のレポートにパスワードを残さないためです。`web/.seed/` と `web/test-results/` はコミットしないでください。[password-change.spec.ts](../../web/tests/e2e/password-change.spec.ts) は、seed の利用者ではなく、E2E用DBに作る専用の利用者（`e2e_password_*`）と実行ごとの乱数のパスワードを画面に入力します。この利用者は、監査ログが参照するため終了後も削除しません。[account-issuance.spec.ts](../../web/tests/e2e/account-issuance.spec.ts) も同じように、画面から発行した専用の利用者（`e2e_*`。実行ごとに違うログインID）を使い、削除しません。トレースなどを無効にしても、`fill` の値、`goto` のURL、検査が失敗したときの期待値と実際の値、失敗時のページの内容はレポートに残ります。パスワードや設定用リンクを扱うテストでは、[secret.ts](../../web/tests/e2e/secret.ts) の `test` と処理を使い、リンクを開いたタブの移動は `toHaveURL` ではなく `expectPath` で検査してください。使い忘れに備え、手順の名前とエラーに残った値は [redact-reporter.ts](../../web/tests/e2e/redact-reporter.ts) で伏せます。`--reporter` を指定するとこの処理が外れるため、これらのテストでは指定しないでください。
+
+[passkey.spec.ts](../../web/tests/e2e/passkey.spec.ts) は、Chromium の仮想の認証器でパスキーの登録とログインを確認します。オリジンも `BETTER_AUTH_URL` と一致する必要があるため、`https://localhost:3100` のページとして開き、要求をアプリの `http://127.0.0.1:3100` へ中継します。実機の生体認証・PINの画面は、このテストでは確認できません。
 
 [admin-profiles.spec.ts](../../web/tests/e2e/admin-profiles.spec.ts)・[graduation.spec.ts](../../web/tests/e2e/graduation.spec.ts)・[questions.spec.ts](../../web/tests/e2e/questions.spec.ts)・[notifications.spec.ts](../../web/tests/e2e/notifications.spec.ts)・[user-administration.spec.ts](../../web/tests/e2e/user-administration.spec.ts) は、画面からまだ用意できない状態（アプリ管理者の権限解除、非表示・削除済みの質問、通知など）を、テストの実行環境の `DATABASE_URL` でE2E用DBに直接設定します（[database.ts](../../web/tests/e2e/database.ts)）。繰り返し実行できるよう、テスト用の利用者の再公開申請と通知の削除、一時的な利用者・質問・通知の作成と削除も行います。そのため、手順1の `-c cluster_name=team-b-e2e` を付けて起動した使い捨てDB以外では、状態を変更せずに失敗します（ホスト名・DB名だけでは、ポートを公開した開発DBと区別できないため）。また、`DATABASE_URL` が手順2と同じ形（`127.0.0.1:5432` の `team_b_dev`、ロール `team_b_app`、クエリーなし）でなければ、接続せずに失敗します。
 

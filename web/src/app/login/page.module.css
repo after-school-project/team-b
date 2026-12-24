@@ -154,6 +154,29 @@
   margin-top: var(--space-2);
 }
 
+/* 「パスキーでログイン」と、ログインボタンとの区切り（§9.1）。 */
+.alternative {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-6);
+}
+
+.separator {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+
+.separator::before,
+.separator::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--color-border);
+}
+
 /* 利用停止中・利用準備中・利用状態を確認できないときの案内（§9.1）。左端の線は §14 で決まるまで残す。 */
 .notice {
   display: grid;
@@ -205,8 +228,19 @@
   cursor: pointer;
 }
 
-.help p {
+.help p,
+.help dl,
+.help dd {
   margin: var(--space-2) 0 0;
+}
+
+.help dt {
+  color: var(--color-text);
+  font-weight: 700;
+}
+
+.help dd + dt {
+  margin-top: var(--space-4);
 }
 
 /* ---------- 広い画面：2分割 ---------- */

@@ -21,6 +21,10 @@ type PasswordChangeFormProps = {
   username: string;
   labelledBy: string;
   submitLabel: string;
+  /** 現在のパスワードの欄を出すか。パスキーでログインしてから10分以内なら出さない。 */
+  currentPasswordRequired?: boolean;
+  /** 欄を出さずに送ったが、10分を過ぎて現在のパスワードが必要になったとき。呼び出し側で `currentPasswordRequired` を変える。 */
+  onCurrentPasswordRequired?: () => void;
   /** 主要のボタンを欄の幅いっぱいにする（ログイン画面）。 */
   fullWidth?: boolean;
   /** 送信中に加えて、呼び出し側の処理（ログアウトなど）の間も操作できないようにする。 */
@@ -38,7 +42,8 @@ type PasswordChangeFormProps = {
  * 変更できたか確認できないときは入力を残し、同じ内容の送り直しに同じ再送キーを使う。
  */
 export function PasswordChangeForm({
-  username, labelledBy, submitLabel, fullWidth = false, disabled = false, onStart, onSettled, onChanged, children,
+  username, labelledBy, submitLabel, currentPasswordRequired = true, onCurrentPasswordRequired, fullWidth = false,
+  disabled = false, onStart, onSettled, onChanged, children,
 }: PasswordChangeFormProps) {
   const formId = useId();
   const [input, setInput] = useState<PasswordInput>(empty);
@@ -65,6 +70,7 @@ export function PasswordChangeForm({
     flushSync(() => {
       setSending(false);
       setErrors(found);
+      if (found.currentPassword && !currentPasswordRequired) onCurrentPasswordRequired?.();
       setNotice(first ? { message: "入力内容を確認してください。" } : null);
       focusedError.update(inputId, first && found[first]);
     });
@@ -95,7 +101,7 @@ export function PasswordChangeForm({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (inFlight.current || disabled) return;
-    const found = validatePasswordInput(input, username);
+    const found = validatePasswordInput(input, username, currentPasswordRequired);
     if (Object.keys(found).length > 0) {
       showErrors(found);
       return;
@@ -109,7 +115,7 @@ export function PasswordChangeForm({
     focusedError.update();
     try {
       const outcome = await send(JSON.stringify({
-        currentPassword: input.currentPassword, newPassword: input.newPassword,
+        ...(currentPasswordRequired && { currentPassword: input.currentPassword }), newPassword: input.newPassword,
       }));
       switch (outcome.kind) {
         case "changed":
@@ -171,7 +177,9 @@ export function PasswordChangeForm({
       ) : null}
       {/* パスワード管理ソフトが、どのログインIDのパスワードかを判別するための欄。表示も読み上げもしない。 */}
       <input type="text" name="username" autoComplete="username" value={username} readOnly hidden />
-      {row("currentPassword", "現在のパスワード", "current-password")}
+      {currentPasswordRequired ? row("currentPassword", "現在のパスワード", "current-password") : (
+        <p className={styles.verified}>パスキーで確認済みのため、現在のパスワードは不要です。</p>
+      )}
       {row("newPassword", "新しいパスワード", "new-password", newPasswordHint)}
       {row("confirmation", "新しいパスワード（確認）", "new-password")}
       <div className={fullWidth ? styles.stackedActions : styles.actions}>

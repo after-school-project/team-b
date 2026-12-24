@@ -39,7 +39,7 @@ test("#48 AC-03 未認証で可変パスの画面を開くと、戻り先付き�
   await routeFormSignIn(page, baseURL!, "poc_s001");
   await page.getByLabel("ログインID").fill("poc_s001");
   await page.getByLabel("パスワード").fill("dummy-password-for-e2e");
-  await page.getByRole("button", { name: "ログイン" }).click();
+  await page.getByRole("button", { name: "ログイン", exact: true }).click();
   await expect(page).toHaveURL(path);
   await expect(page.getByRole("heading", { level: 1, name: "あおい" })).toBeVisible();
 });
