@@ -5,9 +5,10 @@ import { decodeCsv, maxCsvBytes } from "@/admin/account-csv";
 import { Button } from "@/components/ui";
 import styles from "./account-issue.module.css";
 
-export type CsvFile = { name: string } & ({ text: string } | { error: string });
+/** `reading` は、選んだファイルを読み込んでいる間。前に選んだCSVを使わせないため、読み込みを始めた時点で渡す。 */
+export type CsvFile = { name: string } & ({ reading: true } | { text: string } | { error: string });
 
-async function readFile(file: File): Promise<CsvFile> {
+async function readFile(file: File): Promise<Exclude<CsvFile, { reading: true }>> {
   const { name } = file;
   if (file.size > maxCsvBytes) return { name, error: "ファイルが大きすぎます。ひな形から作ったCSVを選んでください。" };
   try {
@@ -30,6 +31,7 @@ export function CsvPicker({ name, buttonLabel, children, disabled = false, butto
   disabled?: boolean;
   buttonRef?: Ref<HTMLButtonElement>;
   describedBy?: string;
+  /** 選んだ直後（`reading`）と、読み込みが終わったときに呼ぶ。 */
   onPick: (file: CsvFile) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -42,9 +44,10 @@ export function CsvPicker({ name, buttonLabel, children, disabled = false, butto
         const file = event.target.files?.[0];
         if (!file) return;
         const order = ++latest.current;
-        const read = await readFile(file);
         // 直して保存した同じファイルを、もう一度選べるようにする。
-        if (input.current) input.current.value = "";
+        event.target.value = "";
+        onPick({ name: file.name, reading: true });
+        const read = await readFile(file);
         if (order === latest.current) onPick(read);
       }} />
       <Button ref={buttonRef} type="button" variant="secondary" disabled={disabled} aria-describedby={describedBy}

@@ -19,7 +19,7 @@ const skipReasons = {
   not_found: "このログインIDは発行されていません。",
   not_allowed: "学校管理者など、この画面では発行し直せないアカウントです。",
   already_set: "本人がパスワードを設定済みです。そのパスワードでログインできます。",
-  batch_mismatch: "この発行の後に、別の操作でリンクが発行し直されています。新しいほうが使えます。",
+  batch_mismatch: "指定した一括処理の対象ではないか、その後に再発行されています。監査ログで確認してください。",
 } as const;
 export type SkipReason = keyof typeof skipReasons;
 export type Skipped = { username: string; reason: SkipReason };

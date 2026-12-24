@@ -1,5 +1,5 @@
 import { hashPassword } from "better-auth/crypto";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { parseArgs } from "node:util";
 import { usernamePattern } from "../../src/admin/account-options";
 import { account, session, user } from "../../src/db/auth-schema";
@@ -55,7 +55,9 @@ async function main() {
     await tx.update(account).set({ password: await hashPassword(password) })
       .where(eq(account.id, credential.id));
     // 受け渡したパスワードのまま使い続けないよう、既定では次のログインで本人による変更を必須にする。
-    await tx.update(communityUsers).set({ passwordChangeRequired: !skipPasswordChange })
+    // 版番号を増やし、先に開いていた画面からの再発行で、渡したばかりのパスワードを無効にしないようにする（API-US-08 は409になる）。
+    await tx.update(communityUsers)
+      .set({ passwordChangeRequired: !skipPasswordChange, version: sql`${communityUsers.version} + 1` })
       .where(eq(communityUsers.userId, target.id));
     await tx.delete(session).where(eq(session.userId, target.id));
     await tx.insert(auditLogs).values({

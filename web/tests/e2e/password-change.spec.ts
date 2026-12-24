@@ -1,16 +1,14 @@
-import { randomBytes } from "node:crypto";
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, type Browser, type Page } from "@playwright/test";
 import { preparePasswordUser } from "./database";
+import { expectSecretValue, fillSecret, randomPassword, test } from "./secret";
 import { canonicalOrigin } from "./session";
 
 /**
  * パスワードの変更（GE-07）と仮パスワードの変更（AU-01）を実セッションで確認する（#169）。
  * 準備手順は docs/development/quality-and-poc.md の「ホストでのE2E」を参照する。
- * 実行のたびに作るパスワードも記録に残さないため、トレースなどを無効にする。
+ * 実行のたびに作るパスワードも記録に残さないため、トレースなどを無効にし、値は secret.ts の処理だけで扱う。
  */
 test.use({ trace: "off", screenshot: "off", video: "off" });
-
-const randomPassword = () => "kaze-" + randomBytes(10).toString("hex");
 
 /** 本番ビルドは正規オリジンからの更新だけを受け付けるため、ブラウザーが送る Origin を置き換える（my-profile.spec.ts と同じ）。 */
 async function sendCanonicalOrigin(page: Page, baseURL: string) {
@@ -24,7 +22,7 @@ async function sendCanonicalOrigin(page: Page, baseURL: string) {
 
 async function logIn(page: Page, username: string, password: string) {
   await page.getByLabel("ログインID").fill(username);
-  await page.getByLabel(/^パスワード/).fill(password);
+  await fillSecret(page.getByLabel(/^パスワード/), password);
   await page.getByRole("button", { name: "ログイン", exact: true }).click();
 }
 
@@ -33,9 +31,9 @@ const next = (page: Page) => page.getByLabel(/^新しいパスワード(?!（確
 const confirmation = (page: Page) => page.getByLabel(/^新しいパスワード（確認）/);
 
 async function fillChange(page: Page, values: { current: string; next: string; confirmation?: string }) {
-  await current(page).fill(values.current);
-  await next(page).fill(values.next);
-  await confirmation(page).fill(values.confirmation ?? values.next);
+  await fillSecret(current(page), values.current);
+  await fillSecret(next(page), values.next);
+  await fillSecret(confirmation(page), values.confirmation ?? values.next);
 }
 
 async function expectNoHorizontalOverflow(page: Page) {
@@ -117,7 +115,7 @@ test("マイメニューから開いて変更でき、ほかの端末だけが�
   await expect(page.getByRole("status").filter({ hasText: "パスワードを変更しました。ほかの端末ではログアウトされます。" })).toBeVisible();
   // 次に入力するパスワードが見えないよう、入力の消去とあわせて非表示に戻す。
   for (const field of [current, next, confirmation]) {
-    await expect(field(page)).toHaveValue("");
+    await expectSecretValue(field(page), "");
     await expect(field(page)).toHaveAttribute("type", "password");
   }
 
@@ -177,7 +175,7 @@ test("誤りは欄ごとに示して最初の欄へ移り、入力を残す。�
   await page.getByRole("button", { name: "変更する" }).click();
   await expect(page.getByText("現在のパスワードが違います。")).toBeVisible();
   await expect(current(page)).toBeFocused();
-  await expect(next(page)).toHaveValue(chosen);
+  await expectSecretValue(next(page), chosen);
   await expectNoHorizontalOverflow(page);
 });
 
@@ -203,7 +201,7 @@ test("変更できたか確認できないときは入力を残し、同じ再�
   await fillChange(page, { current: old, next: chosen });
   await page.getByRole("button", { name: "変更する" }).click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("変更できたか確認できませんでした。");
-  await expect(next(page)).toHaveValue(chosen);
+  await expectSecretValue(next(page), chosen);
   await page.getByRole("button", { name: "変更する" }).click();
   await expect(page.getByRole("status").filter({ hasText: "パスワードを変更しました。" })).toBeVisible();
   expect(keys).toHaveLength(2);
@@ -228,7 +226,7 @@ for (const [status, message] of [
     await fillChange(page, { current: "now-using-this-1", next: chosen });
     await page.getByRole("button", { name: "変更して続ける" }).click();
     await expect(page.getByRole("main").getByRole("alert")).toContainText(message);
-    await expect(next(page)).toHaveValue(chosen);
+    await expectSecretValue(next(page), chosen);
     await expect(page.getByRole("button", { name: "ログアウト" })).toBeEnabled();
   });
 }

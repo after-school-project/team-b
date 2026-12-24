@@ -738,8 +738,8 @@ describe("設定用リンク（API-SET-01・02）", () => {
     expect((await check(tokenOf(reissued.body.data!.links![0]))).status).toBe(200);
   });
 
-  it("コマンドで再発行した後は、以前のリンクを使えない（AC-15・22）", async () => {
-    const { token, batchId } = await issueOne("link_command");
+  it("コマンドで再発行した後は、以前のリンクを使えず、先に開いていた画面からは再発行できない（AC-15・22）", async () => {
+    const { token, batchId, userId } = await issueOne("link_command");
     const output = join(directory, "command.json");
     expectExit(runAccountTask("account:reset-password", ["--username", "link_command", "--output", output], {
       DATABASE_URL_DIRECT: target.url.toString(), BETTER_AUTH_URL: "http://localhost:3000",
@@ -750,7 +750,13 @@ describe("設定用リンク（API-SET-01・02）", () => {
     expect((await snapshot("link_command")).link).toBeNull();
     expect((await resetBatch(batchId, ["link_command"])).body.data!.skipped).toEqual([{ username: "link_command", reason: "batch_mismatch" }]);
     const { password } = JSON.parse(await readFile(output, "utf8"));
+    const before = await snapshot("link_command");
+    expect(await reset(userId, 1)).toMatchObject({ status: 409, body: { error: { code: "VERSION_CONFLICT" } } });
+    expect(await snapshot("link_command")).toEqual(before);
     expect((await signIn("link_command", password)).status).toBe(200);
+    // 画面を読み直せば、再発行できる。
+    expect((await reset(userId, 2)).status).toBe(200);
+    expect((await signIn("link_command", password)).status).toBe(401);
   }, 60_000);
 
   it("コマンドが対象を探した後に同じログインIDが発行されても、再発行せず、発行されたリンクはそのまま使える（AC-22）", async () => {

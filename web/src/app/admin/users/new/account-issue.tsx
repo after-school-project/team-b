@@ -132,6 +132,10 @@ export function AccountIssue({ years }: { years: YearRanges }) {
   }
 
   function pickCsv(file: CsvFile) {
+    if ("reading" in file) {
+      setCsv({ name: file.name, result: { kind: "reading" } });
+      return;
+    }
     const result = "error" in file ? { kind: "unreadable" as const, message: file.error } : readAccounts(file.text, years);
     const selected = { name: file.name, result };
     if (result.kind === "accounts") setCsv(selected);

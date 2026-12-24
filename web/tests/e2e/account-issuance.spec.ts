@@ -1,19 +1,19 @@
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
+import { expect, type Browser, type Locator, type Page } from "@playwright/test";
 import { expectErrorAtFocus, openWithEnter, recordFieldFocus } from "./dialog";
 import { latestAuditLogIdOf, userIdOf } from "./database";
+import { expectSecretValue, fillSecret, openSetupLink, randomPassword, setupPath, test } from "./secret";
 import { canonicalOrigin, signIn } from "./session";
 
 /**
  * アカウントの発行（AD-12）・設定用リンクの発行し直し（AD-11）・パスワードの設定（AU-06）を実セッションで確認する（#170）。
  * 発行した利用者は監査ログが参照するため削除しない。実行ごとに違うログインIDを使う。
- * 設定用リンクとパスワードを記録に残さないため、トレースなどを無効にする。
+ * 設定用リンクとパスワードを記録に残さないため、トレースなどを無効にし、値は secret.ts の処理だけで扱う。
  */
 test.use({ trace: "off", screenshot: "off", video: "off" });
 
 const newId = (label: string) => `e2e_${label}_${randomBytes(4).toString("hex")}`;
-const randomPassword = () => "kaze-" + randomBytes(10).toString("hex");
 const header = "ログインID,表示名,所属,卒業予定,実名,学校の照会情報,学科,入学年度,卒業年度";
 const row = (username: string, name: string, more = "学校職員,") => `${username},${name},${more},架空 ${name},DEMO-${username},,,`;
 
@@ -63,25 +63,22 @@ async function confirmBulk(page: Page, count: number) {
   await page.getByRole("button", { name: `${count}人のアカウントを発行する` }).click();
 }
 
-const setupPath = (url: string) => {
-  expect(url).toMatch(/\/setup#[A-Za-z0-9_-]{43}$/);
-  return url.slice(url.indexOf("/setup#"));
-};
 const newPassword = (page: Page) => page.getByLabel(/^新しいパスワード(?!（確認）)/);
 const confirmation = (page: Page) => page.getByLabel(/^新しいパスワード（確認）/);
 const done = (page: Page) => page.getByRole("heading", { level: 1, name: "パスワードを設定しました" });
 const unusable = (page: Page) => page.getByRole("heading", { level: 1, name: "このリンクは使えません" });
 
 async function choosePassword(page: Page, password: string) {
-  await newPassword(page).fill(password);
-  await confirmation(page).fill(password);
+  await fillSecret(newPassword(page), password);
+  await fillSecret(confirmation(page), password);
   await confirmation(page).press("Enter");
 }
 
 async function newPage(browser: Browser, baseURL: string, path: string) {
   const page = await (await browser.newContext({ baseURL })).newPage();
   await sendCanonicalOrigin(page, baseURL);
-  await page.goto(path);
+  if (path.includes("#")) await openSetupLink(page, baseURL, path);
+  else await page.goto(path);
   return page;
 }
 
@@ -190,7 +187,8 @@ test("1人ずつの発行から、本人のパスワードの設定とログイ�
   await expect(page).toHaveURL("/admin/users");
   // 戻っても、設定用リンクは残っていない。
   await page.goBack();
-  await expect(page.getByText(path.slice(7))).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1, name: "アカウントを発行" })).toBeVisible();
+  expect((await page.locator("body").innerText()).includes(path.slice(7))).toBe(false);
 
   const own = await newPage(browser, baseURL!, path);
   await own.setViewportSize({ width: 375, height: 812 });
@@ -209,12 +207,12 @@ test("1人ずつの発行から、本人のパスワードの設定とログイ�
   const password = randomPassword();
   await choosePassword(own, password);
   await expect(done(own)).toBeFocused();
-  expect(new URL(own.url()).hash).toBe("");
+  expect(own.url().includes("#")).toBe(false);
   await expectNoHorizontalOverflow(own);
   await own.getByRole("button", { name: "ログイン画面へ" }).press("Enter");
   await expect(own).toHaveURL("/login");
   await own.getByLabel("ログインID").fill(username);
-  await own.getByLabel(/^パスワード/).fill(password);
+  await fillSecret(own.getByLabel(/^パスワード/), password);
   await own.getByRole("button", { name: "ログイン", exact: true }).click();
   await expect(own).toHaveURL("/");
 
@@ -255,8 +253,8 @@ test("CSVの誤りを直して選び直し、全員分を発行して配布用CS
   const file = await download;
   expect(file.suggestedFilename()).toMatch(/^設定用リンク_\d{8}-\d{6}\.csv$/);
   const lines = (await readFile(await file.path(), "utf8")).trim().split("\r\n");
-  expect(lines).toHaveLength(3);
-  expect(lines[1]).toMatch(new RegExp(`^"架空 はな","${first}","https://[^"]+/setup#[A-Za-z0-9_-]{43}","\\d{4}年\\d+月\\d+日 \\d+:\\d{2}"$`));
+  expect(lines.length).toBe(3);
+  expect(new RegExp(`^"架空 はな","${first}","https://[^"]+/setup#[A-Za-z0-9_-]{43}","\\d{4}年\\d+月\\d+日 \\d+:\\d{2}"$`).test(lines[1])).toBe(true);
   await expect(page.getByText("本人に伝えるログインIDは、下の一覧で確かめてください。")).toBeVisible();
   await expect(page.getByText("配布用CSVのダウンロードを始めました。")).toBeVisible();
   await page.getByRole("button", { name: "保存を確認した" }).press("Enter");
@@ -341,7 +339,7 @@ test("画面を閉じた後も、同じCSVと監査ログの一括処理IDから
   await expect(skipped.getByRole("row", { name: /e2e_no_such_user/ })).toContainText("このログインIDは発行されていません。");
 
   // 前のリンクは使えない。開いたままのタブで別のリンクを開いたときも確認し直す。
-  await own.goto(links.get(waiting)!);
+  await openSetupLink(own, baseURL!, links.get(waiting)!);
   await expect(unusable(own)).toBeVisible();
   await page.getByRole("button", { name: `リンクをコピー（${waiting}）` }).click();
   const renewed = setupPath(await page.evaluate(() => navigator.clipboard.readText()));
@@ -428,7 +426,7 @@ test("設定用リンクの確認・設定の失敗を、使えないリンク�
   await signIn(page, baseURL!, "poc_s002");
   await sendCanonicalOrigin(page, baseURL!);
   await page.route("**/api/v1/password-setup/check", (route) => route.abort(), { times: 1 });
-  await page.goto(path);
+  await openSetupLink(page, baseURL!, path);
   const alert = page.getByRole("main").getByRole("alert");
   await expect(alert).toContainText("リンクを確認できませんでした。");
   await page.getByRole("button", { name: "もう一度確認する" }).press("Enter");
@@ -473,6 +471,48 @@ test("配布用CSVを保存できなかったときは、保存を確認する�
   await expect(page.getByRole("table", { name: "設定用リンク" }).getByRole("row")).toHaveCount(3);
 });
 
+test("CSVを選び直している間は、前に選んだCSVで確認へ進むことも、発行し直すこともできない", async ({ page, baseURL }) => {
+  await openIssue(page, baseURL!);
+  const [before, after] = [newId("before"), newId("after")];
+  await openBulk(page, [row(before, "はな")]);
+  const next = page.getByRole("button", { name: "確認へ進む" });
+  await expect(next).toBeVisible();
+  await page.getByRole("button", { name: "前回の結果を受け取れなかった場合" }).press("Enter");
+  await chooseCsv(page, "前回と同じCSV", [row(before, "はな")], "前回.csv");
+  await expect(page.getByText("前回.csv（1人分）")).toBeVisible();
+  await page.getByLabel(/^一括処理ID/).fill("00000000-0000-4000-8000-000000000000");
+
+  // 選び直したファイルの読み込みを、合図するまで止める。
+  await page.evaluate(() => {
+    const read = File.prototype.arrayBuffer;
+    const released = new Promise<void>((resolve) => { Object.assign(window, { releaseFiles: resolve }); });
+    File.prototype.arrayBuffer = async function (this: File) {
+      await released;
+      return read.call(this);
+    };
+  });
+  await chooseCsv(page, "発行するCSV", [row(after, "そら"), row(newId("after"), "うみ")], "直した発行.csv");
+  await chooseCsv(page, "前回と同じCSV", [row(after, "そら"), row(newId("after"), "うみ")], "直した前回.csv");
+  await expect(next).toHaveCount(0);
+  await expect(page.getByText("直した前回.csv（読み込んでいます…）")).toBeVisible();
+  const reissue = page.getByRole("button", { name: "設定用リンクを発行し直す" });
+  await expect(reissue).toHaveAttribute("aria-disabled", "true");
+  await reissue.press("Enter");
+  await page.getByLabel(/^一括処理ID/).press("Enter");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeHidden();
+
+  await page.evaluate(() => (window as unknown as { releaseFiles: () => void }).releaseFiles());
+  await expect(page.getByText("2人分を読み込みました。")).toBeVisible();
+  await expect(page.getByText("直した前回.csv（2人分）")).toBeVisible();
+  await openWithEnter(reissue, dialog);
+  await expect(dialog.getByRole("heading", { name: "2人の設定用リンクを発行し直しますか？" })).toBeVisible();
+  await dialog.getByRole("button", { name: "キャンセル" }).click();
+  await next.click();
+  await expect(page.getByRole("table").getByRole("row", { name: new RegExp(after) })).toBeVisible();
+  await expect(page.getByText(before)).toHaveCount(0);
+});
+
 test.describe("同じタブで別の設定用リンクを開く", () => {
   const tokenA = "A".repeat(43);
   const tokenB = "B".repeat(43);
@@ -500,7 +540,7 @@ test.describe("同じタブで別の設定用リンクを開く", () => {
 
   test("形の違うリンクでも、前のリンクと入力を捨てて、使えないことを示す", async ({ page }) => {
     const { submitted } = await openFirstLink(page);
-    await newPassword(page).fill(randomPassword());
+    await fillSecret(newPassword(page), randomPassword());
 
     // 画面内の移動は、リンクの切り替えとして扱わない。戻っても入力を保つ。
     await page.getByRole("link", { name: "本文へ移動" }).press("Enter");
@@ -518,7 +558,7 @@ test.describe("同じタブで別の設定用リンクを開く", () => {
     await openLink(page, tokenB);
     await expect(input(page)).toBeFocused();
     await expect(page.getByText("e2e_link_b")).toBeVisible();
-    await expect(newPassword(page)).toHaveValue("");
+    await expectSecretValue(newPassword(page), "");
     expect(submitted).toEqual([]);
   });
 
@@ -529,7 +569,7 @@ test.describe("同じタブで別の設定用リンクを開く", () => {
 
     await openLink(page, tokenB);
     await expect(page.getByText("e2e_link_b")).toBeVisible();
-    await newPassword(page).fill(randomPassword());
+    await fillSecret(newPassword(page), randomPassword());
     const responded = page.waitForResponse((response) => response.url().endsWith("/api/v1/password-setup"));
     release();
     await (await responded).finished();

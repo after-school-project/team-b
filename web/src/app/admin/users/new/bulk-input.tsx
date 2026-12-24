@@ -12,7 +12,7 @@ import { CsvPicker, type CsvFile } from "./csv-picker";
 import { DataTable, ErrorNotice, StepTitle, WarningNotice } from "./parts";
 
 /** 選んだCSVと、読み取り・確認の結果。`refused` は、発行の要求が拒否された理由（発行済みのログインIDなど）。 */
-export type SelectedCsv = { name: string; result: CsvAccounts; refused?: { title: string; help: string; errors: CsvError[] } };
+export type SelectedCsv = { name: string; result: CsvAccounts | { kind: "reading" }; refused?: { title: string; help: string; errors: CsvError[] } };
 
 export type ReissueInput = { batchId: string; usernames: string[] };
 
@@ -38,6 +38,8 @@ function CsvProblem({ csv: { result, refused } }: { csv: SelectedCsv }) {
     );
   }
   switch (result.kind) {
+    case "reading":
+      return null;
     case "unreadable":
       return <ErrorNotice title={result.message} />;
     case "too_many":
@@ -65,6 +67,7 @@ function CsvProblem({ csv: { result, refused } }: { csv: SelectedCsv }) {
 }
 
 function fileNote({ result, refused }: SelectedCsv): string {
+  if (result.kind === "reading") return "読み込んでいます…";
   if (result.kind === "unreadable") return "読み取れませんでした。";
   if (result.kind !== "accounts") return `${result.count}人分`;
   return refused ? `${result.accounts.length}人分` : `${result.accounts.length}人分を読み込みました。`;
@@ -133,18 +136,26 @@ function RecoverPanel({ alert, sending, onReissue }: {
   const picker = useRef<HTMLButtonElement>(null);
   const batchInput = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
-  const [csv, setCsv] = useState<{ name: string; usernames: string[] } | null>(null);
+  /** `usernames` は、読み込みが終わるまで null。その間は発行し直せない。 */
+  const [csv, setCsv] = useState<{ name: string; usernames: string[] | null } | null>(null);
   const [batchId, setBatchId] = useState("");
   const [errors, setErrors] = useState<{ csv?: string; batchId?: string }>({});
 
   function pick(file: CsvFile) {
+    if ("reading" in file) {
+      setCsv({ name: file.name, usernames: null });
+      setErrors((current) => ({ ...current, csv: undefined }));
+      return;
+    }
     const read = "error" in file ? { message: file.error } : readUsernames(file.text);
     setCsv("usernames" in read ? { name: file.name, usernames: read.usernames } : null);
     setErrors((current) => ({ ...current, csv: "message" in read ? read.message : undefined }));
   }
 
+  const reading = csv !== null && csv.usernames === null;
+
   function submit() {
-    if (sending) return;
+    if (sending || reading) return;
     const value = batchId.trim();
     const found = {
       csv: csv ? undefined : errors.csv ?? "前回と同じCSVを選んでください。",
@@ -154,7 +165,7 @@ function RecoverPanel({ alert, sending, onReissue }: {
     flushSync(() => setErrors(found));
     if (found.csv) picker.current?.focus();
     else if (found.batchId) batchInput.current?.focus();
-    else onReissue({ batchId: value.toLowerCase(), usernames: csv!.usernames });
+    else if (csv?.usernames) onReissue({ batchId: value.toLowerCase(), usernames: csv.usernames });
   }
 
   return (
@@ -179,7 +190,7 @@ function RecoverPanel({ alert, sending, onReissue }: {
           {errors.csv ? <FieldError id={`${id}-csv-error`}>{errors.csv}</FieldError> : null}
           <CsvPicker name="前回と同じCSV" buttonLabel="CSVを選ぶ" disabled={sending} buttonRef={picker} onPick={pick}
             describedBy={`${id}-csv${errors.csv ? ` ${id}-csv-error` : ""}`}>
-            <p>{csv ? `${csv.name}（${csv.usernames.length}人分）` : "まだ選んでいません。"}</p>
+            <p>{csv ? `${csv.name}（${csv.usernames ? `${csv.usernames.length}人分` : "読み込んでいます…"}）` : "まだ選んでいません。"}</p>
           </CsvPicker>
         </Field>
         <Field>
@@ -197,7 +208,7 @@ function RecoverPanel({ alert, sending, onReissue }: {
           <p className={styles.textLink}><a href="/admin/audit-logs" target="_blank" rel="noopener">監査ログを開く（新しいタブ）</a></p>
         </Field>
         <div>
-          <Button type="submit" variant="dangerQuiet" className={styles.outlined} aria-disabled={sending || undefined}>
+          <Button type="submit" variant="dangerQuiet" className={styles.outlined} aria-disabled={sending || reading || undefined}>
             {sending ? "発行し直しています…" : "設定用リンクを発行し直す"}
           </Button>
         </div>
