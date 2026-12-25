@@ -18,7 +18,7 @@
 
 /* 夜の画像の読み込み前・失敗時に見せる夜空のグラデーション。夜の画像の空と地面の色に合わせる。 */
 .hero[data-lighting="night"] {
-  background: linear-gradient(180deg, #17304a 0%, #243e57 40%, #405a74 78%, #151f29 88%, #202c36 100%);
+  background: linear-gradient(180deg, #1f3c64 0%, #244a78 25%, #505b83 50%, #6c6072 70%, #605667 78%, #282734 84%, #08111d 88%, #0a1725 100%);
 }
 
 .backdrop {
@@ -207,7 +207,7 @@
  */
 @media (min-aspect-ratio: 19/10) and (min-width: 640px) {
   .hero {
-    background: linear-gradient(180deg, #9eb4c8 0%, #b0bdcb 40%, #c5cace 80%, #a1a8b0 84%, #7a838a 87%, #677077 100%);
+    background: linear-gradient(180deg, #819ebc 0%, #90aac3 25%, #bbc3cc 50%, #cbccd1 72%, #c4c6cc 78%, #8d919a 84%, #5e6268 87%, #54575b 100%);
   }
 
   .backdropImage {
