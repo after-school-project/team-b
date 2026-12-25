@@ -8,6 +8,11 @@ import { useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore
 
 const subscribe = () => () => {};
 
+/** 画面が動き始めたか。サーバーの描画と、それを引き継ぐ最初の描画だけ false になり、画面の中の移動で開いたときは最初から true。 */
+export function useStarted() {
+  return useSyncExternalStore(subscribe, () => true, () => false);
+}
+
 /** 初期値から変わっている欄の値。変わっていなければ undefined。ラジオボタンと選択欄は、選ばれている選択肢の値を返す。 */
 function changedValue(field: Element | RadioNodeList | null | undefined) {
   if (field instanceof RadioNodeList) {
@@ -52,10 +57,10 @@ export function useEarlyInput<Name extends string>(names: readonly Name[], adopt
  * 値によって表示が変わる欄に使うと、サーバーの描画と食い違うため使わない。
  */
 export function useEarlyText(id: string, initial: string) {
-  // サーバーの描画と、それを引き継ぐ最初の描画だけ true になる。画面の中の移動で開いたときは、前の画面の欄を読まないよう初期値を使う。
-  const starting = useSyncExternalStore(subscribe, () => false, () => true);
+  // 画面の中の移動で開いたときは、前の画面の欄を読まないよう初期値を使う。
+  const started = useStarted();
   return useState(() => {
-    if (!starting || typeof document === "undefined") return initial;
+    if (started || typeof document === "undefined") return initial;
     const field = document.getElementById(id);
     return field instanceof HTMLTextAreaElement ? field.value : initial;
   });

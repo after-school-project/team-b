@@ -269,6 +269,34 @@ test("画面が動き始める前に入力した内容を保ち、確認へ進�
   }
 });
 
+test("画面が動き始める前は、Enter キーや「確認へ進む」を押しても、入力した個人情報を送らない", async ({ page, baseURL }) => {
+  await signIn(page, baseURL!, "poc_school");
+  const startScripts = await holdScripts(page);
+  // 送信された場合も同じ画面にとどまるよう、内容のない応答を返す。
+  let submitted = 0;
+  await page.route("**/admin/users/new", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    submitted++;
+    await route.fulfill({ status: 204 });
+  });
+  await page.goto("/admin/users/new", { waitUntil: "commit" });
+  await fillSingle(page, "e2e_early_submit");
+  const reference = page.getByLabel(/^学校の照会情報/);
+  const next = page.getByRole("button", { name: "確認へ進む" });
+  await reference.fill("DEMO-1");
+  await reference.press("Enter");
+  await next.click({ force: true });
+  await startScripts();
+  expect(submitted).toBe(0);
+
+  // 動き始めた後は、入力を保ったまま、入力欄の Enter でも進める。
+  await expect(next).toBeEnabled();
+  await expect(page.getByLabel(/^実名/)).toHaveValue("架空 花子");
+  await reference.press("Enter");
+  await expect(page.getByRole("heading", { level: 2, name: "確認" })).toBeFocused();
+  expect(submitted).toBe(0);
+});
+
 test("ブラウザーの「戻る」で開いたときは、前に入力した人の所属・学科・年度を引き継がない", async ({ page, baseURL }) => {
   await signIn(page, baseURL!, "poc_school");
   await page.goto("/admin/users/new");

@@ -5,7 +5,7 @@ import {
   accountFieldLabels, type AccountFormErrors, type AccountFormValues, type BaseRole, type YearRanges,
 } from "@/admin/account-form";
 import { departments, type YearRange } from "@/admin/account-options";
-import { useEarlyInput } from "@/components/account/use-early-input";
+import { useEarlyInput, useStarted } from "@/components/account/use-early-input";
 import { Button, Field, FieldError, FieldHint, FieldLabel, FieldLegend, fieldClassName, Select, TextInput } from "@/components/ui";
 import { cx } from "@/components/ui/cx";
 import { baseRoleLabels } from "../../labels";
@@ -40,6 +40,7 @@ export function SingleInput({ values, errors, years, onChange, onSubmit }: {
   onSubmit: () => void;
 }) {
   const form = useEarlyInput(earlyFields, (name, value) => onChange({ [name]: value }));
+  const started = useStarted();
   const errorCount = Object.keys(errors).length;
 
   function describedBy(field: keyof AccountFormErrors, hint: boolean) {
@@ -135,7 +136,8 @@ export function SingleInput({ values, errors, years, onChange, onSubmit }: {
         </div>
       </div>
       <div className={styles.actions}>
-        <Button type="submit" wide className={styles.fullOnNarrow}>確認へ進む</Button>
+        {/* 動き始める前に送信すると、実名などがサーバーへ送られ、入力も消える。無効な間は、入力欄の Enter でも送信されない。 */}
+        <Button type="submit" wide disabled={!started} className={styles.fullOnNarrow}>確認へ進む</Button>
       </div>
     </form>
   );
