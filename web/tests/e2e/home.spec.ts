@@ -759,13 +759,17 @@ test("Inter を読み込めないときも、ホームの英字の見出しは�
 /**
  * 見出しの「AFTER SCHOOL」の背面の画素と白い文字のコントラスト比のうち、最も低い値を返す（docs/DESIGN.md 付録A）。
  * 画素は、アプリの CSP の影響を受けない空のページの canvas で読む。
+ * 要素の位置は CSS ピクセル、スクリーンショットは物理ピクセルなので、devicePixelRatio を掛けて合わせる。
  */
 async function lowestTitleContrast(page: Page) {
   const title = page.getByRole("heading", { level: 1 });
   const rects = await title.getByText("AFTER SCHOOL", { exact: true }).evaluate((element) => {
     const range = document.createRange();
     range.selectNodeContents(element);
-    return Array.from(range.getClientRects(), ({ x, y, width, height }) => ({ x, y, width, height }));
+    const scale = window.devicePixelRatio;
+    return Array.from(range.getClientRects(), ({ left, top, right, bottom }) => ({
+      left: Math.floor(left * scale), top: Math.floor(top * scale), right: Math.ceil(right * scale), bottom: Math.ceil(bottom * scale),
+    }));
   });
   await title.evaluate((element) => { element.style.color = "transparent"; });
   const screenshot = (await page.screenshot()).toString("base64");
@@ -787,8 +791,8 @@ async function lowestTitleContrast(page: Page) {
         return ratio <= 0.04045 ? ratio / 12.92 : ((ratio + 0.055) / 1.055) ** 2.4;
       };
       let brightest = 0;
-      for (const { x, y, width, height } of rects) {
-        const { data } = context.getImageData(Math.floor(x), Math.floor(y), Math.ceil(width), Math.ceil(height));
+      for (const { left, top, right, bottom } of rects) {
+        const { data } = context.getImageData(left, top, right - left, bottom - top);
         for (let i = 0; i < data.length; i += 4) {
           brightest = Math.max(brightest, 0.2126 * linear(data[i]) + 0.7152 * linear(data[i + 1]) + 0.0722 * linear(data[i + 2]));
         }
@@ -800,6 +804,23 @@ async function lowestTitleContrast(page: Page) {
   }
 }
 
+/** ホームを指定の大きさで開き、ヒーローの画像が表示されるまで待つ。 */
+async function openHomeHero(page: Page, lighting: string, viewport: { width: number; height: number }, scrollbar = 0) {
+  await page.setViewportSize(viewport);
+  await page.goto("/");
+  const hero = page.locator(`section[data-lighting="${lighting}"]`);
+  await expect(hero).toBeVisible();
+  // Playwright はスクロールバーを隠すため、幅を取るスクロールバーは <html> の右の余白で再現する。
+  await page.evaluate((width) => { document.documentElement.style.paddingRight = `${width}px`; }, scrollbar);
+  await page.evaluate(() => document.fonts.ready);
+  // 背景の画像の読み込みと、表示されるまでの動きが終わるのを待つ。
+  await expect.poll(() => hero.locator("picture").evaluate((picture) => {
+    const image = picture.querySelector("img")!;
+    const backdrop = picture.parentElement!;
+    return image.complete && image.naturalWidth > 0 && getComputedStyle(backdrop).opacity === "1" && backdrop.getAnimations().length === 0;
+  })).toBe(true);
+}
+
 for (const { lighting, label, time } of [
   { lighting: "day", label: "昼", time: "2026-12-25T12:00:00+09:00" },
   { lighting: "night", label: "夜", time: "2026-12-25T20:00:00+09:00" },
@@ -808,26 +829,30 @@ for (const { lighting, label, time } of [
     await signIn(page, baseURL!, "poc_s001");
     await page.clock.setFixedTime(new Date(time));
     // 480×600 は見出しが2行に折り返す幅、659×600 は横長の構図に切り替わる直前の幅（#186）。
-    // Playwright はスクロールバーを隠すため、幅を取るスクロールバーは <html> の右の余白で再現する。
     for (const { scrollbar, ...viewport } of [
       { width: 480, height: 600, scrollbar: 0 },
       { width: 659, height: 600, scrollbar: 0 },
       { width: 630, height: 600, scrollbar: 15 },
       { width: 650, height: 600, scrollbar: 17 },
     ]) {
-      await page.setViewportSize(viewport);
-      await page.goto("/");
-      const hero = page.locator(`section[data-lighting="${lighting}"]`);
-      await expect(hero).toBeVisible();
-      await page.evaluate((width) => { document.documentElement.style.paddingRight = `${width}px`; }, scrollbar);
-      await page.evaluate(() => document.fonts.ready);
-      // 背景の画像の読み込みと、表示されるまでの動きが終わるのを待つ。
-      await expect.poll(() => hero.locator("picture").evaluate((picture) => {
-        const image = picture.querySelector("img")!;
-        const backdrop = picture.parentElement!;
-        return image.complete && image.naturalWidth > 0 && getComputedStyle(backdrop).opacity === "1" && backdrop.getAnimations().length === 0;
-      })).toBe(true);
+      await openHomeHero(page, lighting, viewport, scrollbar);
       expect(await lowestTitleContrast(page), `${viewport.width}×${viewport.height}、スクロールバー ${scrollbar}px`).toBeGreaterThanOrEqual(3);
     }
+  });
+
+  test.describe(() => {
+    test.use({ deviceScaleFactor: 2 });
+
+    test(`高解像度の画面でスクロールしても、${label}のホームの英字の見出しは背景との比が 3:1 以上になる`, async ({ page, baseURL }) => {
+      await signIn(page, baseURL!, "poc_s001");
+      await page.clock.setFixedTime(new Date(time));
+      // 483×600 で80px前後スクロールすると、校舎の明るい部分が見出しの1行目に重なる（#186）。
+      await openHomeHero(page, lighting, { width: 483, height: 600 });
+      for (const scrollY of [0, 79, 80, 81, 86]) {
+        await page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), scrollY);
+        await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(scrollY);
+        expect(await lowestTitleContrast(page), `${scrollY}px スクロール`).toBeGreaterThanOrEqual(3);
+      }
+    });
   });
 }
