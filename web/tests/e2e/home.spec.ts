@@ -702,3 +702,56 @@ test("開催予定のイベントは、画面に4件まで、幅1280pxでは2列
     await removeEvents(marker);
   }
 });
+
+test("ホームの英字の見出しは、next/font の Inter と見出し専用の代替書体を使う", async ({ page, baseURL }) => {
+  await signIn(page, baseURL!, "poc_s001");
+  await page.goto("/");
+  const title = page.getByRole("heading", { level: 1 });
+  await expect(title).toBeVisible();
+
+  // 見出しは書体名を直接書いているため（docs/DESIGN.md §5）、next/font が付ける名前とずれたら失敗させる。
+  const { titleFamilies, interFamily } = await title.evaluate((element) => {
+    const families = (value: string) => value.split(",").map((name) => name.trim().replace(/^["']|["']$/g, ""));
+    return {
+      titleFamilies: families(getComputedStyle(element).fontFamily),
+      interFamily: families(getComputedStyle(document.documentElement).getPropertyValue("--font-inter"))[0],
+    };
+  });
+  expect(interFamily).toBeTruthy();
+  expect(titleFamilies.slice(0, 2)).toEqual([interFamily, "Hero Title Fallback"]);
+
+  const loadedFaces = await page.evaluate(
+    async (family) => (await document.fonts.load(`700 100px "${family}"`, "AFTER SCHOOL")).length,
+    interFamily,
+  );
+  expect(loadedFaces).toBeGreaterThan(0);
+});
+
+test("Inter を読み込めないときも、ホームの英字の見出しは折り返して明るい窓に重ならない", async ({ page, baseURL }) => {
+  await signIn(page, baseURL!, "poc_s001");
+  await page.route("**/*.woff2", (route) => route.abort());
+  await page.goto("/");
+  const line = page.getByRole("heading", { level: 1 }).getByText("AFTER SCHOOL", { exact: true });
+  await expect(line).toBeVisible();
+
+  // 代替書体は端末の Arial（または互換の書体）を使う。どちらもない環境では幅を確かめられない。
+  const hasFallback = await page.evaluate(async () => {
+    try {
+      return (await document.fonts.load('700 100px "Hero Title Fallback"', "AFTER SCHOOL")).length > 0;
+    } catch {
+      return false;
+    }
+  });
+  test.skip(!hasFallback, "Arial（または互換の書体）がないため、代替書体の幅を確認できません。");
+
+  // 代替書体の幅が広がると2行に折り返し、1行目が校舎の明るい窓に重なる（#184、docs/DESIGN.md §3.4）。
+  for (const viewport of [{ width: 465, height: 600 }, { width: 486, height: 600 }, { width: 504, height: 600 }, { width: 842, height: 820 }]) {
+    await page.setViewportSize(viewport);
+    const lineCount = await line.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return new Set(Array.from(range.getClientRects(), (rect) => Math.round(rect.top))).size;
+    });
+    expect(lineCount, `${viewport.width}×${viewport.height}`).toBe(1);
+  }
+});
