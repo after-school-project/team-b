@@ -23,6 +23,7 @@
   --color-focus: var(--color-on-hero); /* 写真＋スクリムの上でフォーカスの枠を 3:1 以上にする（§3.4） */
   position: relative;
   isolation: isolate;
+  container-type: inline-size; /* 見出しの大きさを、スクロールバーを除いた実際の幅で決める（cqw） */
   display: flex;
   min-height: max(600px, 100svh);
   overflow: hidden;
@@ -102,7 +103,8 @@
   color: var(--color-on-hero);
   /* var(--font-inter) は next/font の代替書体を含むため、ここだけ書体名を直接書く（§5）。名前が変わると home.spec.ts が失敗する。 */
   font-family: "Inter", "Hero Title Fallback", system-ui, sans-serif;
-  font-size: clamp(44px, 12.5vw, 112px);
+  /* vw はスクロールバーの幅を含むため、文字を置ける幅より大きくなり、2行に折り返して明るい窓に重なる（#186）。 */
+  font-size: clamp(44px, 12.5cqw, 112px);
   font-weight: 700;
   letter-spacing: -0.045em;
   line-height: 0.96;

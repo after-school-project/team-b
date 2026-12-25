@@ -808,11 +808,18 @@ for (const { lighting, label, time } of [
     await signIn(page, baseURL!, "poc_s001");
     await page.clock.setFixedTime(new Date(time));
     // 480×600 は見出しが2行に折り返す幅、659×600 は横長の構図に切り替わる直前の幅（#186）。
-    for (const viewport of [{ width: 480, height: 600 }, { width: 659, height: 600 }]) {
+    // Playwright はスクロールバーを隠すため、幅を取るスクロールバーは <html> の右の余白で再現する。
+    for (const { scrollbar, ...viewport } of [
+      { width: 480, height: 600, scrollbar: 0 },
+      { width: 659, height: 600, scrollbar: 0 },
+      { width: 630, height: 600, scrollbar: 15 },
+      { width: 650, height: 600, scrollbar: 17 },
+    ]) {
       await page.setViewportSize(viewport);
       await page.goto("/");
       const hero = page.locator(`section[data-lighting="${lighting}"]`);
       await expect(hero).toBeVisible();
+      await page.evaluate((width) => { document.documentElement.style.paddingRight = `${width}px`; }, scrollbar);
       await page.evaluate(() => document.fonts.ready);
       // 背景の画像の読み込みと、表示されるまでの動きが終わるのを待つ。
       await expect.poll(() => hero.locator("picture").evaluate((picture) => {
@@ -820,7 +827,7 @@ for (const { lighting, label, time } of [
         const backdrop = picture.parentElement!;
         return image.complete && image.naturalWidth > 0 && getComputedStyle(backdrop).opacity === "1" && backdrop.getAnimations().length === 0;
       })).toBe(true);
-      expect(await lowestTitleContrast(page), `${viewport.width}×${viewport.height}`).toBeGreaterThanOrEqual(3);
+      expect(await lowestTitleContrast(page), `${viewport.width}×${viewport.height}、スクロールバー ${scrollbar}px`).toBeGreaterThanOrEqual(3);
     }
   });
 }
