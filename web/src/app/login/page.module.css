@@ -253,7 +253,9 @@
   .visual {
     position: sticky;
     top: 0;
-    flex: 0 0 50%;
+    /* 超横長の画面では、横長の写真でも屋根と足元が切れるため、写真の幅を高さ（600px以上）の1.78倍までにする。 */
+    flex: 0 0 min(50%, max(178vh, 1068px));
+    flex: 0 0 min(50%, max(178svh, 1068px));
     height: 100vh;
     height: 100svh;
     min-height: 600px;
