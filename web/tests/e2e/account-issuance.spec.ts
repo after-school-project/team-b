@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { expect, type Browser, type Locator, type Page } from "@playwright/test";
 import { expectErrorAtFocus, openWithEnter, recordFieldFocus } from "./dialog";
 import { latestAuditLogIdOf, userIdOf } from "./database";
+import { holdScripts, waitForForm } from "./hydration";
 import { expectPath, expectSecretValue, fillSecret, openSetupLink, randomPassword, setupPath, test } from "./secret";
 import { canonicalOrigin, signIn } from "./session";
 
@@ -224,6 +225,109 @@ test("1人ずつの発行から、本人のパスワードの設定とログイ�
   await expect(unusable(again)).toBeFocused();
   await again.getByRole("link", { name: "ログイン画面へ" }).click();
   await expectPath(again, "/login");
+});
+
+/** 「1人ずつ」の入力で、学校の照会情報のほかを入力する。 */
+async function fillSingle(page: Page, username: string) {
+  await page.getByLabel(/^ログインID/).fill(username);
+  await page.getByLabel(/^表示名/).fill("はな");
+  await page.getByRole("radio", { name: "在校生" }).press("Space");
+  await page.getByLabel(/^実名/).fill("架空 花子");
+  await page.getByLabel(/^学科/).selectOption("情報技術科");
+  await page.getByLabel(/^入学年度/).selectOption({ label: "2025年度" });
+  await page.getByLabel(/^卒業年度/).selectOption({ label: "2027年度" });
+}
+
+test("画面が動き始める前に入力した内容を保ち、確認へ進める", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await signIn(page, baseURL!, "poc_school");
+  const startScripts = await holdScripts(page);
+  await page.goto("/admin/users/new", { waitUntil: "commit" });
+  await fillSingle(page, "e2e_early_input");
+  const graduating = page.getByRole("checkbox", { name: "卒業予定として登録する" });
+  await expect(graduating).toBeDisabled();
+  await startScripts();
+
+  // ほかの欄を操作して描画し直した後も、値が残る。
+  await page.getByLabel(/^学校の照会情報/).fill("DEMO-1");
+  await expect(page.getByLabel(/^ログインID/)).toHaveValue("e2e_early_input");
+  await expect(page.getByLabel(/^表示名/)).toHaveValue("はな");
+  await expect(page.getByRole("radio", { name: "在校生" })).toBeChecked();
+  await expect(page.getByLabel(/^実名/)).toHaveValue("架空 花子");
+  await expect(page.getByLabel(/^学科/)).toHaveValue("情報技術科");
+  await expect(page.getByLabel(/^入学年度/)).toHaveValue("2025");
+  await expect(page.getByLabel(/^卒業年度/)).toHaveValue("2027");
+  // 動き始める前に選んだ所属に合わせて、卒業予定を選べるようになる。
+  await graduating.press("Space");
+  await expect(graduating).toBeChecked();
+  await expectNoHorizontalOverflow(page);
+
+  await page.getByRole("button", { name: "確認へ進む" }).press("Enter");
+  await expect(page.getByRole("heading", { level: 2, name: "確認" })).toBeFocused();
+  for (const text of ["e2e_early_input", "はな", "在校生（卒業予定）", "架空 花子", "情報技術科", "2025年度", "2027年度"]) {
+    await expect(page.getByRole("main").getByText(text, { exact: true }).first()).toBeVisible();
+  }
+});
+
+test("画面が動き始める前は、Enter キーや「確認へ進む」を押しても、入力した個人情報を送らない", async ({ page, baseURL }) => {
+  await signIn(page, baseURL!, "poc_school");
+  const startScripts = await holdScripts(page);
+  // 送信された場合も同じ画面にとどまるよう、内容のない応答を返す。
+  let submitted = 0;
+  await page.route("**/admin/users/new", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    submitted++;
+    await route.fulfill({ status: 204 });
+  });
+  await page.goto("/admin/users/new", { waitUntil: "commit" });
+  await fillSingle(page, "e2e_early_submit");
+  const reference = page.getByLabel(/^学校の照会情報/);
+  const next = page.getByRole("button", { name: "確認へ進む" });
+  await reference.fill("DEMO-1");
+  await reference.press("Enter");
+  await next.click({ force: true });
+  await startScripts();
+  expect(submitted).toBe(0);
+
+  // 動き始めた後は、入力を保ったまま、入力欄の Enter でも進める。
+  await expect(next).toBeEnabled();
+  await expect(page.getByLabel(/^実名/)).toHaveValue("架空 花子");
+  await reference.press("Enter");
+  await expect(page.getByRole("heading", { level: 2, name: "確認" })).toBeFocused();
+  expect(submitted).toBe(0);
+});
+
+test("ブラウザーの「戻る」で開いたときは、前に入力した人の所属・学科・年度を引き継がない", async ({ page, baseURL }) => {
+  await signIn(page, baseURL!, "poc_school");
+  await page.goto("/admin/users/new");
+  await waitForForm(page);
+  await fillSingle(page, "e2e_back");
+  await page.goto("/admin/users");
+  await page.goBack();
+  await expect(page).toHaveURL("/admin/users/new");
+  await waitForForm(page);
+  // 描画し直した後の値を確かめる。
+  await page.getByLabel(/^ログインID/).fill("e2e_next");
+  await expect(page.getByRole("radio", { checked: true })).toHaveCount(0);
+  for (const name of [/^学科/, /^入学年度/, /^卒業年度/]) await expect(page.getByLabel(name)).toHaveValue("");
+});
+
+test("発行が拒否されて入力に戻ったときは、入力と、選択欄の誤りを残す", async ({ page, baseURL }) => {
+  await openIssue(page, baseURL!);
+  await waitForForm(page);
+  await fillSingle(page, "e2e_rejected");
+  await page.getByLabel(/^学校の照会情報/).fill("DEMO-1");
+  await page.route("**/api/v1/admin/accounts", (route) => route.fulfill({
+    status: 422,
+    json: { error: { code: "VALIDATION_ERROR", fields: [{ path: "accounts.0.graduationYear", code: "invalid", message: "選べない年度です。" }] } },
+  }));
+  await page.getByRole("button", { name: "確認へ進む" }).click();
+  await page.getByRole("checkbox", { name: "学校で利用資格を確認済みです" }).check();
+  await page.getByRole("button", { name: "1人のアカウントを発行する" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("1か所の入力を確認してください。");
+  const year = page.getByLabel(/^卒業年度/);
+  await expect(year).toHaveValue("2027");
+  await expect(year).toHaveAccessibleDescription("選べない年度です。");
 });
 
 test("CSVの誤りを直して選び直し、全員分を発行して配布用CSVを保存できる（AC-02・03・16）", async ({ page, baseURL }) => {
