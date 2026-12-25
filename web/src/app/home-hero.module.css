@@ -23,6 +23,7 @@
   --color-focus: var(--color-on-hero); /* 写真＋スクリムの上でフォーカスの枠を 3:1 以上にする（§3.4） */
   position: relative;
   isolation: isolate;
+  container-type: inline-size; /* 見出しの大きさを、スクロールバーを除いた実際の幅で決める（cqw） */
   display: flex;
   min-height: max(600px, 100svh);
   overflow: hidden;
@@ -69,6 +70,7 @@
 /*
  * 文字の背面を暗くして、白い外壁の上でもコントラストを確保する。狭い画面では下から、広い画面では左から濃いネイビーをかける。
  * 上はヘッダーの白い文字（アプリ名）の背面を暗くする。ヒーローの高さによらず同じ濃さになるよう px で指定する（§4.3）。
+ * 見出しは下端からほぼ一定の距離に置くため、高さの低い画面では割合だけだと見出しの1行目に届かない。下から 510px（夜は窓が明るいため 530px）までは必ず暗くする（§3.4）。
  */
 .scrim {
   position: absolute;
@@ -77,12 +79,12 @@
   pointer-events: none;
   background:
     linear-gradient(180deg, rgb(20 31 64 / 55%) 0, rgb(20 31 64 / 45%) 64px, rgb(20 31 64 / 0%) 160px),
-    linear-gradient(0deg, var(--color-hero-scrim) 0%, rgb(20 31 64 / 72%) 38%, rgb(20 31 64 / 0%) 70%);
+    linear-gradient(0deg, var(--color-hero-scrim) 0%, rgb(20 31 64 / 72%) 38%, rgb(20 31 64 / 0%) max(70%, 510px));
 }
 
 /* 夜の縦長の構図は、明かりの付いた窓が見出しの背面に来る。見出しの範囲まで暗くする（§3.4）。 */
 .hero[data-lighting="night"] .scrim {
-  background: linear-gradient(0deg, rgb(9 17 30 / 86%) 0%, rgb(9 17 30 / 62%) 40%, rgb(9 17 30 / 0%) 70%);
+  background: linear-gradient(0deg, rgb(9 17 30 / 86%) 0%, rgb(9 17 30 / 62%) 40%, rgb(9 17 30 / 0%) max(70%, 530px));
 }
 
 .inner {
@@ -101,7 +103,8 @@
   color: var(--color-on-hero);
   /* var(--font-inter) は next/font の代替書体を含むため、ここだけ書体名を直接書く（§5）。名前が変わると home.spec.ts が失敗する。 */
   font-family: "Inter", "Hero Title Fallback", system-ui, sans-serif;
-  font-size: clamp(44px, 12.5vw, 112px);
+  /* vw はスクロールバーの幅を含むため、文字を置ける幅より大きくなり、2行に折り返して明るい窓に重なる（#186）。 */
+  font-size: clamp(44px, 12.5cqw, 112px);
   font-weight: 700;
   letter-spacing: -0.045em;
   line-height: 0.96;
