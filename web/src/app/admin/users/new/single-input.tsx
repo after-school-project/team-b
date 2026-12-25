@@ -5,6 +5,7 @@ import {
   accountFieldLabels, type AccountFormErrors, type AccountFormValues, type BaseRole, type YearRanges,
 } from "@/admin/account-form";
 import { departments, type YearRange } from "@/admin/account-options";
+import { useEarlyInput } from "@/components/account/use-early-input";
 import { Button, Field, FieldError, FieldHint, FieldLabel, FieldLegend, fieldClassName, Select, TextInput } from "@/components/ui";
 import { cx } from "@/components/ui/cx";
 import { baseRoleLabels } from "../../labels";
@@ -14,6 +15,11 @@ import { ErrorNotice, StepTitle } from "./parts";
 
 type TextField = "username" | "displayName" | "privateRealName" | "schoolReference";
 type SelectField = "department" | "entryYear" | "graduationYear";
+
+/** 画面が動き始める前に入力できる欄。卒業予定は、所属を取り込むまで選べないため含めない。 */
+const earlyFields = [
+  "username", "displayName", "baseRole", "privateRealName", "schoolReference", "department", "entryYear", "graduationYear",
+] as const;
 
 const idOf = (field: string) => `account-${field}`;
 
@@ -33,6 +39,7 @@ export function SingleInput({ values, errors, years, onChange, onSubmit }: {
   onChange: (change: Partial<AccountFormValues>) => void;
   onSubmit: () => void;
 }) {
+  const form = useEarlyInput(earlyFields, (name, value) => onChange({ [name]: value }));
   const errorCount = Object.keys(errors).length;
 
   function describedBy(field: keyof AccountFormErrors, hint: boolean) {
@@ -48,7 +55,7 @@ export function SingleInput({ values, errors, years, onChange, onSubmit }: {
         <FieldLabel htmlFor={idOf(field)} required>{accountFieldLabels[field]}</FieldLabel>
         <FieldHint id={`${idOf(field)}-help`}>{hint}</FieldHint>
         {errorOf(field)}
-        <TextInput id={idOf(field)} type="text" autoComplete="off" value={values[field]}
+        <TextInput id={idOf(field)} name={field} type="text" autoComplete="off" value={values[field]}
           {...(field === "username" ? { autoCapitalize: "none", spellCheck: false } : {})}
           aria-invalid={errors[field] ? true : undefined} aria-describedby={describedBy(field, true)}
           onChange={(event) => onChange({ [field]: event.target.value })} />
@@ -61,7 +68,7 @@ export function SingleInput({ values, errors, years, onChange, onSubmit }: {
       <Field>
         <FieldLabel htmlFor={idOf(field)} optional>{accountFieldLabels[field]}</FieldLabel>
         {errorOf(field)}
-        <Select id={idOf(field)} value={values[field]} aria-invalid={errors[field] ? true : undefined}
+        <Select id={idOf(field)} name={field} value={values[field]} aria-invalid={errors[field] ? true : undefined}
           aria-describedby={describedBy(field, false)} onChange={(event) => onChange({ [field]: event.target.value })}>
           <option value="">未設定</option>
           {options.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
@@ -72,7 +79,8 @@ export function SingleInput({ values, errors, years, onChange, onSubmit }: {
 
   return (
     // method="post": JavaScript が動く前に送信されても、実名などを URL に含めない。
-    <form className={styles.section} method="post" noValidate aria-label="アカウントの入力" onSubmit={(event) => {
+    // autoComplete="off": ブラウザーの「戻る」で、前に入力した人の所属・学科・年度だけが復元され、次の人に引き継がれるのを防ぐ。
+    <form ref={form} className={styles.section} method="post" autoComplete="off" noValidate aria-label="アカウントの入力" onSubmit={(event) => {
       event.preventDefault();
       onSubmit();
     }}>
