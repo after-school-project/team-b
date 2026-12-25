@@ -259,8 +259,9 @@
     min-height: 600px;
   }
 
+  /* 校舎の屋根から足元までが枠に入る位置にする。上端（0%）に合わせると、高さの低いPCの画面で足元が切れる。 */
   .visualImage {
-    object-position: 50% 0%;
+    object-position: 50% 17%;
   }
 
   .scrim {
@@ -300,5 +301,12 @@
 
   .title {
     font-size: 32px;
+  }
+}
+
+/* とても横長の画面では、横長の画像に切り替わる（条件は entry-layout.tsx の WIDE_PANEL とそろえる）。校舎は画像の右寄りにある。 */
+@media (min-width: 960px) and (min-aspect-ratio: 43/20) {
+  .visualImage {
+    object-position: 85% 60%;
   }
 }
