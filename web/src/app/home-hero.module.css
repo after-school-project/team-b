@@ -69,6 +69,7 @@
 /*
  * 文字の背面を暗くして、白い外壁の上でもコントラストを確保する。狭い画面では下から、広い画面では左から濃いネイビーをかける。
  * 上はヘッダーの白い文字（アプリ名）の背面を暗くする。ヒーローの高さによらず同じ濃さになるよう px で指定する（§4.3）。
+ * 見出しは下端からほぼ一定の距離に置くため、高さの低い画面では割合だけだと見出しの1行目に届かない。下から 510px までは必ず暗くする（§3.4）。
  */
 .scrim {
   position: absolute;
@@ -77,12 +78,12 @@
   pointer-events: none;
   background:
     linear-gradient(180deg, rgb(20 31 64 / 55%) 0, rgb(20 31 64 / 45%) 64px, rgb(20 31 64 / 0%) 160px),
-    linear-gradient(0deg, var(--color-hero-scrim) 0%, rgb(20 31 64 / 72%) 38%, rgb(20 31 64 / 0%) 70%);
+    linear-gradient(0deg, var(--color-hero-scrim) 0%, rgb(20 31 64 / 72%) 38%, rgb(20 31 64 / 0%) max(70%, 510px));
 }
 
 /* 夜の縦長の構図は、明かりの付いた窓が見出しの背面に来る。見出しの範囲まで暗くする（§3.4）。 */
 .hero[data-lighting="night"] .scrim {
-  background: linear-gradient(0deg, rgb(9 17 30 / 86%) 0%, rgb(9 17 30 / 62%) 40%, rgb(9 17 30 / 0%) 70%);
+  background: linear-gradient(0deg, rgb(9 17 30 / 86%) 0%, rgb(9 17 30 / 62%) 40%, rgb(9 17 30 / 0%) max(70%, 510px));
 }
 
 .inner {
