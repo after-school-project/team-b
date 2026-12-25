@@ -191,6 +191,30 @@
       linear-gradient(90deg, rgb(9 17 30 / 82%) 0%, rgb(9 17 30 / 64%) 55%, transparent 82%);
   }
 
+  /*
+   * 右下の「コミュニティを見る」は、校舎の明るい入口や看板と重なる。スクロールで背景がずれて看板が真後ろに来ても、
+   * 文字を 4.5:1 以上、フォーカスの枠を 3:1 以上にするため、リンクの周りだけを暗くする（§3.4）。
+   * 枠の外側まで暗くなるよう広げ、端はぼかす。押せる範囲は広げない。
+   */
+  .scroll {
+    isolation: isolate;
+  }
+
+  .scroll::before {
+    content: "";
+    position: absolute;
+    inset: -24px -28px -28px;
+    z-index: -1;
+    border-radius: var(--radius-control);
+    background: rgb(20 31 64 / 55%);
+    filter: blur(16px);
+    pointer-events: none;
+  }
+
+  .hero[data-lighting="night"] .scroll::before {
+    background: rgb(9 17 30 / 55%);
+  }
+
   .inner {
     justify-content: center;
   }
