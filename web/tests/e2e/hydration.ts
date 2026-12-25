@@ -6,6 +6,9 @@ function formStarted() {
   return button !== null && Object.keys(button).some((key) => key.startsWith("__reactProps"));
 }
 
+/** `main` のフォームが動き始めるまで待つ。 */
+export const waitForForm = (page: Page) => page.waitForFunction(formStarted);
+
 /**
  * スクリプトの配信を止め、画面が動き始める（ハイドレーション）前の状態を保つ。`goto`・`reload` の前に呼び、
  * 読み込みの完了を待たないよう、`waitUntil: "commit"` を付けて開く。
@@ -24,6 +27,6 @@ export async function holdScripts(page: Page) {
   return async () => {
     if (await page.evaluate(formStarted)) throw new Error("スクリプトを配信する前に、画面が動き始めています。");
     release();
-    await page.waitForFunction(formStarted);
+    await waitForForm(page);
   };
 }

@@ -142,7 +142,8 @@ export function QuestionForm({ categories, cancelHref, edit }: {
 
   return (
     <div className={styles.layout}>
-      <form className={styles.form} method="post" onSubmit={submit} noValidate aria-busy={sending}>
+      {/* 編集では、「戻る」で開いたときに古い内容を復元させない（use-early-input.ts）。 */}
+      <form className={styles.form} method="post" onSubmit={submit} noValidate aria-busy={sending} autoComplete={edit ? "off" : undefined}>
         {notice ? (
           <p key={focusedError.attempt} className={styles.formError} role="alert">
             {notice}

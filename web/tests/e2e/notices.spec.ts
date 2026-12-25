@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { expectErrorAnnouncedOnEnter, expectErrorAtFocus, recordFieldFocus } from "./dialog";
-import { holdScripts } from "./hydration";
+import { holdScripts, waitForForm } from "./hydration";
 import { composeText } from "./ime";
 import { canonicalOrigin, signIn } from "./session";
 
@@ -176,6 +176,42 @@ test("作成・編集の画面が動き始める前に入力した値を保ち�
   await expect(page).toHaveURL(publicPath);
   await expect(page.getByRole("heading", { level: 1, name: marker })).toBeVisible();
   await expect(page.getByText("更新：学校の最初の本文", { exact: true })).toBeVisible();
+});
+
+test("ブラウザーの「戻る」で編集画面に戻ったときは最新の本文を表示し、保存しても古い本文に戻さない", async ({ page, baseURL }) => {
+  await signInForNotices(page, baseURL!, "poc_school");
+  const marker = "戻る操作 " + randomUUID();
+  const title = page.getByRole("textbox", { name: "タイトル" });
+  const body = page.getByRole("textbox", { name: "本文" });
+  const publish = page.getByRole("button", { name: "公開する", exact: true });
+  await page.goto("/notices/new");
+  await title.fill(marker);
+  await body.fill("古い本文");
+  await publish.click();
+  await expect(page).toHaveURL(/\/notices\/[\da-f-]+$/);
+  const publicPath = new URL(page.url()).pathname;
+  const editPath = `/me/notices/${publicPath.split("/").at(-1)}/edit`;
+
+  await page.goto(editPath);
+  await waitForForm(page);
+  // 編集画面を離れている間に、同じお知らせを更新する。
+  await page.goto(publicPath);
+  await page.goto(editPath);
+  await waitForForm(page);
+  await body.fill("新しい本文");
+  await publish.click();
+  await expect(page).toHaveURL(publicPath);
+
+  await page.goBack();
+  await page.goBack();
+  await expect(page).toHaveURL(editPath);
+  await waitForForm(page);
+  await expect(body).toHaveValue("新しい本文");
+  await title.fill(marker + " 更新");
+  await publish.click();
+  await expect(page).toHaveURL(publicPath);
+  await expect(page.getByRole("heading", { level: 1, name: marker + " 更新" })).toBeVisible();
+  await expect(page.getByText("新しい本文", { exact: true })).toBeVisible();
 });
 
 /** 本文が「元の本文」のお知らせを作り、動き始める前の編集画面を開いて、本文の先頭へカーソルを移す。返す処理を呼ぶと動き始める。 */

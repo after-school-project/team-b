@@ -1,5 +1,11 @@
 import { useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
+/*
+ * 欄に入っている値が、利用者の入力か、ブラウザーが復元した値かは区別できない。「戻る」で開いた画面では、離れる前の値が復元される。
+ * 保存済みの内容を編集する form には `autoComplete="off"` を付けて復元を止める。付けないと、離れている間に更新された内容を、
+ * 最新の版番号のまま古い値で上書きし、競合として検出できない。
+ */
+
 const subscribe = () => () => {};
 
 /** 初期値から変わっている欄の値。変わっていなければ undefined。ラジオボタンは、選ばれている選択肢の値を返す。 */

@@ -309,7 +309,9 @@ export function EventForm(props: FormProps) {
     <>
       <p className={styles.lead}>{leadText(mode, submission, hidden)}</p>
       <div className={formStyles.layout}>
-        <form ref={form} className={formStyles.form} method="post" onSubmit={submit} aria-busy={busy}>
+        <form ref={form} className={formStyles.form} method="post" onSubmit={submit} aria-busy={busy}
+          // 編集では、「戻る」で開いたときに古い内容を復元させない（use-early-input.ts）。
+          autoComplete={initial ? "off" : undefined}>
           {error ? (
             <p key={focusedError.attempt} className={formStyles.formError} role="alert">
               {error}

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { createQuestions, removeQuestions } from "./database";
 import { expectErrorAnnouncedOnEnter, expectErrorAtFocus, recordFieldFocus } from "./dialog";
-import { holdScripts } from "./hydration";
+import { holdScripts, waitForForm } from "./hydration";
 import { composeText } from "./ime";
 import { canonicalOrigin, signIn } from "./session";
 
@@ -168,6 +168,45 @@ test("日本語の変換中に編集画面が動き始めても、変換を続�
   await startScripts();
   await commit("変");
   await expect(body).toHaveValue(`変元の本文\n\n${marker}`);
+});
+
+test("ブラウザーの「戻る」で編集画面に戻ったときは最新の内容を表示し、保存しても古い内容に戻さない", async ({ page, baseURL }) => {
+  const [id] = await createQuestions(marker, [{ title: "戻る前の題名", body: "古い本文" }]);
+  await signIn(page, baseURL!, "poc_s001");
+  const origin = canonicalOrigin ?? new URL(baseURL!).origin;
+  await page.route(/\/api\/v1\/questions\/[^/?]+$/, async (route) => {
+    if (route.request().method() === "GET") return route.continue();
+    await route.fulfill({ response: await route.fetch({ headers: { ...await route.request().allHeaders(), origin } }) });
+  });
+  const title = page.getByRole("textbox", { name: /タイトル/ });
+  const category = page.getByRole("combobox", { name: /カテゴリー/ });
+  const body = page.getByRole("textbox", { name: /本文/ });
+  const save = page.getByRole("button", { name: "保存する" });
+  const latest = `新しい本文\n\n${marker}`;
+
+  await page.goto(`/questions/${id}/edit`);
+  await waitForForm(page);
+  await title.fill("保存しなかった題名");
+  // 編集画面を離れている間に、同じ質問を更新する。
+  await page.goto(`/questions/${id}`);
+  await page.goto(`/questions/${id}/edit`);
+  await waitForForm(page);
+  await category.selectOption("career");
+  await body.fill(latest);
+  await save.click();
+  await expect(page).toHaveURL(`/questions/${id}`);
+
+  await page.goBack();
+  await page.goBack();
+  await expect(page).toHaveURL(`/questions/${id}/edit`);
+  await waitForForm(page);
+  await expect(body).toHaveValue(latest);
+  await expect(category).toHaveValue("career");
+  await expect(title).toHaveValue("戻る前の題名");
+  await title.fill("戻った後の題名");
+  await save.click();
+  await expect(page.getByRole("heading", { level: 1, name: "戻った後の題名" })).toBeVisible();
+  await expect(page.getByText("新しい本文")).toBeVisible();
 });
 
 test("入力の誤りがあるときは、エラーを関連付けてから最初の誤りの欄へフォーカスを移す", async ({ page, baseURL }) => {

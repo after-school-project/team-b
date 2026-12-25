@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { createEventRequests, createEvents, eventRequestsOf, eventRevisionsOf, removeEvents } from "./database";
 import { expectErrorAnnouncedOnEnter, expectErrorAtFocus, recordFieldFocus } from "./dialog";
-import { holdScripts } from "./hydration";
+import { holdScripts, waitForForm } from "./hydration";
 import { composeText } from "./ime";
 import { canonicalOrigin, routeFormSignIn, signIn } from "./session";
 
@@ -488,6 +488,54 @@ test("編集画面が動き始める前に書き換えた値とカーソルの�
 
     const [original, edited] = await eventRevisionsOf(eventId);
     expect(edited).toEqual({ ...original, endsAt: null });
+  } finally {
+    await removeEvents(marker);
+  }
+});
+
+test("ブラウザーの「戻る」で編集画面に戻ったときは最新の内容を表示し、保存しても古い内容に戻さない", async ({ page, baseURL }) => {
+  const marker = `e2e-event-back-${Date.now()}`;
+  const [eventId] = await createEvents(marker, [{ title: "確認", author: "poc_school" }]);
+  try {
+    await signInForEventForms(page, baseURL!, "poc_school");
+    const editPath = `/me/events/${eventId}/edit`;
+    const description = page.getByRole("textbox", { name: /概要/ });
+    const venue = page.getByRole("textbox", { name: /開催場所/ });
+    const participation = page.getByRole("textbox", { name: /参加方法/ });
+    const hybrid = page.getByRole("group", { name: /開催形式/ }).locator("input[value=hybrid]");
+    const save = page.locator("main form button[type=submit]");
+
+    await page.goto(editPath);
+    await waitForForm(page);
+    // 編集画面を離れている間に、同じイベントを更新する。
+    await page.goto(`/events/${eventId}`);
+    await page.goto(editPath);
+    await waitForForm(page);
+    await description.fill("新しい概要");
+    await venue.fill("新しい会場");
+    await hybrid.check();
+    await participation.fill("新しい参加方法");
+    await save.click();
+    await expect(page).not.toHaveURL(editPath);
+
+    await page.goBack();
+    await page.goBack();
+    await expect(page).toHaveURL(editPath);
+    await waitForForm(page);
+    await expect(description).toHaveValue("新しい概要");
+    await expect(hybrid).toBeChecked();
+    await expect(venue).toHaveValue("新しい会場");
+    await expect(participation).toHaveValue("新しい参加方法");
+    await page.getByRole("textbox", { name: /タイトル/ }).fill(`${marker} 戻った後`);
+    await save.click();
+    await expect(page).not.toHaveURL(editPath);
+
+    const [, updated, saved] = await eventRevisionsOf(eventId);
+    expect(updated.participationInfo).toBe("新しい参加方法");
+    expect(saved).toEqual({ ...updated, title: `${marker} 戻った後` });
+    await page.goto(`/events/${eventId}`);
+    await expect(page.getByText("新しい概要", { exact: true })).toBeVisible();
+    await expect(page.getByText("新しい会場", { exact: true }).first()).toBeVisible();
   } finally {
     await removeEvents(marker);
   }

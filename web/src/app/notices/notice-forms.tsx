@@ -212,7 +212,9 @@ export function NoticeForm(props: FormProps) {
   const hasFieldError = Boolean(fieldErrors.title || fieldErrors.body);
   return (
     <div className={formStyles.layout}>
-      <form ref={form} className={formStyles.form} method="post" onSubmit={submit} aria-busy={busy}>
+      <form ref={form} className={formStyles.form} method="post" onSubmit={submit} aria-busy={busy}
+        // 編集では、「戻る」で開いたときに古い内容を復元させない（use-early-input.ts）。
+        autoComplete={initialContent ? "off" : undefined}>
         {hasFieldError || error ? (
           <p key={focusedError.attempt} className={formStyles.formError} role="alert">
             {error ?? "入力内容を確認してください。"}
