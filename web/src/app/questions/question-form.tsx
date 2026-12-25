@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 import { useFocusedFieldError } from "@/app/focused-field-error";
+import { useEarlyText } from "@/components/account/use-early-input";
 import {
   Button, buttonClassName, Field, FieldError, FieldHint, FieldLabel, Select, TextArea, TextInput, VisuallyHidden,
 } from "@/components/ui";
@@ -45,6 +46,8 @@ export function QuestionForm({ categories, cancelHref, edit }: {
   edit?: Edit;
 }) {
   const router = useRouter();
+  /** 本文の初期値。画面が動き始める前に書き換えていれば、その値にする（ほかの欄は、動き始めても値が変わらない）。 */
+  const [initialBody] = useEarlyText(fieldIds.bodyMarkdown, edit?.values.bodyMarkdown ?? "");
   const [sending, setSending] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [notice, setNotice] = useState("");
@@ -139,7 +142,8 @@ export function QuestionForm({ categories, cancelHref, edit }: {
 
   return (
     <div className={styles.layout}>
-      <form className={styles.form} method="post" onSubmit={submit} noValidate aria-busy={sending}>
+      {/* 編集では、「戻る」で開いたときに古い内容を復元させない（use-early-input.ts）。 */}
+      <form className={styles.form} method="post" onSubmit={submit} noValidate aria-busy={sending} autoComplete={edit ? "off" : undefined}>
         {notice ? (
           <p key={focusedError.attempt} className={styles.formError} role="alert">
             {notice}
@@ -167,7 +171,7 @@ export function QuestionForm({ categories, cancelHref, edit }: {
         <Field>
           <FieldLabel htmlFor="question-body" required>本文</FieldLabel>
           <TextArea id="question-body" name="bodyMarkdown" required readOnly={sending}
-            rows={12} defaultValue={edit?.values.bodyMarkdown} aria-invalid={Boolean(errors.bodyMarkdown)}
+            rows={12} defaultValue={initialBody} aria-invalid={Boolean(errors.bodyMarkdown)}
             aria-describedby={errors.bodyMarkdown ? "question-body-help question-body-error" : "question-body-help"} />
           <FieldHint id="question-body-help">
             10,000文字以内。Markdownが使えます。HTML、脚注、HTTP・HTTPS以外のリンクは使えません。

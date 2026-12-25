@@ -1,5 +1,11 @@
 import { useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
+/*
+ * 欄に入っている値が、利用者の入力か、ブラウザーが復元した値かは区別できない。「戻る」で開いた画面では、離れる前の値が復元される。
+ * 保存済みの内容を編集する form には `autoComplete="off"` を付けて復元を止める。付けないと、離れている間に更新された内容を、
+ * 最新の版番号のまま古い値で上書きし、競合として検出できない。
+ */
+
 const subscribe = () => () => {};
 
 /** 初期値から変わっている欄の値。変わっていなければ undefined。ラジオボタンは、選ばれている選択肢の値を返す。 */
@@ -35,6 +41,7 @@ export function useEarlyInput<Name extends string>(names: readonly Name[], adopt
 
 /**
  * textarea の値を持つ state。`id` は textarea の ID。画面が動き始めるときは、欄に入っている値から始める。`useEarlyInput` と一緒に使う。
+ * 値を state で持たないフォームでは、最初の値だけを `defaultValue` に渡す（この場合は `useEarlyInput` は不要）。
  *
  * 空でない初期値を持つ textarea だけは、動き始める処理の中で React が state の値を書き込むため、`useEarlyInput` で読む前に入力が消える。
  * 後から値を戻しても、日本語の変換中の状態とカーソルの位置は戻らない。最初の描画から欄と同じ値にして、書き換えが起きないようにする。
