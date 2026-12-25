@@ -5,16 +5,17 @@
 
 /*
  * 見出しだけに使う、Inter を読み込むまでの代替書体（docs/DESIGN.md §5）。next/font の代替書体は Arial を 107.12% に拡大するため、
- * 太字・大文字の見出しでは Inter より約8%広がり、校舎の明るい壁や窓に重なる。拡大しない Arial は Inter とほぼ同じ幅になる。
+ * 太字・大文字の見出しでは Inter より約8%広がり、校舎の明るい壁や窓に重なる。Inter よりわずかに狭くなる 99% にして、
+ * 幅458px以上で1行に収める。100% では幅504pxまで、99.5% では幅479pxまで2行になり、高さの低い画面で明るい窓に重なる。
  * ascent・descent は Inter と同じ値にして、書体が切り替わっても文字の上下の位置を変えない。
  */
 @font-face {
   font-family: "Hero Title Fallback";
   src: local("Arial");
-  ascent-override: 96.88%;
-  descent-override: 24.12%;
+  ascent-override: 97.85%;
+  descent-override: 24.36%;
   line-gap-override: 0%;
-  size-adjust: 100%;
+  size-adjust: 99%;
 }
 
 .hero {
