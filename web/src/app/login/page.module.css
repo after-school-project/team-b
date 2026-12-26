@@ -306,6 +306,29 @@
   }
 }
 
+/*
+ * 縦長の画面では、写真を枠の高さいっぱいに拡大すると、枠より校舎のほうが広くなって左右が切れる。
+ * 写真の高さを画面の幅の1.25倍までに抑えて上端にそろえ、下端は舗装の色へなじませて枠の残りにつなげる。
+ * 高さが幅の1.25倍になる縦横比 4:5 で切り替えるため、境目で写真の大きさは変わらない。
+ */
+@media (min-width: 960px) and (max-aspect-ratio: 4/5) {
+  .visual {
+    background: linear-gradient(
+      180deg,
+      var(--color-hero-sky-top) 0,
+      var(--color-hero-horizon) 60vw,
+      var(--color-hero-ground) 90vw
+    );
+  }
+
+  .visualImage {
+    height: min(100%, 125vw);
+    object-position: 55% 17%;
+    -webkit-mask-image: linear-gradient(180deg, #000 75%, transparent 100%);
+    mask-image: linear-gradient(180deg, #000 75%, transparent 100%);
+  }
+}
+
 /* とても横長の画面では、横長の画像に切り替わる（条件は entry-layout.tsx の WIDE_PANEL とそろえる）。校舎は画像の右寄りにある。 */
 @media (min-width: 960px) and (min-aspect-ratio: 43/20) {
   .visualImage {
