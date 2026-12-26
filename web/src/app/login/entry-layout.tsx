@@ -15,8 +15,11 @@ const HERO_DIR = "/images/hero/";
  */
 const WIDE_PANEL = "(min-width: 960px) and (min-aspect-ratio: 43/20)";
 
-/** 横長の画像（16:10）は、枠の高さ（600px以上）に合わせて拡大される。 */
-const WIDE_PANEL_SIZES = "max(50vw, 160vh, 960px)";
+/**
+ * 横長の画像（16:10）は、枠の高さ（600px以上）に合わせて拡大される。
+ * 上限は、page.module.css の写真の幅の上限（.visual の flex）とそろえる。
+ */
+const WIDE_PANEL_SIZES = "min(max(50vw, 160vh, 960px), max(178vh, 1068px))";
 
 function heroSrcSet(name: "landscape" | "portrait", format: "webp" | "jpg", widths: number[]) {
   return widths.map((width) => `${HERO_DIR}${name}-${width}.${format} ${width}w`).join(", ");
